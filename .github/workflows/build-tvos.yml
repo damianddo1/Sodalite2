@@ -17,6 +17,44 @@ permissions:
   contents: read
 
 jobs:
+  # Compiles the version for a real Apple TV, unsigned, so it cannot be installed. Runs on an Intel
+  # Mac, which GitHub has more of. Intel cannot run the simulator: LibDovi and LibTrueHD have no
+  # Intel slice for it.
+  compile:
+    runs-on: macos-26-intel
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Generate the Xcode project
+        run: |
+          xcodebuild -version
+          command -v xcodegen || brew install --quiet xcodegen
+          Scripts/generate-project.sh
+
+      - name: Fetch the packages
+        run: |
+          xcodebuild -resolvePackageDependencies -project Sodalite.xcodeproj -scheme Sodalite-tvOS \
+            -derivedDataPath "$RUNNER_TEMP/dd" -skipMacroValidation -skipPackagePluginValidation | tail -20
+          if xcodebuild -version | grep -q "^Xcode 26"; then
+            python3 Scripts/ci-xcode26-engine-fix.py "$RUNNER_TEMP/dd/SourcePackages"
+          fi
+
+      - name: Compile for a real Apple TV
+        run: |
+          set -o pipefail
+          xcodebuild build \
+            -project Sodalite.xcodeproj -scheme Sodalite-tvOS -configuration Debug \
+            -destination 'generic/platform=tvOS' \
+            -derivedDataPath "$RUNNER_TEMP/dd" \
+            -skipMacroValidation -skipPackagePluginValidation -disableAutomaticPackageResolution \
+            COMPILER_INDEX_STORE_ENABLE=NO CODE_SIGNING_ALLOWED=NO \
+            > "$RUNNER_TEMP/build.log" 2>&1 || { grep -E "error:|BUILD FAILED" "$RUNNER_TEMP/build.log" | sort -u | head -60; tail -40 "$RUNNER_TEMP/build.log"; exit 1; }
+          tail -3 "$RUNNER_TEMP/build.log"
+          du -sh "$RUNNER_TEMP/dd/Build/Products/Debug-appletvos/Sodalite.app"
+
   simulator:
     strategy:
       fail-fast: false
