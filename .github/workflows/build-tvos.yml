@@ -1,0 +1,84 @@
+name: Build for Apple TV
+
+# Builds the app on one of GitHub's Macs, opens it in a simulated Apple TV and saves screenshots.
+# Needs no Apple account and no secrets: simulator builds are signed locally.
+
+on:
+  push:
+    branches: [main, cloud-build]
+    paths-ignore: ['**.md']
+  workflow_dispatch:
+
+concurrency:
+  group: build-tvos-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  simulator:
+    runs-on: xcode-27
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Show the tools
+        run: |
+          xcodebuild -version
+          xcrun simctl list runtimes
+          xcrun simctl list devices available | grep -i "apple tv" || true
+
+      - name: Generate the Xcode project
+        run: |
+          command -v xcodegen || brew install --quiet xcodegen
+          Scripts/generate-project.sh
+
+      - name: Build
+        run: |
+          set -o pipefail
+          xcodebuild build \
+            -project Sodalite.xcodeproj -scheme Sodalite-tvOS -configuration Debug \
+            -destination 'generic/platform=tvOS Simulator' \
+            -derivedDataPath "$RUNNER_TEMP/dd" \
+            -skipMacroValidation -skipPackagePluginValidation \
+            ARCHS=arm64 COMPILER_INDEX_STORE_ENABLE=NO \
+            CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= \
+            > "$RUNNER_TEMP/build.log" 2>&1 || { grep -E "error:|BUILD FAILED" "$RUNNER_TEMP/build.log" | sort -u | head -60; tail -40 "$RUNNER_TEMP/build.log"; exit 1; }
+          tail -3 "$RUNNER_TEMP/build.log"
+
+      - name: Open it in a simulated Apple TV
+        run: |
+          APP="$RUNNER_TEMP/dd/Build/Products/Debug-appletvsimulator/Sodalite.app"
+          ID=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$APP/Info.plist")
+          DEV=$(xcrun simctl list devices available -j | python3 -c "
+          import json,sys
+          d=json.load(sys.stdin)['devices']
+          c=[(k,x['name'],x['udid']) for k,v in d.items() if 'tvOS' in k for x in v]
+          c.sort(key=lambda x:(x[0],'4K' in x[1]))
+          print(c[-1][2])")
+          mkdir -p shots
+          xcrun simctl boot "$DEV"
+          xcrun simctl bootstatus "$DEV" -b
+          xcrun simctl install "$DEV" "$APP"
+          xcrun simctl launch "$DEV" "$ID"
+          for s in 10 30; do sleep "$s"; xcrun simctl io "$DEV" screenshot "shots/after-launch-$s.png"; done
+          xcrun simctl spawn "$DEV" launchctl list | grep "$ID" && echo "App is still running."
+
+      - name: Save the screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: shots
+          if-no-files-found: ignore
+
+      - name: Save the build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: ${{ runner.temp }}/build.log
+          if-no-files-found: ignore
