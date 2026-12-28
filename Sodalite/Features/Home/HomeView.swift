@@ -90,7 +90,9 @@ struct HomeView: View {
                                            includeCatalog: trigger.includesCatalog)
     }
 
-    var body: some View {
+    // `body` is split in three so Xcode 26 can type-check it; the modifiers and their order are
+    // unchanged.
+    private var page: some View {
         ThemeNavigationStack {
             Group {
                 if let vm = viewModel {
@@ -199,6 +201,10 @@ struct HomeView: View {
             Task { await viewModel?.refreshIfStale(trigger: .coverDismissed) }
         }
         .modifier(PlayerCoverTracker(isUp: $playerCoverUp))
+    }
+
+    private var pageFollowingLibraryChanges: some View {
+        page
         .onReceive(NotificationCenter.default.publisher(for: .homeConfigDidChange)) { _ in
             viewModel?.reloadConfig()
             if homeIsHidden {
@@ -278,6 +284,10 @@ struct HomeView: View {
                 }
             }
         }
+    }
+
+    var body: some View {
+        pageFollowingLibraryChanges
         .onChange(of: appState.activeUser?.id) { _, newValue in
             // Profile switch: tear down the old VM so .onAppear rebuilds it with the new userID (else it keeps loading the previous profile's permissions/watch state).
             guard let userID = newValue else {
@@ -332,10 +342,7 @@ struct HomeView: View {
         .addExternalAddressSheet(isPresented: $showAddURLSheet)
         .alert(
             "home.removeShowHistory.confirm.title",
-            isPresented: Binding(
-                get: { historyRemovalItem != nil },
-                set: { if !$0 { historyRemovalItem = nil } }
-            ),
+            isPresented: confirmsHistoryRemoval,
             presenting: historyRemovalItem
         ) { item in
             Button("home.removeShowHistory.confirm.action", role: .destructive) { removeSeriesHistory(of: item) }
@@ -345,16 +352,29 @@ struct HomeView: View {
         }
         .alert(
             "home.removeShowHistory.failed.title",
-            isPresented: Binding(
-                get: { historyRemovalError != nil },
-                set: { if !$0 { historyRemovalError = nil } }
-            ),
+            isPresented: showsHistoryRemovalError,
             presenting: historyRemovalError
         ) { _ in
             Button("common.ok", role: .cancel) {}
         } message: { message in
             Text(message)
         }
+    }
+
+    // Typed properties rather than inline bindings: `body` is one long modifier chain, and Xcode 26
+    // gives up type-checking it with the closures written in place.
+    private var confirmsHistoryRemoval: Binding<Bool> {
+        Binding(
+            get: { historyRemovalItem != nil },
+            set: { (shown: Bool) in if !shown { historyRemovalItem = nil } }
+        )
+    }
+
+    private var showsHistoryRemovalError: Binding<Bool> {
+        Binding(
+            get: { historyRemovalError != nil },
+            set: { (shown: Bool) in if !shown { historyRemovalError = nil } }
+        )
     }
 
     /// Unplayed on the series is the server's own cascade: every episode loses its played mark,
