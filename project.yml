@@ -19,7 +19,7 @@ settings:
     # default (NO) applies and Xcode keeps offering to "fix" it in the UI, which would only
     # write into the generated project and be lost on the next generate.
     DEAD_CODE_STRIPPING: YES
-    DEVELOPMENT_TEAM: 4NY63S72W9
+    DEVELOPMENT_TEAM: 6TK3RH4XT9
     CODE_SIGN_STYLE: Automatic
     CODE_SIGN_IDENTITY: "Apple Development"
     SWIFT_APPROACHABLE_CONCURRENCY: YES
@@ -45,8 +45,10 @@ settingGroups:
     INFOPLIST_FILE: SupportingFiles/Info.plist
     GENERATE_INFOPLIST_FILE: YES
     INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.entertainment
-    PRODUCT_BUNDLE_IDENTIFIER: de.superuser404.Sodalite
+    PRODUCT_BUNDLE_IDENTIFIER: com.damianddo.sodalite2
+    # The name under the icon. PRODUCT_NAME stays Sodalite: it is also the Swift module name.
     PRODUCT_NAME: Sodalite
+    INFOPLIST_KEY_CFBundleDisplayName: Sodalite2
     CODE_SIGN_ENTITLEMENTS: SupportingFiles/Sodalite.entitlements
     ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
 packages:
@@ -164,7 +166,7 @@ targets:
         INFOPLIST_FILE: SupportingFiles/SodaliteTopShelf-Info.plist
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_OUTPUT_FORMAT: binary
-        PRODUCT_BUNDLE_IDENTIFIER: de.superuser404.Sodalite.TopShelf
+        PRODUCT_BUNDLE_IDENTIFIER: com.damianddo.sodalite2.TopShelf
         PRODUCT_NAME: SodaliteTopShelf
         CODE_SIGN_ENTITLEMENTS: SupportingFiles/SodaliteTopShelf.entitlements
         SWIFT_DEFAULT_ACTOR_ISOLATION: nonisolated

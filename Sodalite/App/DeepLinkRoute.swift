@@ -1,6 +1,6 @@
 import Foundation
 
-/// The `sodalite://` links the Top Shelf emits. `item` is the cell's displayAction (Select),
+/// The `sodalite2://` links the Top Shelf emits. `item` is the cell's displayAction (Select),
 /// `play` its playAction (the remote's Play button). `?server=` names the server of a combined
 /// shelf's item that is not on the active one (Sodalite#218).
 struct DeepLinkRoute: Equatable {
@@ -9,7 +9,7 @@ struct DeepLinkRoute: Equatable {
     var serverID: String? = nil
 
     static func parse(_ url: URL) -> DeepLinkRoute? {
-        guard url.scheme == "sodalite" else { return nil }
+        guard url.scheme == "sodalite2" else { return nil }
         let autoPlay: Bool
         switch url.host {
         case "item": autoPlay = false
@@ -28,7 +28,7 @@ struct DeepLinkRoute: Equatable {
 
     /// A Jellyfin item id is a GUID: 32 hex digits, dashed or not. Checked here rather than left to
     /// the fetch, because the id is interpolated into a request path and `pathComponents` hands back
-    /// a percent-DECODED component: `sodalite://item/%2E%2E%2F%2E%2E%2FSystem%2FInfo` arrives as
+    /// a percent-DECODED component: `sodalite2://item/%2E%2E%2F%2E%2E%2FSystem%2FInfo` arrives as
     /// `../../System/Info` and survives unescaped into `URLRequest.url`, where the server resolves it
     /// into a different endpoint carrying the session token. The Top Shelf is the only producer of
     /// these links and only ever emits a GUID, so anything else is not one of ours.

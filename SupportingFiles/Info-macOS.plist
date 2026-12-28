@@ -20,10 +20,10 @@
 	<array>
 		<dict>
 			<key>CFBundleURLName</key>
-			<string>de.superuser404.Sodalite</string>
+			<string>com.damianddo.sodalite2</string>
 			<key>CFBundleURLSchemes</key>
 			<array>
-				<string>sodalite</string>
+				<string>sodalite2</string>
 			</array>
 		</dict>
 	</array>

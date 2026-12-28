@@ -191,7 +191,7 @@ final class DependencyContainer {
 
     /// Attach + start cloud sync. Idempotent.
     func attachCloudSync() {
-        guard cloudSync == nil else { return }
+        guard CloudSyncService.isEntitledForCloudKit, cloudSync == nil else { return }
         let service = CloudSyncService(dependencies: self)
         cloudSync = service
         service.start()

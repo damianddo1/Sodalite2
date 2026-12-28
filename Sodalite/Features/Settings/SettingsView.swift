@@ -213,14 +213,16 @@ struct SettingsView: View {
                 }
             }
 
-            GatedSettingsTile(
-                icon: "icloud",
-                title: "settings.cloudSync.title",
-                subtitle: "settings.cloudSync.subtitle",
-                reason: .serverManagement,
-                requiresPIN: { dependencies.parentalGateRequiredForSessionAction() }
-            ) {
-                CloudSyncSettingsView()
+            if dependencies.cloudSync != nil {
+                GatedSettingsTile(
+                    icon: "icloud",
+                    title: "settings.cloudSync.title",
+                    subtitle: "settings.cloudSync.subtitle",
+                    reason: .serverManagement,
+                    requiresPIN: { dependencies.parentalGateRequiredForSessionAction() }
+                ) {
+                    CloudSyncSettingsView()
+                }
             }
 
             SettingsSectionHeader("settings.section.playback")

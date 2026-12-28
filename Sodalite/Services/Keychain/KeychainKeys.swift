@@ -1,7 +1,7 @@
 import Foundation
 
 nonisolated enum KeychainKeys {
-    static let service = "de.superuser404.Sodalite"
+    static let service = "com.damianddo.sodalite2"
 
     static func accessToken(serverID: String) -> String {
         "accessToken_\(serverID)"

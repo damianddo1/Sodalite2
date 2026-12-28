@@ -5517,23 +5517,23 @@
 				LastUpgradeCheck = 2700;
 				TargetAttributes = {
 					58F0D943E445E3EC2FE13CAC = {
-						DevelopmentTeam = 4NY63S72W9;
+						DevelopmentTeam = 6TK3RH4XT9;
 						ProvisioningStyle = Automatic;
 					};
 					94972BCE86A14BA44C9BEC82 = {
-						DevelopmentTeam = 4NY63S72W9;
+						DevelopmentTeam = 6TK3RH4XT9;
 						ProvisioningStyle = Automatic;
 					};
 					B1E19BBACC1B5C375942F81B = {
-						DevelopmentTeam = 4NY63S72W9;
+						DevelopmentTeam = 6TK3RH4XT9;
 						ProvisioningStyle = Automatic;
 					};
 					BA07C4466EA4A33752DF11E1 = {
-						DevelopmentTeam = 4NY63S72W9;
+						DevelopmentTeam = 6TK3RH4XT9;
 						ProvisioningStyle = Automatic;
 					};
 					F1ACC8D9ACD0C609C99D31C7 = {
-						DevelopmentTeam = 4NY63S72W9;
+						DevelopmentTeam = 6TK3RH4XT9;
 						ProvisioningStyle = Automatic;
 					};
 				};
@@ -5581,11 +5581,11 @@
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
+				94972BCE86A14BA44C9BEC82 /* Sodalite-tvOS */,
 				58F0D943E445E3EC2FE13CAC /* Sodalite-iOS */,
 				B1E19BBACC1B5C375942F81B /* Sodalite-macOS */,
-				94972BCE86A14BA44C9BEC82 /* Sodalite-tvOS */,
-				F1ACC8D9ACD0C609C99D31C7 /* SodaliteTests */,
 				BA07C4466EA4A33752DF11E1 /* SodaliteTopShelf */,
+				F1ACC8D9ACD0C609C99D31C7 /* SodaliteTests */,
 			);
 		};
 /* End PBXProject section */
@@ -8181,7 +8181,7 @@
 				);
 				LM_SKIP_METADATA_EXTRACTION = YES;
 				OTHER_LDFLAGS = "-e _NSExtensionMain";
-				PRODUCT_BUNDLE_IDENTIFIER = de.superuser404.Sodalite.TopShelf;
+				PRODUCT_BUNDLE_IDENTIFIER = com.damianddo.sodalite2.TopShelf;
 				PRODUCT_NAME = SodaliteTopShelf;
 				SDKROOT = appletvos;
 				SKIP_INSTALL = YES;
@@ -8204,7 +8204,7 @@
 				);
 				LM_SKIP_METADATA_EXTRACTION = YES;
 				OTHER_LDFLAGS = "-e _NSExtensionMain";
-				PRODUCT_BUNDLE_IDENTIFIER = de.superuser404.Sodalite.TopShelf;
+				PRODUCT_BUNDLE_IDENTIFIER = com.damianddo.sodalite2.TopShelf;
 				PRODUCT_NAME = SodaliteTopShelf;
 				SDKROOT = appletvos;
 				SKIP_INSTALL = YES;
@@ -8242,6 +8242,7 @@
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = SupportingFiles/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = Sodalite2;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.entertainment";
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
@@ -8251,7 +8252,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = de.superuser404.Sodalite;
+				PRODUCT_BUNDLE_IDENTIFIER = com.damianddo.sodalite2;
 				PRODUCT_NAME = Sodalite;
 				SDKROOT = iphoneos;
 				TARGETED_DEVICE_FAMILY = "1,2";
@@ -8271,12 +8272,13 @@
 				ENABLE_XOJIT_PREVIEWS = NO;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "SupportingFiles/Info-macOS.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = Sodalite2;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.entertainment";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = de.superuser404.Sodalite;
+				PRODUCT_BUNDLE_IDENTIFIER = com.damianddo.sodalite2;
 				PRODUCT_NAME = Sodalite;
 				REGISTER_APP_GROUPS = YES;
 				SDKROOT = macosx;
@@ -8294,12 +8296,13 @@
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "SupportingFiles/Info-macOS.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = Sodalite2;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.entertainment";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = de.superuser404.Sodalite;
+				PRODUCT_BUNDLE_IDENTIFIER = com.damianddo.sodalite2;
 				PRODUCT_NAME = Sodalite;
 				REGISTER_APP_GROUPS = YES;
 				SDKROOT = macosx;
@@ -8319,12 +8322,13 @@
 				ENABLE_XOJIT_PREVIEWS = NO;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = SupportingFiles/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = Sodalite2;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.entertainment";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = de.superuser404.Sodalite;
+				PRODUCT_BUNDLE_IDENTIFIER = com.damianddo.sodalite2;
 				PRODUCT_NAME = Sodalite;
 				SDKROOT = appletvos;
 				TARGETED_DEVICE_FAMILY = 3;
@@ -8372,7 +8376,7 @@
 				CURRENT_PROJECT_VERSION = 16;
 				DEAD_CODE_STRIPPING = YES;
 				DEBUG_INFORMATION_FORMAT = dwarf;
-				DEVELOPMENT_TEAM = 4NY63S72W9;
+				DEVELOPMENT_TEAM = 6TK3RH4XT9;
 				DISABLE_DIAMOND_PROBLEM_DIAGNOSTIC = YES;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_TESTABILITY = YES;
@@ -8423,12 +8427,13 @@
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = SupportingFiles/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = Sodalite2;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.entertainment";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = de.superuser404.Sodalite;
+				PRODUCT_BUNDLE_IDENTIFIER = com.damianddo.sodalite2;
 				PRODUCT_NAME = Sodalite;
 				SDKROOT = appletvos;
 				TARGETED_DEVICE_FAMILY = 3;
@@ -8466,6 +8471,7 @@
 				ENABLE_XOJIT_PREVIEWS = NO;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = SupportingFiles/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = Sodalite2;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.entertainment";
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
@@ -8475,7 +8481,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = de.superuser404.Sodalite;
+				PRODUCT_BUNDLE_IDENTIFIER = com.damianddo.sodalite2;
 				PRODUCT_NAME = Sodalite;
 				SDKROOT = iphoneos;
 				TARGETED_DEVICE_FAMILY = "1,2";
@@ -8523,7 +8529,7 @@
 				CURRENT_PROJECT_VERSION = 16;
 				DEAD_CODE_STRIPPING = YES;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
-				DEVELOPMENT_TEAM = 4NY63S72W9;
+				DEVELOPMENT_TEAM = 6TK3RH4XT9;
 				DISABLE_DIAMOND_PROBLEM_DIAGNOSTIC = YES;
 				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
@@ -8624,6 +8630,12 @@
 				kind = revision;
 				revision = 1257b90d759f3bc3f0026f167b19db9eb6d5e201;
 			};
+			traits = (
+				TrueHDObjectAudio,
+				DTSXObjectAudio,
+				DolbyVisionStillReshaping,
+				DolbyVisionFelCurves,
+			);
 			traits = (
 				TrueHDObjectAudio,
 				DTSXObjectAudio,
