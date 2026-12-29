@@ -128,6 +128,9 @@ struct TabRootView: View {
         return TabOrder.arrange(shellTabs, by: appearance.tabOrder)
     }
 
+    /// Counts the times Refresh Library ran (see `contentIdentity`).
+    @State private var libraryReloads = 0
+
     private var hasDiscoverTab: Bool {
         dependencies.discoveryStore.hasDiscoverTab(serverID: appState.activeServer?.id)
     }
@@ -233,6 +236,7 @@ struct TabRootView: View {
 
     var body: some View {
         styledTabShell
+        .onReceive(NotificationCenter.default.publisher(for: .libraryShouldReload)) { _ in libraryReloads += 1 }
         // Fresh TabView (fresh UITabBar) when the active server changes while TabRootView stays mounted (deleting the active server auto-promotes a survivor; isAuthenticated never drops, so the view isn't recreated). A fresh bar reads the tinted appearance at creation. NOT bumped on detail return: detail immersion now alpha-hides the bar instead of removing it, so the bar is never re-templated gray and never needs a rebuild.
         .id(appState.activeServer?.id)
         // Display-only active-profile badge; non-focusable, below the player cover, hidden unless the server has multiple profiles.
@@ -441,7 +445,9 @@ struct TabRootView: View {
         switch tab.appTab {
         case .settings?: AnyHashable(settingsEpoch)
         case .profiles?: AnyHashable(appState.activeServer?.id)
-        default: AnyHashable(appState.profileKey)
+        // Home reloads in place; the other pages start over, on the library as it is now.
+        case .home?: AnyHashable(appState.profileKey)
+        default: AnyHashable([AnyHashable(appState.profileKey), AnyHashable(libraryReloads)])
         }
     }
 

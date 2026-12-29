@@ -45,6 +45,10 @@ struct SettingsScopeCaption: View {
             }
             .font(.caption)
             .foregroundStyle(.secondary)
+            #if os(tvOS)
+            // Under the page's name, which stands at the left there.
+            .frame(maxWidth: .infinity, alignment: .leading)
+            #endif
         }
     }
 }

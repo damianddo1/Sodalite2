@@ -24,6 +24,12 @@ struct TabVisibilitySettingsView: View {
     /// Sodalite#235. Held back for the same reason: a new order rebuilds the bar.
     @State private var draftOrder: [String]?
 
+    /// The bar's own tabs that are off (`AppearancePreferences.hiddenBarTabs`), held back alike.
+    @State private var draftBarTabs: Set<String>?
+    @State private var confirmsReset = false
+    /// See `ArrangedFocus`.
+    @FocusState private var focusedSwitch: String?
+
     /// The tab picked up for a move, by its `TabOrder` key.
     @State private var moving: String?
 
@@ -93,6 +99,7 @@ struct TabVisibilitySettingsView: View {
                 draftProfile = dependencies.activeProfileKey
                 draft = nil
                 draftOrder = nil
+                draftBarTabs = nil
                 draftNavigationStyle = nil
                 moving = nil
                 #if os(tvOS) || os(iOS)
@@ -102,9 +109,16 @@ struct TabVisibilitySettingsView: View {
             }
             if draft == nil { draft = appearance.hiddenTabs }
             if draftOrder == nil { draftOrder = appearance.tabOrder }
+            if draftBarTabs == nil { draftBarTabs = appearance.hiddenBarTabs }
             if draftNavigationStyle == nil { draftNavigationStyle = appearance.navigationStyle }
         }
         .onDisappear(perform: commit)
+        .alert("settings.arrange.reset.title", isPresented: $confirmsReset) {
+            Button("settings.arrange.reset.action", role: .destructive, action: restoreDefaults)
+            Button("common.cancel", role: .cancel) {}
+        } message: {
+            Text("settings.tabs.reset.message")
+        }
         #if os(tvOS) || os(iOS)
         .task(id: draftProfile) {
             guard ShellTab.supportsLibraryTabs else { return }
@@ -117,6 +131,8 @@ struct TabVisibilitySettingsView: View {
 
     private var editedTabs: Set<AppTab> { draft ?? appearance.hiddenTabs }
 
+    private var editedBarTabs: Set<String> { draftBarTabs ?? appearance.hiddenBarTabs }
+
     private var editedOrder: [String] { draftOrder ?? appearance.tabOrder }
 
     /// The shown tabs in bar order, then the hidden ones. Shown pins come first in the default
@@ -125,13 +141,18 @@ struct TabVisibilitySettingsView: View {
         let apps = AppTab.hideableCases
         let pins = libraryCandidates.map(ShellTab.library)
         #if os(tvOS)
-        let shown = (draftNavigationStyle ?? appearance.navigationStyle) == .sidebar
-            ? pins.filter(isShown) + apps.map(ShellTab.app).filter(isShown)
-            : TopBarOrder.arrange(apps: apps, pins: pins).filter(isShown)
+        // The sidebar has no Library, Movies and Shows of its own.
+        let isSidebar = (draftNavigationStyle ?? appearance.navigationStyle) == .sidebar
+        let barTabs = (isSidebar ? [] : BrowseTab.allCases.map(ShellTab.browse)) + (barHasDiscoverPage ? [.discover] : [])
+        let shown = isSidebar
+            ? (pins + barTabs + apps.map(ShellTab.app)).filter(isShown)
+            : TopBarOrder.arrange(apps: apps, browse: BrowseTab.allCases, pins: pins, hasDiscover: barHasDiscoverPage)
+                .filter(isShown)
         #else
+        let barTabs: [ShellTab] = []
         let shown = pins.filter(isShown) + apps.map(ShellTab.app).filter(isShown)
         #endif
-        let hidden = apps.map(ShellTab.app).filter { !isShown($0) } + pins.filter { !isShown($0) }
+        let hidden = (barTabs + apps.map(ShellTab.app) + pins).filter { !isShown($0) }
         return (TabOrder.arrange(shown, by: editedOrder), hidden)
     }
 
@@ -158,7 +179,7 @@ struct TabVisibilitySettingsView: View {
         case .app(let app):
             return !editedTabs.contains(app)
         case .browse, .discover:
-            return true
+            return TabOrder.key(for: tab).map { !editedBarTabs.contains($0) } ?? true
         case .library(let pin):
             #if os(tvOS) || os(iOS)
             return editedPins.contains(pin.originKey)
@@ -195,6 +216,9 @@ struct TabVisibilitySettingsView: View {
     private func toggle(_ tab: ShellTab) {
         moving = nil
         let show = !isShown(tab)
+        let keys = (arrangedTabs.shown + arrangedTabs.hidden).compactMap(TabOrder.key(for:))
+        let next = TabOrder.key(for: tab).flatMap { ArrangedFocus.neighbor(of: $0, in: keys) }
+        defer { ArrangedFocus.move { focusedSwitch = next } }
         withAnimation(.easeInOut(duration: 0.25)) {
             if !editedOrder.isEmpty, let key = TabOrder.key(for: tab) {
                 let shownKeys = arrangedTabs.shown.compactMap(TabOrder.key(for:)).filter { $0 != key }
@@ -206,7 +230,8 @@ struct TabVisibilitySettingsView: View {
                 if show { next.remove(app) } else { next.insert(app) }
                 draft = next
             case .browse, .discover:
-                break
+                guard let key = TabOrder.key(for: tab) else { break }
+                draftBarTabs = show ? editedBarTabs.subtracting([key]) : editedBarTabs.union([key])
             case .library(let pin):
                 #if os(tvOS) || os(iOS)
                 var next = editedPins
@@ -219,9 +244,19 @@ struct TabVisibilitySettingsView: View {
         }
     }
 
-    private func restoreDefaultOrder() {
+    /// The order and what is shown. The bar's style and the pinned libraries stay: both were chosen,
+    /// neither is an arrangement.
+    private func restoreDefaults() {
         moving = nil
-        withAnimation(.easeInOut(duration: 0.25)) { draftOrder = [] }
+        withAnimation(.easeInOut(duration: 0.25)) {
+            draftOrder = []
+            draftBarTabs = []
+            draft = []
+        }
+    }
+
+    private var barHasDiscoverPage: Bool {
+        dependencies.discoveryStore.hasDiscoverTab(serverID: dependencies.activeProfileKey?.serverID)
     }
 
     private func commit() {
@@ -234,6 +269,7 @@ struct TabVisibilitySettingsView: View {
         commitPins()
         #endif
         if let draftOrder { appearance.setTabOrder(draftOrder) }
+        if let draftBarTabs { appearance.setHiddenBarTabs(draftBarTabs) }
         guard let draft else { return }
         appearance.setHiddenTabs(draft)
     }
@@ -280,10 +316,7 @@ struct TabVisibilitySettingsView: View {
     // MARK: - Views
 
     private var header: some View {
-        Text("settings.tabs.title")
-            .font(.largeTitle)
-            .fontWeight(.bold)
-            .frame(maxWidth: .infinity)
+        SettingsPageTitle("settings.tabs.title")
     }
 
     private func sectionHeader(_ key: LocalizedStringKey) -> some View {
@@ -302,8 +335,8 @@ struct TabVisibilitySettingsView: View {
         HStack(alignment: .bottom) {
             sectionHeader("settings.tabs.section.visibility")
             Spacer()
-            FocusableTile(action: restoreDefaultOrder) { isFocused in
-                Label("home.customize.resetDefaults", systemImage: "arrow.counterclockwise")
+            FocusableTile(action: { confirmsReset = true }) { isFocused in
+                Label("settings.arrange.reset.action", systemImage: "arrow.counterclockwise")
                     .font(.subheadline)
                     .foregroundStyle(isFocused ? .primary : .secondary)
                     .padding(.horizontal, 16)
@@ -364,6 +397,7 @@ struct TabVisibilitySettingsView: View {
             RowToggleButton(isOn: isShown) {
                 toggle(tab)
             }
+            .focused($focusedSwitch, equals: TabOrder.key(for: tab))
         }
     }
 
@@ -413,8 +447,9 @@ struct TabVisibilitySettingsView: View {
 
     private func subtitleKey(for tab: ShellTab) -> LocalizedStringKey {
         switch tab {
-        case .library, .browse: "settings.tabs.library.opensGrid"
-        case .discover: ""
+        case .library, .browse(.library): "settings.tabs.library.opensGrid"
+        case .browse: "settings.tabs.browse.subtitle"
+        case .discover: "settings.tabs.discover.subtitle"
         case .app(let app):
             switch app {
             case .liveTV: "settings.tabs.liveTV.subtitle"

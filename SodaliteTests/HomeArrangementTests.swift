@@ -63,4 +63,42 @@ struct HomeArrangementTests {
         #expect(TabOrder.arrange(bar, by: ["discover", "browse:library"]).map { TabOrder.key(for: $0) }
                 == [nil, "search", "discover", "browse:movies", "browse:shows", "browse:library", nil])
     }
+
+    @Test func theFocusStaysWhereTheSwitchedRowWas() {
+        #expect(ArrangedFocus.neighbor(of: "b", in: ["a", "b", "c"]) == "c")
+        #expect(ArrangedFocus.neighbor(of: "c", in: ["a", "b", "c"]) == "b")
+        #expect(ArrangedFocus.neighbor(of: "a", in: ["a"]) == nil)
+    }
+
+    /// Back to how it came, and nothing beside the arrangement goes with it.
+    @Test func resetTakesOnlyTheArrangement() throws {
+        let scope = "reset-test:\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: scope))
+        defer {
+            defaults.removePersistentDomain(forName: scope)
+            for key in ["homeRowConfigs", "homeMergeCWNextUp", "homeRewatchNextUp"] {
+                UserDefaults.standard.removeObject(forKey: "\(key).\(scope)")
+            }
+        }
+        var rows = HomeRowConfig.defaultConfig()
+        rows[0].isEnabled = false
+        HomeRowConfig.saveToStorage(rows, scope: scope)
+        HomeRowConfig.setMergeContinueWatchingNextUp(true, scope: scope)
+        HomeRowConfig.setEnableRewatchingNextUp(true, scope: scope)
+        HomeDiscoveryLayout(hidden: ["service:a"]).save(scope: scope)
+        HomeArrangementReset.home(scope: scope)
+        #expect(HomeRowConfig.loadFromStorage(scope: scope) == HomeRowConfig.defaultConfig())
+        #expect(!HomeRowConfig.mergeContinueWatchingNextUp(scope: scope))
+        #expect(HomeRowConfig.enableRewatchingNextUp(scope: scope))
+        #expect(HomeDiscoveryLayout.load(scope: scope) == HomeDiscoveryLayout())
+
+        let appearance = AppearancePreferences(store: defaults)
+        appearance.navigationStyle = .sidebar
+        appearance.setTabOrder(["search"])
+        appearance.setHiddenTabs([.catalog])
+        appearance.setHiddenBarTabs(["discover"])
+        HomeArrangementReset.tabs(appearance)
+        #expect(appearance.tabOrder.isEmpty && appearance.syncedHiddenTabs.isEmpty)
+        #expect(appearance.navigationStyle == .sidebar)
+    }
 }

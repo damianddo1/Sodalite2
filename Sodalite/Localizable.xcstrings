@@ -181517,6 +181517,17 @@
         }
       }
     },
+    "settings.about.engine" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Player"
+          }
+        }
+      }
+    },
     "settings.about.serverAddress" : {
       "comment" : "Server address label",
       "extractionState" : "manual",
@@ -191390,6 +191401,28 @@
         }
       }
     },
+    "settings.arrange.reset.action" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reset to Default"
+          }
+        }
+      }
+    },
+    "settings.arrange.reset.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reset to Default?"
+          }
+        }
+      }
+    },
     "settings.cachedData.artwork.subtitle" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -193640,6 +193673,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "快取資料"
+          }
+        }
+      }
+    },
+    "settings.card.servers" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Servers"
+          }
+        }
+      }
+    },
+    "settings.card.switchProfile" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Switch Profile"
           }
         }
       }
@@ -200739,6 +200794,127 @@
         }
       }
     },
+    "settings.group.about" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "About"
+          }
+        }
+      }
+    },
+    "settings.group.about.detail" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Version, What’s New, Support and Licenses"
+          }
+        }
+      }
+    },
+    "settings.group.data" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Data"
+          }
+        }
+      }
+    },
+    "settings.group.data.detail" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Refresh Library, Stored Data, Log and Reset"
+          }
+        }
+      }
+    },
+    "settings.group.general" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "General"
+          }
+        }
+      }
+    },
+    "settings.group.general.detail" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Profiles, Parental Controls, iCloud and Trakt"
+          }
+        }
+      }
+    },
+    "settings.group.homeTabs" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Home and Tabs"
+          }
+        }
+      }
+    },
+    "settings.group.homeTabs.detail" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rows on Home and Tabs in the Top Bar"
+          }
+        }
+      }
+    },
+    "settings.group.playback.detail" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Episodes, Skipping, Quality, Picture and Controls"
+          }
+        }
+      }
+    },
+    "settings.group.subtitlesAudio" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Subtitles and Audio"
+          }
+        }
+      }
+    },
+    "settings.group.subtitlesAudio.detail" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Languages, Subtitle Look, Speakers and Night Mode"
+          }
+        }
+      }
+    },
     "settings.home.customize" : {
       "comment" : "Navigate to home customization",
       "extractionState" : "manual",
@@ -201059,6 +201235,61 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "選擇並排列主畫面的列"
+          }
+        }
+      }
+    },
+    "settings.homeRows.detail" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose, Order and Rename the Rows on Home"
+          }
+        }
+      }
+    },
+    "settings.homeRows.reset.message" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your rows, their names and order, and your library order go back to how they came."
+          }
+        }
+      }
+    },
+    "settings.homeRows.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Home Rows"
+          }
+        }
+      }
+    },
+    "settings.homeTabs.reset.detail" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rows and Tabs Back to How They Came"
+          }
+        }
+      }
+    },
+    "settings.homeTabs.reset.message" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Home rows, their names and order, your library order and the top bar tabs go back to how they came. Continue Watching and Next Up are separate rows again. Your banner, pinned libraries and hidden shows stay."
           }
         }
       }
@@ -245098,6 +245329,61 @@
         }
       }
     },
+    "settings.refresh.detail" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shows What Jellyfin Added. Nothing on the Server Changes."
+          }
+        }
+      }
+    },
+    "settings.refresh.done" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your Library Is Up to Date"
+          }
+        }
+      }
+    },
+    "settings.refresh.running" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Refreshing…"
+          }
+        }
+      }
+    },
+    "settings.refresh.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Refresh Library"
+          }
+        }
+      }
+    },
+    "settings.refresh.unreachable" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your Server Did Not Answer. Nothing Was Changed."
+          }
+        }
+      }
+    },
     "settings.reset.button" : {
       "comment" : "Reset button in settings",
       "extractionState" : "manual",
@@ -245904,6 +246190,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "重置 Nexus？"
+          }
+        }
+      }
+    },
+    "settings.reset.detail" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Removes Everything From This Apple TV"
           }
         }
       }
@@ -250278,6 +250575,17 @@
         }
       }
     },
+    "settings.tabs.browse.subtitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Genres and rows, with Show All for everything"
+          }
+        }
+      }
+    },
     "settings.tabs.catalog.subtitle" : {
       "comment" : "Row subtitle for the Catalog tab toggle",
       "extractionState" : "manual",
@@ -250436,6 +250744,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Jellyseerr 瀏覽與請求。關閉後，搜尋與人物頁面中的目錄結果也會隱藏。"
+          }
+        }
+      }
+    },
+    "settings.tabs.discover.subtitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Suggestions from your discovery service"
           }
         }
       }
@@ -252056,6 +252375,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "點按標籤頁即可移動，右側開關用於顯示或隱藏。"
+          }
+        }
+      }
+    },
+    "settings.tabs.reset.message" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Every tab is shown again, in the original order. Pinned libraries and the bar’s style stay."
           }
         }
       }

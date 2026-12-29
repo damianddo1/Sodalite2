@@ -62,4 +62,23 @@ extension DependencyContainer {
         ASSFontCache.removeAll()
         sessionNote("caches: cleared on request from Settings.")
     }
+
+    /// Refresh Library: asks the server for everything again, so what a scan just added shows up. It
+    /// starts no scan and changes nothing on the server. False when the server does not answer;
+    /// nothing is dropped then, because what is kept is all there is to show.
+    ///
+    /// Artwork stays, it did not change, and so do the discovery service's saved pages, which are
+    /// what those screens show while it is off.
+    func refreshLibrary() async -> Bool {
+        guard let server = activeServer,
+              case .success = await serverDiscoveryService.discoverServer(input: server.url.absoluteString)
+        else { return false }
+        FilterCache.shared.clearLibrary()
+        (httpClient as? HTTPClient)?.clearCache()
+        seerrHTTPClient.clearCache()
+        discoveryStore.refreshAll()
+        NotificationCenter.default.post(name: .libraryShouldReload, object: nil)
+        sessionNote("library: refreshed on request from Settings.")
+        return true
+    }
 }

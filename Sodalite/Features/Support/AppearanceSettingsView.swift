@@ -16,13 +16,7 @@ struct AppearanceSettingsView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 32) {
-                Text(String(
-                    localized: "settings.appearance.title",
-                    defaultValue: "Appearance"
-                ))
-                .font(.largeTitle)
-                .fontWeight(.bold)
-                .frame(maxWidth: .infinity)
+                SettingsPageTitle("settings.appearance.title")
 
                 SettingsScopeCaption()
                     .frame(maxWidth: .infinity)

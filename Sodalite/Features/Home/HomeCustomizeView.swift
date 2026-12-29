@@ -19,6 +19,19 @@ struct HomeCustomizeView: View {
     @State private var movingLibrary: String?
     @State private var droppedSeries: [DroppedSeries] = []
     @State private var renaming: HomeRowRenameTarget?
+    /// The discovery service's rows on Home, as they were when the page opened, and how Home is
+    /// arranged around them; nil while Home has none.
+    @State private var serviceRows: [ServiceRow]?
+    @State private var discoveryLayout = HomeDiscoveryLayout()
+    @State private var confirmsReset = false
+    /// The switch that has the focus, by row. The switched row leaves its place in the list, so the
+    /// one that takes the place gets the focus; left alone it went back to the top of the page.
+    @FocusState private var focusedSwitch: String?
+
+    private struct ServiceRow {
+        let id: String
+        let title: String
+    }
 
     private var scope: String {
         appState.profileKey?.storageScope ?? ""
@@ -31,6 +44,16 @@ struct HomeCustomizeView: View {
         ScrollView {
             VStack(spacing: 28) {
                 header
+                #if os(tvOS)
+                // The rows first, they are what the page is for. The switch that combines two of
+                // them is one page up, on Home and Tabs.
+                rowList
+                librarySection
+                heroRow
+                heroLibrarySection
+                rewatchRowToggle
+                collectionGroupingRow
+                #else
                 heroRow
                 heroLibrarySection
                 mergeRowToggle
@@ -38,12 +61,19 @@ struct HomeCustomizeView: View {
                 collectionGroupingRow
                 rowList
                 librarySection
+                #endif
                 droppedSeriesSection
             }
             .padding(.vertical, 40)
         }
         .hidesNavigationBarChrome()
         .hidesShellTabBar()
+        .alert("settings.arrange.reset.title", isPresented: $confirmsReset) {
+            Button("settings.arrange.reset.action", role: .destructive, action: resetToDefaults)
+            Button("common.cancel", role: .cancel) {}
+        } message: {
+            Text("settings.homeRows.reset.message")
+        }
         .menuPresentation(item: $renaming) { target in
             if let config = configs.first(where: { $0.id == target.id }) {
                 HomeRowRenameSheet(
@@ -62,6 +92,9 @@ struct HomeCustomizeView: View {
             heroMode = HomeHeroMode.stored(scope: scope)
             heroExcluded = HomeHeroLibraries.excluded(scope: scope)
             layout = LibraryLayout.load(scope: scope)
+            discoveryLayout = HomeDiscoveryLayout.load(scope: scope)
+            serviceRows = dependencies.discoveryStore.screenPage(.home, for: appState.cacheIdentity)?.rows
+                .compactMap { shelf in shelf.row.map { ServiceRow(id: shelf.id, title: $0.title) } }
             droppedSeries = DroppedSeriesStore.load(scope: scope)
             // Per-library rows are otherwise discovered only on Home load, so Customize showed a stale list right after a server add/switch. Reconcile here too.
             Task { await reconcileLibraries() }
@@ -97,9 +130,13 @@ struct HomeCustomizeView: View {
     private var header: some View {
         HStack(alignment: .top) {
             VStack(alignment: .leading, spacing: 8) {
+                #if os(tvOS)
+                SettingsPageTitle("settings.homeRows.title")
+                #else
                 Text("home.customize.title")
                     .font(.title3)
                     .fontWeight(.semibold)
+                #endif
 
                 SettingsScopeCaption()
 
@@ -110,17 +147,8 @@ struct HomeCustomizeView: View {
 
             Spacer()
 
-            FocusableTile(action: {
-                movingID = nil
-                movingLibrary = nil
-                withAnimation(.easeInOut(duration: 0.25)) {
-                    configs = HomeRowConfig.resetToDefault(current: configs)
-                    layout = LibraryLayout(entries: [])
-                }
-                LibraryLayout.reset(scope: scope)
-                save()
-            }) { isFocused in
-                Label("home.customize.resetDefaults", systemImage: "arrow.counterclockwise")
+            FocusableTile(action: { confirmsReset = true }) { isFocused in
+                Label("settings.arrange.reset.action", systemImage: "arrow.counterclockwise")
                     .font(.subheadline)
                     .foregroundStyle(isFocused ? .primary : .secondary)
                     .padding(.horizontal, 16)
@@ -131,6 +159,19 @@ struct HomeCustomizeView: View {
             }
         }
         .padding(.horizontal, hInset)
+    }
+
+    private func resetToDefaults() {
+        movingID = nil
+        movingLibrary = nil
+        withAnimation(.easeInOut(duration: 0.25)) {
+            configs = HomeRowConfig.resetToDefault(current: configs)
+            layout = LibraryLayout(entries: [])
+            discoveryLayout = HomeDiscoveryLayout()
+        }
+        LibraryLayout.reset(scope: scope)
+        discoveryLayout.save(scope: scope)
+        save()
     }
 
     // MARK: - Banner
@@ -312,7 +353,12 @@ struct HomeCustomizeView: View {
     // MARK: - Row list
 
     /// Unified ordered list; disabled rows sink below a divider. Two focus targets per row (body reorders/re-enables, trailing switch shows/hides) so each stays a plain clickpad press the Siri Remote delivers reliably; one element with a directional toggle made the reorder click ambiguous and swallowed it.
+    @ViewBuilder
     private var rowList: some View {
+        if let serviceRows { arrangedRowList(serviceRows) } else { ownRowList }
+    }
+
+    private var ownRowList: some View {
         VStack(spacing: 6) {
             ForEach(Array(enabledRows.enumerated()), id: \.element.id) { index, config in
                 enabledRow(config, at: index)
@@ -325,6 +371,127 @@ struct HomeCustomizeView: View {
                 }
             }
         }
+    }
+
+    // MARK: - Beside the discovery service
+
+    /// One row of the list Home has while the discovery service's rows are on it.
+    private enum ArrangedRow {
+        case own(HomeRowConfig)
+        case service(ServiceRow)
+
+        var key: String {
+            switch self {
+            case .own(let config): config.id
+            case .service(let row): HomeDiscoveryLayout.key(shelf: row.id)
+            }
+        }
+    }
+
+    private func arrangedRows(_ service: [ServiceRow]) -> (shown: [ArrangedRow], hidden: [ArrangedRow]) {
+        let own = (enabledRows + disabledRows)
+        let shown = own.filter(discoveryLayout.shows).map(ArrangedRow.own)
+            + service.filter { discoveryLayout.shows(shelf: $0.id) }.map(ArrangedRow.service)
+        let hidden = service.filter { !discoveryLayout.shows(shelf: $0.id) }.map(ArrangedRow.service)
+            + own.filter { !discoveryLayout.shows($0) }.map(ArrangedRow.own)
+        return (discoveryLayout.arrange(shown, key: \.key), hidden)
+    }
+
+    private func arrangedRowList(_ service: [ServiceRow]) -> some View {
+        let rows = arrangedRows(service)
+        return VStack(spacing: 6) {
+            ForEach(Array(rows.shown.enumerated()), id: \.element.key) { index, row in
+                arrangedRow(row, isShown: true) { moveArranged(row.key, to: index, among: rows.shown.map(\.key)) }
+            }
+            if !rows.hidden.isEmpty {
+                inactiveDivider
+                ForEach(rows.hidden, id: \.key) { row in
+                    arrangedRow(row, isShown: false) { toggleArranged(row, isShown: false) }
+                }
+            }
+        }
+    }
+
+    private func arrangedRow(_ row: ArrangedRow, isShown: Bool, onTap: @escaping () -> Void) -> some View {
+        HStack(spacing: 16) {
+            FocusableTile(isHighlighted: movingID == row.key, action: onTap) { isFocused in
+                switch row {
+                case .own(let config):
+                    rowBody(config, isFocused: isFocused, isEnabled: isShown)
+                case .service(let service):
+                    tileShell(isFocused: isFocused, isMoving: movingID == row.key, isEnabled: isShown) {
+                        Image(systemName: "sparkles")
+                            .font(.title3)
+                            .frame(width: 44)
+                            .foregroundStyle(isShown ? AnyShapeStyle(.tint) : AnyShapeStyle(.tertiary))
+                        Text(verbatim: service.title)
+                            .font(.body)
+                            .foregroundStyle(isShown ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
+                            .lineLimit(1)
+                    }
+                }
+            }
+            if isShown, case .own(let config) = row, config.isRenamable {
+                RowRenameButton {
+                    movingID = nil
+                    movingLibrary = nil
+                    renaming = HomeRowRenameTarget(id: config.id)
+                }
+            }
+            RowToggleButton(isOn: isShown) { toggleArranged(row, isShown: isShown) }
+                .focused($focusedSwitch, equals: row.key)
+        }
+        .padding(.horizontal, hInset)
+    }
+
+    private func moveArranged(_ key: String, to index: Int, among shown: [String]) {
+        movingLibrary = nil
+        guard let moving = movingID else {
+            withAnimation(.easeInOut(duration: 0.2)) { movingID = key }
+            return
+        }
+        withAnimation(.easeInOut(duration: 0.25)) {
+            if moving != key, let source = shown.firstIndex(of: moving) {
+                var next = shown
+                next.insert(next.remove(at: source), at: index)
+                discoveryLayout.order = next
+            }
+            movingID = nil
+        }
+        saveArrangement()
+    }
+
+    /// A row that is shown again lands last. Continue Watching and Next Up keep the one switch they
+    /// have without the service; the other rows of Home's own are added beside its rows, and taking
+    /// one away leaves it on for a Home without them.
+    private func toggleArranged(_ row: ArrangedRow, isShown: Bool) {
+        movingID = nil
+        movingLibrary = nil
+        let before = arrangedRows(serviceRows ?? [])
+        let shown = before.shown.map(\.key).filter { $0 != row.key }
+        let next = ArrangedFocus.neighbor(of: row.key, in: (before.shown + before.hidden).map(\.key))
+        defer { ArrangedFocus.move { focusedSwitch = next } }
+        withAnimation(.easeInOut(duration: 0.25)) {
+            switch row {
+            case .service:
+                if isShown { discoveryLayout.hidden.insert(row.key) } else { discoveryLayout.hidden.remove(row.key) }
+            case .own(let config):
+                if !HomeDiscoveryLayout.alwaysBeside(config) {
+                    if isShown { discoveryLayout.added.remove(row.key) } else { discoveryLayout.added.insert(row.key) }
+                }
+                if config.isEnabled == isShown, isShown == false || HomeDiscoveryLayout.alwaysBeside(config),
+                   let index = configs.firstIndex(where: { $0.id == config.id }) {
+                    configs[index].isEnabled = !isShown
+                }
+            }
+            if !isShown { discoveryLayout.order = shown + [row.key] }
+        }
+        saveArrangement()
+    }
+
+    private func saveArrangement() {
+        discoveryLayout.save(scope: scope)
+        save()
     }
 
     /// Thin "Inactive" separator so the two groups read as one list.
@@ -366,6 +533,7 @@ struct HomeCustomizeView: View {
                 movingLibrary = nil
                 toggle(id: config.id)
             }
+            .focused($focusedSwitch, equals: config.id)
         }
         .padding(.horizontal, hInset)
     }
@@ -382,6 +550,7 @@ struct HomeCustomizeView: View {
             RowToggleButton(isOn: false) {
                 toggle(id: config.id)
             }
+            .focused($focusedSwitch, equals: config.id)
         }
         .padding(.horizontal, hInset)
     }
@@ -533,6 +702,8 @@ struct HomeCustomizeView: View {
     private func toggle(id: String) {
         movingLibrary = nil
         guard let index = configs.firstIndex(where: { $0.id == id }) else { return }
+        let next = ArrangedFocus.neighbor(of: id, in: (enabledRows + disabledRows).map(\.id))
+        defer { ArrangedFocus.move { focusedSwitch = next } }
         withAnimation(.easeInOut(duration: 0.25)) {
             configs[index].isEnabled.toggle()
             if configs[index].isEnabled {
@@ -736,6 +907,27 @@ struct FocusableTile<Content: View>: View {
             .focused($isFocused)
             .focusResponse(.inline, isFocused: isFocused)
             .stableTap(isFocused: isFocused) { action() }
+    }
+}
+
+/// Where the focus goes when the row it was on moves to the other part of its list.
+@MainActor
+enum ArrangedFocus {
+    /// The row below, or the one above for the last.
+    static func neighbor(of key: String, in keys: [String]) -> String? {
+        guard let index = keys.firstIndex(of: key) else { return nil }
+        if index + 1 < keys.count { return keys[index + 1] }
+        return index > 0 ? keys[index - 1] : nil
+    }
+
+    /// Once the list has its new order; asked for before, the focus goes with the leaving row.
+    static func move(_ set: @escaping () -> Void) {
+        #if os(tvOS)
+        Task {
+            try? await Task.sleep(for: .milliseconds(60))
+            set()
+        }
+        #endif
     }
 }
 

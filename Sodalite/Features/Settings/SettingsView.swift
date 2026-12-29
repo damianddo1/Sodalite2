@@ -19,6 +19,9 @@ struct SettingsView: View {
 
     var body: some View {
         ThemeNavigationStack {
+            #if os(tvOS)
+            SettingsRootPage(onSignOut: { showLogoutConfirm = true }, isBusy: isResetting)
+            #else
             ScrollView {
                 VStack(spacing: 48) {
                     profileHeader
@@ -43,7 +46,11 @@ struct SettingsView: View {
             .onAppear { isAtRoot = true }
             .onDisappear { isAtRoot = false }
             #endif
+            #endif
         }
+        #if os(tvOS)
+        .environment(\.settingsReset, SettingsReset(isRunning: isResetting) { showResetConfirm = true })
+        #endif
         #if os(iOS)
         .interactiveDismissDisabled(onClose != nil && !isAtRoot)
         #endif
@@ -96,6 +103,7 @@ struct SettingsView: View {
     }
     #endif
 
+    #if !os(tvOS)
     // MARK: - Profile Header
 
     private var profileHeader: some View {
@@ -431,8 +439,6 @@ struct SettingsView: View {
         }
     }
 
-    // MARK: - Logout
-
     private var logoutButton: some View {
         // No destructive role: tvOS renders hard-to-read dark red; SettingsTileButtonStyle sidesteps the tint trap.
         Button {
@@ -448,6 +454,23 @@ struct SettingsView: View {
         .disabled(isResetting)
         .padding(.top, 12)
     }
+
+    private var resetButton: some View {
+        Button {
+            showResetConfirm = true
+        } label: {
+            Label("settings.reset.button", systemImage: "arrow.counterclockwise")
+                .font(.body)
+                .fontWeight(.medium)
+                .padding(.horizontal, 24)
+                .padding(.vertical, 12)
+        }
+        .buttonStyle(SettingsTileButtonStyle())
+        .disabled(isResetting)
+    }
+    #endif
+
+    // MARK: - Logout
 
     private func performLogout() {
         guard dependencies.parentalGateRequiredForSessionAction() else {
@@ -485,20 +508,7 @@ struct SettingsView: View {
 
     /// Log Out stops at credentials and servers on purpose. This is the one that also takes the
     /// preferences, for a device that should look like a first launch again (Sodalite#76).
-    private var resetButton: some View {
-        Button {
-            showResetConfirm = true
-        } label: {
-            Label("settings.reset.button", systemImage: "arrow.counterclockwise")
-                .font(.body)
-                .fontWeight(.medium)
-                .padding(.horizontal, 24)
-                .padding(.vertical, 12)
-        }
-        .buttonStyle(SettingsTileButtonStyle())
-        .disabled(isResetting)
-    }
-
+    ///
     /// Confirmation first, PIN second, for both session actions: a tap answers immediately, and the
     /// prompt names what is about to go before anything asks the user to prove they may do it.
     private func performReset(deleteCloudCopy: Bool) {

@@ -271,6 +271,16 @@ nonisolated final class FilterCache: @unchecked Sendable {
         afterQueuedWrites(dropping: { _ in true }) { clearAllNow() }
     }
 
+    /// Every profile's entries that came from the media server; the discovery service's pages stay.
+    func clearLibrary() {
+        let isLibrary: (URL) -> Bool = { !$0.lastPathComponent.hasPrefix("\(Self.format).\(Self.discoverySlice).") }
+        afterQueuedWrites(dropping: isLibrary) {
+            let entries = (try? FileManager.default.contentsOfDirectory(
+                at: directory, includingPropertiesForKeys: nil)) ?? []
+            for url in entries where isLibrary(url) { try? FileManager.default.removeItem(at: url) }
+        }
+    }
+
     private func clearAllNow() {
         guard let entries = try? FileManager.default.contentsOfDirectory(
             at: directory, includingPropertiesForKeys: nil

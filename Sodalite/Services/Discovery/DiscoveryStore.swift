@@ -147,6 +147,12 @@ final class DiscoveryStore {
         refresh(kind)
     }
 
+    /// Every page seen so far, asked for again whatever its age.
+    func refreshAll() {
+        libraryDidChange()
+        for kind in latest.keys { refresh(kind) }
+    }
+
     @discardableResult
     func refresh(_ kind: PageKind) -> Task<Void, Never>? {
         guard let identity else { return nil }

@@ -246,6 +246,9 @@ struct HomeView: View {
                 viewModel?.scheduleConfigReload()
             }
         }
+        .onReceive(NotificationCenter.default.publisher(for: .libraryShouldReload)) { _ in
+            if homeIsHidden { viewModel?.markDirty() } else { viewModel?.scheduleConfigReload() }
+        }
         .onReceive(NotificationCenter.default.publisher(for: .homeFavoritesDidChange)) { _ in
             // While something covers Home (detail/player), mark it stale instead of reloading now:
             // a fan-out landing on the shared limiter next to a player rebuilding its pipeline is the
