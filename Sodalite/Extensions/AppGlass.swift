@@ -25,7 +25,10 @@ struct AppGlass<S: InsettableShape>: ViewModifier {
                 }
             }
             .overlay {
+                // Changes at once, never through steps: a gradient edge is drawn by the processor, and
+                // a fade would draw it again on every frame of a tab change.
                 shape.strokeBorder(rim, lineWidth: 1).allowsHitTesting(false)
+                    .transaction { $0.animation = nil }
             }
     }
 

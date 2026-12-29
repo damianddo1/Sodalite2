@@ -513,7 +513,7 @@ struct TabRootView: View {
             switch tab {
             case .library(let pin):
                 #if os(tvOS) || os(iOS)
-                libraryTabContent(pin)
+                PinnedLibraryTabPage(pin: pin)
                 #else
                 EmptyView()
                 #endif
@@ -521,7 +521,7 @@ struct TabRootView: View {
                 appTabContent(appTab)
             case .browse(let browse):
                 #if os(tvOS)
-                browseTabContent(browse)
+                BrowseTabPage(tab: browse)
                 #else
                 EmptyView()
                 #endif
@@ -612,59 +612,6 @@ struct TabRootView: View {
     private func pinIsReachable(_ pin: PinnedLibraryTab) -> Bool {
         guard let serverID = pin.serverID, serverID != appState.activeServer?.id else { return true }
         return dependencies.sessionRegistry.participants.contains { $0.server?.id == serverID }
-    }
-
-    /// The grid a My Media tile opens, as the root of its own tab.
-    private func libraryTabContent(_ pin: PinnedLibraryTab) -> some View {
-        let library = pin.library
-        let session = dependencies.sessionRegistry.session(forServerID: pin.serverID)
-        let grouping = HomeRowConfig.collectionGrouping(scope: appState.profileKey?.storageScope ?? "")
-        let identity = session.isActive
-            ? appState.cacheIdentity ?? CacheIdentity(serverID: "", userID: "")
-            : CacheIdentity(serverID: session.server?.id ?? "", userID: session.userID)
-        return ThemeNavigationStack {
-            FilteredGridView(
-                title: pin.name,
-                query: MyMediaLibraries.gridQuery(for: library, grouping: grouping),
-                cacheScope: FilterCacheScope(
-                    key: FilterCacheKey.Home.library(id: pin.libraryID, grouping: grouping),
-                    identity: identity
-                ),
-                sortScope: appState.profileKey.map {
-                    LibrarySortScope.library(id: pin.libraryID, scope: $0.storageScope)
-                },
-                hidesAudioPlaylists: MyMediaLibraries.hidesAudioPlaylists(library.libraryType),
-                isTabRoot: true
-            )
-        }
-        .environment(\.serverSession, session.isActive ? nil : session)
-    }
-    #endif
-
-    #if os(tvOS)
-    /// Library, Movies and Shows: the grid behind Home's "Show All" cards, as a tab of its own, over
-    /// every combined server the way that grid is.
-    private func browseTabContent(_ tab: BrowseTab) -> some View {
-        let userID = appState.activeUser?.id ?? ""
-        let sources = dependencies.homeSources(activeUserID: userID)
-        return ThemeNavigationStack {
-            FilteredGridView(
-                title: tab.title,
-                query: ItemQuery(
-                    includeItemTypes: tab.itemTypes,
-                    sortBy: "SortName",
-                    sortOrder: "Ascending",
-                    limit: 50,
-                    fields: JellyfinEndpoint.homeRowFields
-                ),
-                cacheScope: HomeViewModel.feedIdentity(sources: sources, active: appState.cacheIdentity).map {
-                    FilterCacheScope(key: FilterCacheKey.Home.row(tab.rowKey), identity: $0)
-                },
-                sortScope: appState.profileKey.map { LibrarySortScope.homeRow(tab.rowKey, scope: $0.storageScope) },
-                sources: sources.count > 1 ? sources : nil,
-                isTabRoot: true
-            )
-        }
     }
     #endif
 

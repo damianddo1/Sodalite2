@@ -56,20 +56,22 @@ struct TopBarItemLabel: View {
                 // .monochrome: "tv" renders hierarchically and would otherwise ignore the colour.
                 Image(systemName: tab.systemImage)
                     .symbolRenderingMode(.monochrome)
-                    .font(.system(size: 25, weight: isSelected ? .semibold : .medium))
+                    .font(.system(size: 25, weight: .medium))
+                    .opacity(isSelected ? 1 : 0.77)
             }
             if showsTitle {
                 // Both weights keep their place and only cross-fade, so a tab is as wide selected as
                 // not and the bar never shifts under the droplet.
                 ZStack {
                     tab.title.font(AppType.tabSelected).opacity(isSelected ? 1 : 0)
-                    tab.title.font(AppType.tab).opacity(isSelected ? 0 : 1)
+                    tab.title.font(AppType.tab).opacity(isSelected ? 0 : 0.77)
                 }
                 .lineLimit(1)
                 .fixedSize()
             }
         }
-        .foregroundStyle(.white.opacity(isSelected ? 1 : 0.77))
+        // Dimmed by opacity, not by colour: a colour in between is painted anew on every frame.
+        .foregroundStyle(.white)
         .padding(.horizontal, TopBarMetrics.itemHorizontalPadding)
         .frame(height: TopBarMetrics.itemHeight)
     }
@@ -78,7 +80,10 @@ struct TopBarItemLabel: View {
 /// The soft glass droplet on the selected tab. Drawn, not `glassEffect`: it lies on the bar's glass,
 /// and glass on glass is what the design rules out. Brighter while the bar holds focus, so the
 /// remote's place is plain from the couch.
-struct TopBarDroplet: View {
+///
+/// Shown as a finished, stretchable picture (`TopBarDroplet`). Drawn live, its gradients and shadows
+/// were painted again on every frame of the slide from one tab to the next.
+private struct TopBarDropletArt: View {
     let light: ArtworkLight
     let isFocused: Bool
 
@@ -115,6 +120,76 @@ struct TopBarDroplet: View {
             }
             .shadow(color: .black.opacity(0.23), radius: 8, y: 3)
             .shadow(color: light.one.color.opacity(isFocused ? 0.45 : 0.16), radius: isFocused ? 16 : 11)
+    }
+}
+
+struct TopBarDroplet: View {
+    let light: ArtworkLight
+    let isFocused: Bool
+
+    /// Room for the soft light around the capsule.
+    private static let margin: CGFloat = 40
+    private static let width: CGFloat = 160
+    private static var cache: [Key: UIImage] = [:]
+
+    private struct Key: Hashable {
+        let color: [Int]
+        let isFocused: Bool
+    }
+
+    var body: some View {
+        if let picture = Self.picture(light: light, isFocused: isFocused) {
+            // Only the straight middle stretches; the round ends keep their shape at any width.
+            StretchedPicture(picture: picture, cap: Self.margin + TopBarMetrics.itemHeight / 2 + 2)
+                .padding(-Self.margin)
+        }
+    }
+
+    /// A UIKit image view, whose stretching is the graphics chip's work. SwiftUI's own stretchable
+    /// image is painted again by the processor for every width it passes through.
+    private struct StretchedPicture: UIViewRepresentable {
+        let picture: UIImage
+        let cap: CGFloat
+
+        func makeUIView(context: Context) -> UIImageView {
+            let view = UIImageView()
+            view.contentMode = .scaleToFill
+            view.setContentHuggingPriority(.init(1), for: .horizontal)
+            view.setContentCompressionResistancePriority(.init(1), for: .horizontal)
+            return view
+        }
+
+        func updateUIView(_ view: UIImageView, context: Context) {
+            guard context.coordinator.shown !== picture else { return }
+            context.coordinator.shown = picture
+            view.image = picture.resizableImage(
+                withCapInsets: UIEdgeInsets(top: 0, left: cap, bottom: 0, right: cap), resizingMode: .stretch
+            )
+        }
+
+        func sizeThatFits(_ proposal: ProposedViewSize, uiView: UIImageView, context: Context) -> CGSize? {
+            proposal.replacingUnspecifiedDimensions()
+        }
+
+        func makeCoordinator() -> Coordinator { Coordinator() }
+
+        final class Coordinator {
+            var shown: UIImage?
+        }
+    }
+
+    private static func picture(light: ArtworkLight, isFocused: Bool) -> UIImage? {
+        let tone = light.one
+        let key = Key(color: [tone.red, tone.green, tone.blue].map { Int($0 * 32) }, isFocused: isFocused)
+        if let known = cache[key] { return known }
+        let renderer = ImageRenderer(content: TopBarDropletArt(light: light, isFocused: isFocused)
+            .frame(width: width, height: TopBarMetrics.itemHeight)
+            .padding(margin))
+        renderer.scale = 2
+        let picture = renderer.uiImage
+        if cache.count > 40 { cache.removeAll() }
+        cache[key] = picture
+        return picture
     }
 }
 

@@ -112,6 +112,12 @@ struct FilteredGridView: View {
     /// The root of a pinned library's tab (tvOS) rather than a screen opened from Home: the shell
     /// bar stays, and there is nothing to go back to.
     let isTabRoot: Bool
+    /// The All / Unwatched / Watched control. Off on the Apple TV bar's Library, Movies and Shows.
+    let showsWatchFilter: Bool
+    #if os(tvOS)
+    /// The selected poster's glow, drawn behind the grid.
+    @State private var stage = ArtworkStage()
+    #endif
     @State private var mergedGrid = MergedGridState()
     /// A combined provider grid whose secondary dropped out this round: shown, never cached.
     @State private var combinedIncomplete = false
@@ -149,9 +155,11 @@ struct FilteredGridView: View {
         sortScope: LibrarySortScope? = nil,
         hidesAudioPlaylists: Bool = false,
         sources: [HomeSource]? = nil,
-        isTabRoot: Bool = false
+        isTabRoot: Bool = false,
+        showsWatchFilter: Bool = true
     ) {
         self.isTabRoot = isTabRoot
+        self.showsWatchFilter = showsWatchFilter
         self.title = title
         self.query = query
         self.smartProviderID = smartProviderID
@@ -197,16 +205,18 @@ struct FilteredGridView: View {
                     // Watch-status filter (Sodalite#17). Native segmented
                     // control per the app's section-picker convention
                     // (Catalog tabs, Live TV Guide/Recordings).
-                    Picker("", selection: $watchFilter) {
-                        ForEach(WatchStatusFilter.allCases, id: \.self) { filter in
-                            Text(filter.localizedTitle).tag(filter)
+                    if showsWatchFilter {
+                        Picker("", selection: $watchFilter) {
+                            ForEach(WatchStatusFilter.allCases, id: \.self) { filter in
+                                Text(filter.localizedTitle).tag(filter)
+                            }
                         }
+                        .pickerStyle(.segmented)
+                        .padding(.horizontal, metrics.gridInset)
+                        // The rail runs the full height, so the header keeps out of it too.
+                        .padding(.trailing, showsRail ? Self.railClearance : 0)
+                        .padding(.top, 8)
                     }
-                    .pickerStyle(.segmented)
-                    .padding(.horizontal, metrics.gridInset)
-                    // The rail runs the full height, so the header keeps out of it too.
-                    .padding(.trailing, showsRail ? Self.railClearance : 0)
-                    .padding(.top, 8)
 
                     HStack {
                         GlassActionButton(
@@ -385,11 +395,15 @@ struct FilteredGridView: View {
                         }
                     }
                 }
+                .artworkGlowLayer()
                 .coordinateSpace(.named(Self.gridSpace))
                 .hidesSystemScrollIndex(showsRail)
             }
             .scrollPosition($scrollPosition)
             .reportsShellBarScroll(isTabRoot)
+            #if os(tvOS)
+            .environment(\.artworkStage, stage)
+            #endif
             .overlay(alignment: .trailing) {
                 if showsRail { rail }
             }

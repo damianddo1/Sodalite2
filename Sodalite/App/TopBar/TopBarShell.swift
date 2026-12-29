@@ -35,9 +35,13 @@ struct TopBarShell<Content: View>: View {
     @State private var scrollToTopRequests: [ShellTab: Int] = [:]
     /// Bumped per tab when a click on the bar hands focus to the page (see `shellPageFocusRequest`).
     @State private var pageFocusRequests: [ShellTab: Int] = [:]
-    /// The page on screen. It trails `selectedTab` by one update so the switch can run in an
-    /// animation that knows its direction, including the first visit that builds the page.
+    /// The page on screen. It trails `selectedTab`: while the viewer walks the bar only the droplet
+    /// moves, and the page follows once they stop. Every tab passed used to build and cross-fade its
+    /// whole page, which is what made quick clicks along the bar stutter.
     @State private var shownTab: ShellTab?
+    @State private var pageTask: Task<Void, Never>?
+    /// Longer than the gap between two quick clicks.
+    private var pageRest: Duration { .milliseconds(280) }
     /// Where the arriving page comes from, see `ShellPageSwitch`.
     @State private var switchDirection: CGFloat = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -75,11 +79,13 @@ struct TopBarShell<Content: View>: View {
             builtTabs.insert(selectedTab)
             shownTab = selectedTab
         }
-        .onChange(of: selectedTab) { old, tab in
-            switchDirection = ShellPageSwitch.direction(from: old, to: tab, in: tabs)
-            withAnimation(ShellPageSwitch.fadeIn) {
-                builtTabs.insert(tab)
-                shownTab = tab
+        .onChange(of: selectedTab) { _, tab in
+            pageTask?.cancel()
+            guard focus == .item(tab) else { return show(tab) }
+            pageTask = Task {
+                try? await Task.sleep(for: pageRest)
+                guard !Task.isCancelled else { return }
+                show(tab)
             }
         }
         .onChange(of: tabs) { _, now in
@@ -109,6 +115,16 @@ struct TopBarShell<Content: View>: View {
             }
         }
         .focusScope(shellFocus)
+    }
+
+    private func show(_ tab: ShellTab) {
+        pageTask?.cancel()
+        guard shownTab != tab else { return }
+        switchDirection = shownTab.map { ShellPageSwitch.direction(from: $0, to: tab, in: tabs) } ?? 0
+        withAnimation(ShellPageSwitch.fadeIn) {
+            builtTabs.insert(tab)
+            shownTab = tab
+        }
     }
 
     private func page(for tab: ShellTab) -> some View {
@@ -163,12 +179,27 @@ struct TopBarShell<Content: View>: View {
         // crosses it, and an up-press from a card at the leading edge passes left of the capsule.
         .frame(maxWidth: .infinity)
         .focusSectionCompat()
+        .onMoveCommand { if $0 == .down { enterArrivingPage() } }
+    }
+
+    /// Down, pressed before the page of the tab just picked has arrived: there is nothing to focus
+    /// yet, so the press used to be lost. The page comes at once and takes focus when it is there. On
+    /// a page already standing the press has moved focus by itself, and this does nothing.
+    private func enterArrivingPage() {
+        let tab = selectedTab
+        show(tab)
+        Task {
+            try? await Task.sleep(for: .milliseconds(300))
+            guard focusIsInBar, selectedTab == tab else { return }
+            handFocusToPage(tab)
+        }
     }
 
     /// A click hands focus to the page under it. Clearing the binding alone left focus on the tab
     /// (measured); a reset in the shell's scope lands on the page that prefers default focus, which
     /// is the selected one.
     private func handFocusToPage(_ tab: ShellTab) {
+        show(tab)
         resetFocus(in: shellFocus)
         pageFocusRequests[tab, default: 0] += 1
     }
