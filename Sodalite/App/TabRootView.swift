@@ -106,7 +106,8 @@ struct TabRootView: View {
         if appearance.navigationStyle != .sidebar {
             let pins = appearance.pinnedLibraryTabs.filter(pinIsReachable).map(ShellTab.library)
             return TabOrder.arrange(
-                TopBarOrder.arrange(apps: tabs, browse: BrowseTab.allCases, pins: pins, hasDiscover: hasDiscoverTab),
+                TopBarOrder.arrange(apps: tabs, browse: BrowseTab.allCases, pins: pins, hasDiscover: hasDiscoverTab)
+                    .filter { !appearance.isShellTabHidden($0) },
                 by: appearance.tabOrder
             )
         }
@@ -120,7 +121,7 @@ struct TabRootView: View {
         }
         #endif
         #if os(tvOS)
-        if hasDiscoverTab {
+        if hasDiscoverTab, !appearance.isShellTabHidden(.discover) {
             shellTabs.insert(.discover, at: shellTabs.firstIndex(of: .catalog) ?? min(1, shellTabs.endIndex))
         }
         #endif

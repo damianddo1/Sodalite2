@@ -373,6 +373,8 @@ struct ProfileHomePayload: Codable, Equatable {
     var heroExcludedLibraries: [String]?
     /// DroppedSeriesStore's list. Optional so a record from an older build decodes.
     var droppedSeriesJSON: Data?
+    /// HomeDiscoveryLayout. Optional so a record from an older build decodes.
+    var discoveryRows: HomeDiscoveryLayout?
 }
 
 /// Type-erased profile payload, the per-profile counterpart of `SettingsSyncPayload`.

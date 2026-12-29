@@ -324,7 +324,33 @@ final class AppearancePreferences {
     /// over the keyspace rather than stored, because it is not a setting this build can change.
     var hiddenTabsFromNewerBuilds: [String] {
         get { (store.array(forKey: Keys.hiddenTabsFromNewerBuilds) as? [String]) ?? [] }
-        set { store.set(newValue.isEmpty ? nil : newValue.sorted(), forKey: Keys.hiddenTabsFromNewerBuilds) }
+        set {
+            withMutation(keyPath: \.hiddenBarTabs) {
+                store.set(newValue.isEmpty ? nil : newValue.sorted(), forKey: Keys.hiddenTabsFromNewerBuilds)
+            }
+        }
+    }
+
+    /// The bar's own tabs (Library, Movies, Shows, Discover) that are switched off, by `TabOrder`
+    /// key. They are not `AppTab`s, so they live among the names that set does not know: the store
+    /// and the synced record already carry those unchanged.
+    var hiddenBarTabs: Set<String> {
+        access(keyPath: \.hiddenBarTabs)
+        return Set(hiddenTabsFromNewerBuilds).intersection(TabOrder.barTabKeys)
+    }
+
+    func setHiddenBarTabs(_ keys: Set<String>) {
+        guard keys != hiddenBarTabs else { return }
+        hiddenTabsFromNewerBuilds = hiddenTabsFromNewerBuilds.filter { !TabOrder.barTabKeys.contains($0) }
+            + keys.intersection(TabOrder.barTabKeys)
+    }
+
+    func isShellTabHidden(_ tab: ShellTab) -> Bool {
+        switch tab {
+        case .app(let app): isTabHidden(app)
+        case .browse, .discover: TabOrder.key(for: tab).map(hiddenBarTabs.contains) ?? false
+        case .library: false
+        }
     }
 
     /// The synced form: every hidden tab this build knows, plus the ones only a newer build knows.

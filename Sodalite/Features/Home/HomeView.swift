@@ -520,7 +520,7 @@ struct HomeView: View {
         }
         if let discoveryPage {
             let artwork = DiscoveryArtwork(images: dependencies.jellyfinImageService)
-            rows += discoveryPage.rows.map { shelf in
+            rows += discoveryPage.rows.filter { vm.discoveryLayout.shows(shelf: $0.id) }.map { shelf in
                 shelf.entries.prefix(HomePrefetchPlan.headPerRow).compactMap(artwork.poster)
             }
         }
@@ -597,7 +597,7 @@ struct HomeView: View {
                     if !vm.unreachableServerNames.isEmpty {
                         CombinedHomeNotice(serverNames: vm.unreachableServerNames)
                     }
-                    let sections = vm.orderedSections()
+                    let sections = vm.orderedSections(with: discoveryPage?.rows ?? [])
                     ForEach(Array(sections.enumerated()), id: \.element.id) { idx, section in
                     switch section {
                     case .media(let row) where row.type == .upcoming:
@@ -736,20 +736,18 @@ struct HomeView: View {
                             }
                         )
                         .focused($focusedRowIndex, equals: idx)
-                    }
-                }
-                    if let discoveryPage {
-                        ForEach(Array(discoveryPage.rows.enumerated()), id: \.element.id) { idx, shelf in
-                            if let row = shelf.row {
-                                DiscoveryRowView(
-                                    shelf: shelf, row: row,
-                                    onSelect: { selectedDiscovery = $0 },
-                                    onOpenList: { selectedDiscoveryList = $0 }
-                                )
-                                .focused($focusedRowIndex, equals: sections.count + idx)
-                            }
+
+                    case .discovery(let shelf):
+                        if let row = shelf.row {
+                            DiscoveryRowView(
+                                shelf: shelf, row: row,
+                                onSelect: { selectedDiscovery = $0 },
+                                onOpenList: { selectedDiscoveryList = $0 }
+                            )
+                            .focused($focusedRowIndex, equals: idx)
                         }
                     }
+                }
                 }
                 .padding(.vertical, 40)
                 .artworkGlowLayer()

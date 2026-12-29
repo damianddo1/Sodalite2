@@ -6,6 +6,8 @@ enum HomeSection: Identifiable {
     case discoverProviders
     case libraries([JellyfinLibrary])
     case trakt(TraktHomeRowData)
+    /// One of the discovery service's rows.
+    case discovery(DiscoveryShelf)
 
     var id: String {
         switch self {
@@ -14,6 +16,7 @@ enum HomeSection: Identifiable {
         case .discoverProviders: "discoverProviders"
         case .libraries: "myMedia"
         case .trakt(let data): "trakt-\(data.id)"
+        case .discovery(let shelf): HomeDiscoveryLayout.key(shelf: shelf.id)
         }
     }
 }

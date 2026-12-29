@@ -24,14 +24,15 @@ final class HomeViewModel {
     /// silence, and `HomeView.blockingState`, which asks the same question one level up.
     private(set) var isShowingCachedFeed = false
     var rowConfigs: [HomeRowConfig] = []
-    /// The discovery service's rows are on Home: of its own, only Continue Watching and Next Up stay,
-    /// first and straight from Jellyfin. The others are not fetched either.
+    /// The discovery service's rows are on Home: of its own, only Continue Watching, Next Up and what
+    /// the viewer added stay, straight from Jellyfin. The others are not fetched either.
     var hasDiscoveryRows = false
+    var discoveryLayout = HomeDiscoveryLayout()
     /// The rows Home draws and fetches, in order.
     var activeConfigs: [HomeRowConfig] { activeConfigs(of: rowConfigs) }
     private func activeConfigs(of configs: [HomeRowConfig]) -> [HomeRowConfig] {
         configs
-            .filter { $0.isEnabled && (!hasDiscoveryRows || $0.type == .continueWatching || $0.type == .nextUp) }
+            .filter { hasDiscoveryRows ? discoveryLayout.shows($0) : $0.isEnabled }
             .sorted { $0.sortOrder < $1.sortOrder }
     }
     /// My Media order and hidden libraries (Sodalite#85).
@@ -224,6 +225,7 @@ final class HomeViewModel {
         )]
         self.rowConfigs = HomeRowConfig.loadFromStorage(scope: ProfileKey(serverID: serverID, userID: userID).storageScope)
         self.libraryLayout = LibraryLayout.load(scope: ProfileKey(serverID: serverID, userID: userID).storageScope)
+        self.discoveryLayout = HomeDiscoveryLayout.load(scope: ProfileKey(serverID: serverID, userID: userID).storageScope)
         hydrateFeedFromCache()
         recallHero()
     }
@@ -720,6 +722,7 @@ final class HomeViewModel {
     func reloadConfig() {
         rowConfigs = HomeRowConfig.loadFromStorage(scope: homeScope)
         libraryLayout = LibraryLayout.load(scope: homeScope)
+        discoveryLayout = HomeDiscoveryLayout.load(scope: homeScope)
     }
 
     /// On active-server change: clear in-memory carousels (so the old server's posters don't linger) and reset the throttle guards so precompute reruns for the new library, then reload.
@@ -751,12 +754,23 @@ final class HomeViewModel {
 
     /// Returns the ordered list of all sections (media rows + tag rows + discover) in config order
     func orderedSections() -> [HomeSection] {
-        activeConfigs.flatMap { config -> [HomeSection] in
-            if config.type.isTraktRow {
-                return traktRows.filter { $0.type == config.type }.map(HomeSection.trakt)
-            }
-            return section(for: config).map { [$0] } ?? []
+        activeConfigs.flatMap(sections(for:))
+    }
+
+    /// The same with the discovery service's rows among them, the way the viewer arranged both.
+    func orderedSections(with shelves: [DiscoveryShelf]) -> [HomeSection] {
+        guard hasDiscoveryRows else { return orderedSections() }
+        let own = activeConfigs.map { (key: $0.id, sections: sections(for: $0)) }
+        let service = shelves.filter { $0.row != nil && discoveryLayout.shows(shelf: $0.id) }
+            .map { (key: HomeDiscoveryLayout.key(shelf: $0.id), sections: [HomeSection.discovery($0)]) }
+        return discoveryLayout.arrange(own + service, key: \.key).flatMap(\.sections)
+    }
+
+    private func sections(for config: HomeRowConfig) -> [HomeSection] {
+        if config.type.isTraktRow {
+            return traktRows.filter { $0.type == config.type }.map(HomeSection.trakt)
         }
+        return section(for: config).map { [$0] } ?? []
     }
 
     private func section(for config: HomeRowConfig) -> HomeSection? {
