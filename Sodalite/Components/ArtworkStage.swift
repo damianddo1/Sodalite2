@@ -15,7 +15,7 @@ struct ArtworkSource {
 
 extension View {
     /// Makes this piece of artwork a light source while it is selected: it colours the ring drawn
-    /// inside it and, on a page with an `ArtworkStage`, lights the page and the posters around it.
+    /// inside it and, on a page with an `ArtworkStage`, lights the page around it.
     ///
     /// Goes around the artwork WITH its `MediaFocusRing`, inside the card's lift. Apple TV only.
     @ViewBuilder
@@ -64,14 +64,6 @@ final class ArtworkStage {
         }
     }
 
-    /// The selected card as the posters around it see it. Published once per selection, not per
-    /// scrolled frame: a row moves as one, so what its cards are to each other does not change.
-    struct Lamp: Equatable {
-        let card: UUID
-        let frame: CGRect
-        let light: ArtworkLight
-    }
-
     /// The selected title, for the page's backdrop.
     struct Selection: Equatable {
         let card: UUID
@@ -86,18 +78,18 @@ final class ArtworkStage {
     static let space = NamedCoordinateSpace.named("artworkStage")
 
     private(set) var glows: [Glow] = []
-    private(set) var lamp: Lamp?
     private(set) var selection: Selection?
     @ObservationIgnored private var selectedCard: UUID?
+    @ObservationIgnored private var clearing: Task<Void, Never>?
 
     func select(_ card: UUID) {
         selectedCard = card
+        clearing?.cancel()
     }
 
     /// The selected card's artwork has been read. Late answers, for a card already left, are dropped.
     func light(_ card: UUID, reading: ArtworkReading, source: ArtworkSource, size: CGSize, frame: CGRect) {
         guard selectedCard == card else { return }
-        lamp = Lamp(card: card, frame: frame, light: reading.light)
         selection = Selection(card: card, source: source, light: reading.light)
         guard let image = reading.glow else { return }
         for glow in glows where glow.id != card { glow.isOn = false }
@@ -119,8 +111,14 @@ final class ArtworkStage {
         glows.first { $0.id == card }?.isOn = false
         guard selectedCard == card else { return }
         selectedCard = nil
-        lamp = nil
-        selection = nil
+        // Between two cards nothing is selected for a moment. The page keeps the last title until the
+        // selection has really left the cards, so a held arrow key changes nothing behind the rows.
+        clearing?.cancel()
+        clearing = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(350))
+            guard !Task.isCancelled else { return }
+            self?.selection = nil
+        }
     }
 
     /// Once a glow has faded out it is only a transparent picture for the GPU to blend.
@@ -136,9 +134,9 @@ extension EnvironmentValues {
 /// How long the light takes to come and go.
 enum ArtworkLightTiming {
     static let glow: TimeInterval = 0.42
-    /// A card has to hold focus this long before anything is drawn for it, so a held arrow key does
-    /// no work for the titles it passes.
-    static let rest: Duration = .milliseconds(60)
+    /// A card has to hold focus this long before anything is drawn for it, seen before or not, so a
+    /// held arrow key does no work for the titles it passes. Longer than the remote's key repeat.
+    static let rest: Duration = .milliseconds(150)
 }
 
 private struct ArtworkLightSource: ViewModifier {
@@ -149,37 +147,35 @@ private struct ArtworkLightSource: ViewModifier {
     private final class FrameBox {
         var frame = CGRect.zero
         var size = CGSize.zero
-        /// Still lit or still fading, so its glow has to keep up with it.
-        var tracks = false
     }
 
     @Environment(\.artworkStage) private var stage
     @State private var id = UUID()
     @State private var box = FrameBox()
     @State private var light = ArtworkLight.neutral
+    /// Lit or still fading, so its glow has to keep up with it. Only such a card watches its place on
+    /// the page: with all of them watching, every frame of a scroll called back once per card.
+    @State private var tracks = false
 
     func body(content: Content) -> some View {
         content
-            // The faint edge every picture has, a little brighter along the top.
+            // The faint edge every picture has. One plain colour: a gradient edge has to be painted by
+            // the processor for every card a scroll brings in.
             .overlay {
                 RoundedRectangle(cornerRadius: ArtworkCorner.radius)
-                    .strokeBorder(
-                        LinearGradient(
-                            stops: [.init(color: .white.opacity(0.24), location: 0), .init(color: .white.opacity(0.08), location: 0.12)],
-                            startPoint: .top, endPoint: .bottom
-                        ),
-                        lineWidth: 1
-                    )
+                    .strokeBorder(.white.opacity(0.12), lineWidth: 1)
                     .allowsHitTesting(false)
             }
             .environment(\.artworkLight, light)
-            .overlay {
-                if let stage { NeighborLight(stage: stage, id: id) { box.frame } }
-            }
             .onGeometryChange(for: CGSize.self) { $0.size } action: { box.size = $0 }
-            .onGeometryChange(for: CGRect.self) { $0.frame(in: ArtworkStage.space) } action: { frame in
-                box.frame = frame
-                if box.tracks { stage?.move(id, to: frame) }
+            .background {
+                if tracks, stage != nil {
+                    Color.clear
+                        .onGeometryChange(for: CGRect.self) { $0.frame(in: ArtworkStage.space) } action: { frame in
+                            box.frame = frame
+                            stage?.move(id, to: frame)
+                        }
+                }
             }
             .task(id: isFocused) { await follow(isFocused) }
             .onDisappear {
@@ -190,82 +186,26 @@ private struct ArtworkLightSource: ViewModifier {
 
     private func follow(_ isFocused: Bool) async {
         guard isFocused else {
-            guard box.tracks else { return }
             stage?.deselect(id)
+            guard tracks else { return }
             try? await Task.sleep(for: .seconds(ArtworkLightTiming.glow + 0.1))
             guard !Task.isCancelled else { return }
-            box.tracks = false
+            tracks = false
             stage?.discard(id)
             return
         }
-        box.tracks = true
         stage?.select(id)
+        try? await Task.sleep(for: ArtworkLightTiming.rest)
+        guard !Task.isCancelled else { return }
+        tracks = true
         let card = stage == nil ? nil : box.size
         var reading = source.urls.lazy.compactMap { ArtworkReadings.known($0, card: card) }.first
         if reading == nil {
-            try? await Task.sleep(for: ArtworkLightTiming.rest)
-            guard !Task.isCancelled else { return }
             reading = await ArtworkReadings.reading(of: source.urls, card: card)
         }
         guard let reading, !Task.isCancelled else { return }
         withAnimation(.easeOut(duration: 0.3)) { light = reading.light }
         stage?.light(id, reading: reading, source: source, size: box.size, frame: box.frame)
-    }
-}
-
-/// The little light a poster catches on the side facing the selected one, gone by 420 points.
-private struct NeighborLight: View {
-    let stage: ArtworkStage
-    let id: UUID
-    let frame: () -> CGRect
-
-    var body: some View {
-        let caught = Self.caught(by: frame(), from: stage.lamp, self: id)
-        ZStack {
-            if let caught {
-                RoundedRectangle(cornerRadius: ArtworkCorner.radius)
-                    .strokeBorder(
-                        LinearGradient(
-                            stops: [
-                                .init(color: caught.color.opacity(caught.strength), location: 0),
-                                .init(color: caught.color.opacity(caught.strength * 0.25), location: 0.22),
-                                .init(color: caught.color.opacity(0), location: 0.5),
-                            ],
-                            startPoint: caught.side, endPoint: caught.farSide
-                        ),
-                        lineWidth: 5
-                    )
-                    .blur(radius: 1.5)
-                    .transition(.opacity)
-            }
-        }
-        .animation(.easeOut(duration: ArtworkLightTiming.glow), value: caught)
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
-    }
-
-    struct Caught: Equatable {
-        let color: Color
-        let strength: Double
-        let side: UnitPoint
-        let farSide: UnitPoint
-    }
-
-    static func caught(by frame: CGRect, from lamp: ArtworkStage.Lamp?, self id: UUID) -> Caught? {
-        guard let lamp, lamp.card != id, frame.width > 0 else { return nil }
-        let gapX = max(lamp.frame.minX - frame.maxX, 0, frame.minX - lamp.frame.maxX)
-        let gapY = max(lamp.frame.minY - frame.maxY, 0, frame.minY - lamp.frame.maxY)
-        let distance = hypot(gapX, gapY)
-        guard distance <= 420 else { return nil }
-        let dx = lamp.frame.midX - frame.midX, dy = lamp.frame.midY - frame.midY
-        let length = max(hypot(dx, dy), 1)
-        let side = UnitPoint(x: 0.5 + 0.5 * dx / length, y: 0.5 + 0.5 * dy / length)
-        return Caught(
-            color: lamp.light.one.color,
-            strength: 0.78 * exp(-distance / 130),
-            side: side,
-            farSide: UnitPoint(x: 1 - side.x, y: 1 - side.y)
-        )
     }
 }
 

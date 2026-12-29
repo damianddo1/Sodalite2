@@ -160,16 +160,15 @@ struct MediaCard: View {
         }
         .foregroundStyle(.white)
         .lineLimit(1)
-        .shadow(color: .black.opacity(0.7), radius: 5)
         .padding(.horizontal, 18)
         .padding(.bottom, 16)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
         .background {
-            LinearGradient(
-                stops: [.init(color: .black.opacity(0), location: 0.35), .init(color: .black.opacity(0.78), location: 1)],
+            // The shade alone carries the words: a text shadow is a live blur on every wide card.
+            RoundedRectangle(cornerRadius: ArtworkCorner.radius).fill(LinearGradient(
+                stops: [.init(color: .black.opacity(0), location: 0.30), .init(color: .black.opacity(0.82), location: 1)],
                 startPoint: .top, endPoint: .bottom
-            )
-            .clipShape(RoundedRectangle(cornerRadius: ArtworkCorner.radius))
+            ))
         }
     }
 

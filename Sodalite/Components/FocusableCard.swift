@@ -13,7 +13,8 @@ struct FocusableCard<Content: View>: View {
     @Environment(\.cardMenuWillOpen) private var cardMenuWillOpen
     @FocusState private var isFocused: Bool
     /// For the lift, which is a distance: a wide card scales less than a poster.
-    @State private var width: CGFloat = 0
+    /// Boxed: as plain state it drew every card a second time the moment a scroll brought it in.
+    @State private var measured = MeasuredWidth()
     @GestureState private var isPressed = false
 
     @ViewBuilder
@@ -33,9 +34,9 @@ struct FocusableCard<Content: View>: View {
             .focused($isFocused)
             .stableTap(isFocused: isFocused, longPressOpensMenu: opensMenuOnHold, onHold: opensMenuOnHold ? cardMenuWillOpen : nil) { action() }
             #if os(tvOS)
-            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { measured.width = $0 }
             #endif
-            .focusResponse(.card.lifted(width: width), isFocused: isHighlighted)
+            .focusResponse(.card.lifted(width: measured.width), isFocused: isHighlighted)
     }
 
     @ViewBuilder
@@ -64,4 +65,9 @@ struct FocusableCard<Content: View>: View {
         isFocused
         #endif
     }
+}
+
+/// Read when focus changes, which redraws the card anyway.
+@MainActor private final class MeasuredWidth {
+    var width: CGFloat = 0
 }

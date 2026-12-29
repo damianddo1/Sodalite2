@@ -57,11 +57,9 @@ struct HomeBackdrop: View {
 
     private func show(_ request: Request) async {
         guard request != layers.last?.request else { return }
-        // Focus has to rest before the page follows it, so a fast scroll does not flicker. Between
-        // two cards nothing is selected for a moment, which must not bring the banner's art back.
-        let leavesCard = request.light == nil && layers.last?.request.light != nil
+        // The stage already waited for focus to rest; this lets the glow's own drawing go first.
         if !layers.isEmpty {
-            try? await Task.sleep(for: .milliseconds(leavesCard ? 350 : 100))
+            try? await Task.sleep(for: .milliseconds(100))
         }
         guard !Task.isCancelled else { return }
         if let url = request.art { await load(url) }
