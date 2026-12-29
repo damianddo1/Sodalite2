@@ -10,6 +10,8 @@ struct GridScrollGeometry: Equatable {
     var cellHeight: CGFloat
     var columnMinimum: CGFloat
     var spacing: CGFloat
+    /// Between rows, where that is not what stands between columns.
+    var rowSpacing: CGFloat?
 
     /// SwiftUI's `.adaptive` rule: as many minimum-width columns as fit, spacing between them.
     var columns: Int {
@@ -36,6 +38,6 @@ struct GridScrollGeometry: Equatable {
     /// Top of the row holding the `position`-th visible cell; nil until the grid has been measured.
     func rowTop(forPosition position: Int) -> CGFloat? {
         guard columns > 0, cellHeight > 0 else { return nil }
-        return gridTop + CGFloat(position / columns) * (cellHeight + spacing)
+        return gridTop + CGFloat(position / columns) * (cellHeight + (rowSpacing ?? spacing))
     }
 }

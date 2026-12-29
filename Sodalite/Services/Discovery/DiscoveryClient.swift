@@ -26,14 +26,35 @@ final class DiscoveryClient {
         try await get(Endpoint(path: "/v1/pages/\(name)"), at: base, authorization: authorization)
     }
 
+    func genre(
+        _ genre: String, type: DiscoveryItem.Kind, at base: URL, authorization: String
+    ) async throws -> DiscoveryPage {
+        try await get(
+            Endpoint(path: "/v1/genres/\(type.rawValue)/", name: genre), at: base, authorization: authorization)
+    }
+
     func row(
-        _ id: String, offset: Int, limit: Int, at base: URL, authorization: String
+        _ list: DiscoveryListRef, offset: Int, limit: Int, at base: URL, authorization: String
     ) async throws -> DiscoveryRowPage {
-        var endpoint = Endpoint(path: "/v1/rows/", name: id)
+        var endpoint = Endpoint(path: "/v1/rows/", name: list.id)
         endpoint.queryItems = [
+            URLQueryItem(name: "type", value: list.type?.rawValue),
+            URLQueryItem(name: "genre", value: list.genre),
             URLQueryItem(name: "offset", value: String(offset)),
             URLQueryItem(name: "limit", value: String(limit)),
-        ]
+        ].filter { $0.value != nil }
+        return try await get(endpoint, at: base, authorization: authorization)
+    }
+
+    func search(_ text: String, at base: URL, authorization: String) async throws -> DiscoverySearch {
+        var endpoint = Endpoint(path: "/v1/search")
+        endpoint.queryItems = [URLQueryItem(name: "q", value: text)]
+        return try await get(endpoint, at: base, authorization: authorization)
+    }
+
+    func suggest(_ answers: PickAnswers, page: Int, at base: URL, authorization: String) async throws -> DiscoverySuggestions {
+        var endpoint = Endpoint(path: "/v1/suggest")
+        endpoint.queryItems = answers.queryItems(page: page)
         return try await get(endpoint, at: base, authorization: authorization)
     }
 

@@ -91,6 +91,9 @@ struct DiscoveryRowView: View {
     let row: DiscoveryRow
     let onSelect: (DiscoveryEntry) -> Void
     let onOpenList: (DiscoveryListRef) -> Void
+    /// The page this row is on, which its full list is asked for with.
+    var page: DiscoveryStore.PageKind = .discover
+    var onOpenGenre: (String) -> Void = { _ in }
 
     @Environment(\.dependencies) private var dependencies
     @Environment(\.horizontalSizeClass) private var hSizeClass
@@ -117,7 +120,11 @@ struct DiscoveryRowView: View {
                                 artworkURL: artwork.tile(tile, serverID: shelf.serverID),
                                 size: metrics.tileSize(cardScale: scale)
                             ) {
-                                onOpenList(DiscoveryListRef(id: tile.rowId, title: tile.title))
+                                if let rowID = tile.rowId {
+                                    onOpenList(list(rowID, title: tile.title))
+                                } else if let genre = tile.genre {
+                                    onOpenGenre(genre)
+                                }
                             } fallback: {
                                 ArtworkTileSurface()
                             }
@@ -147,11 +154,15 @@ struct DiscoveryRowView: View {
         }
     }
 
+    private func list(_ id: String, title: String) -> DiscoveryListRef {
+        DiscoveryListRef(id: id, title: title, type: page.type, genre: page.genre)
+    }
+
     @ViewBuilder
     private var showAll: some View {
         if row.hasMore {
             FocusableCard(
-                action: { onOpenList(DiscoveryListRef(id: row.id, title: row.title)) },
+                action: { onOpenList(list(row.id, title: row.title)) },
                 exposesButtonSemantics: true
             ) { isFocused in
                 ShowAllCard(style: .poster, isFocused: isFocused)
@@ -182,8 +193,11 @@ private struct RankNumber: View {
     }
 }
 
-/// A row's full list, for the page that shows all of it.
-struct DiscoveryListRef: Identifiable, Hashable {
+/// A row's full list, for the page that shows all of it. A row of the Movies page, or of a genre's,
+/// is asked for with that page's type and genre.
+nonisolated struct DiscoveryListRef: Identifiable, Hashable, Sendable {
     let id: String
     let title: String
+    var type: DiscoveryItem.Kind?
+    var genre: String?
 }

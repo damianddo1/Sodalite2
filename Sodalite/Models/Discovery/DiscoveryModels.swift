@@ -165,18 +165,37 @@ nonisolated struct DiscoveryImages: Codable, Sendable, Equatable {
     }
 }
 
-/// A tile that stands for a whole row, such as a mood.
+/// A tile that stands for a whole row, such as a mood, or for a genre with a page of its own.
 nonisolated struct DiscoveryTile: Codable, Sendable, Equatable, Identifiable {
     struct Art: Codable, Sendable, Equatable {
         let jellyfinId: String?
     }
 
-    let rowId: String
+    /// Nil on a genre tile, which names its genre instead.
+    let rowId: String?
+    let genre: String?
     let title: String
     let total: Int?
     let art: Art?
 
-    var id: String { rowId }
+    var id: String { rowId ?? "genre:\(genre ?? "")" }
+
+    enum CodingKeys: String, CodingKey {
+        case rowId, genre, title, total, art
+    }
+
+    /// Fails for a tile that leads nowhere, which is what makes the row skip it.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        rowId = c.lenient(.rowId)
+        genre = c.lenient(.genre)
+        guard rowId?.isEmpty == false || genre?.isEmpty == false else {
+            throw DecodingError.dataCorruptedError(forKey: .rowId, in: c, debugDescription: "neither a row nor a genre")
+        }
+        title = try c.decode(String.self, forKey: .title)
+        total = c.lenient(.total)
+        art = c.lenient(.art)
+    }
 }
 
 nonisolated struct DiscoveryRow: Codable, Sendable, Identifiable {
@@ -212,7 +231,7 @@ nonisolated struct DiscoveryRow: Codable, Sendable, Identifiable {
         let list: DiscoveryList<DiscoveryItem>? = c.lenient(.items)
         items = (list?.elements ?? []).uniqued(by: \.key)
         let tileList: DiscoveryList<DiscoveryTile>? = c.lenient(.tiles)
-        tiles = (tileList?.elements ?? []).uniqued(by: \.rowId)
+        tiles = (tileList?.elements ?? []).uniqued(by: \.id)
         total = c.lenient(.total) ?? items.count
     }
 
@@ -255,6 +274,58 @@ nonisolated struct DiscoveryRowPage: Decodable, Sendable {
         items = list.elements
         received = list.received
         total = c.lenient(.total) ?? 0
+    }
+}
+
+/// What a search finds: titles in the library, titles that are not, and titles about the subject.
+nonisolated struct DiscoverySearch: Decodable, Sendable {
+    let titles: [DiscoveryItem]
+    let outside: [DiscoveryItem]
+    let about: [DiscoveryItem]
+
+    enum CodingKeys: String, CodingKey {
+        case titles, outside, about
+    }
+
+    init(titles: [DiscoveryItem] = [], outside: [DiscoveryItem] = [], about: [DiscoveryItem] = []) {
+        self.titles = titles
+        self.outside = outside
+        self.about = about
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        func list(_ key: CodingKeys) -> [DiscoveryItem] {
+            let list: DiscoveryList<DiscoveryItem>? = c.lenient(key)
+            return (list?.elements ?? []).uniqued(by: \.key)
+        }
+        titles = list(.titles)
+        outside = list(.outside)
+        about = list(.about)
+    }
+}
+
+/// Up to three picks for the answers given in Help Me Pick.
+nonisolated struct DiscoverySuggestions: Decodable, Sendable {
+    enum Match: String, Codable, Sendable {
+        case all
+        /// Nothing fitted both moods, so each pick fits one of them.
+        case any
+    }
+
+    let total: Int
+    let match: Match
+    let items: [DiscoveryItem]
+
+    enum CodingKeys: String, CodingKey {
+        case total, match, items
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        items = try c.decode(DiscoveryList<DiscoveryItem>.self, forKey: .items).elements.uniqued(by: \.key)
+        total = c.lenient(.total) ?? items.count
+        match = c.lenient(.match) ?? .all
     }
 }
 

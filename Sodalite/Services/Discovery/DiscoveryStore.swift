@@ -5,8 +5,38 @@ import Foundation
 /// without one Home shows its own rows.
 @MainActor @Observable
 final class DiscoveryStore {
-    enum PageKind: String, CaseIterable {
-        case home, discover
+    enum PageKind: Hashable {
+        case home, discover, movies, shows
+        case genre(DiscoveryItem.Kind, String)
+
+        /// Which saved page is this one's.
+        var name: String {
+            switch self {
+            case .home: "home"
+            case .discover: "discover"
+            case .movies: "movies"
+            case .shows: "shows"
+            case .genre(let type, let genre): "genre-\(type.rawValue)-\(genre)"
+            }
+        }
+
+        var logName: String {
+            if case .genre = self { "genre" } else { name }
+        }
+
+        /// What the page's titles are, where it only has one kind.
+        var type: DiscoveryItem.Kind? {
+            switch self {
+            case .home, .discover: nil
+            case .movies: .movie
+            case .shows: .series
+            case .genre(let type, _): type
+            }
+        }
+
+        var genre: String? {
+            if case .genre(_, let genre) = self { genre } else { nil }
+        }
     }
 
     /// What a signed-in request needs, read from the live Jellyfin session.
@@ -100,7 +130,7 @@ final class DiscoveryStore {
     func pageAppears(_ kind: PageKind, for identity: CacheIdentity?) {
         guard Self.isSupported, let identity else { return }
         open(identity)
-        if latest[kind] == nil, let saved = cache.discoveryPage(kind.rawValue, identity: identity) {
+        if latest[kind] == nil, let saved = cache.discoveryPage(kind.name, identity: identity) {
             latest[kind] = DiscoveryScreenPage(saved, serverID: identity.serverID)
         }
         showLatest(kind)
@@ -127,7 +157,10 @@ final class DiscoveryStore {
             let result: Result<DiscoveryPage, Error>
             do {
                 let page = try await withService(identity) { base, authorization in
-                    try await client.page(kind.rawValue, at: base, authorization: authorization)
+                    if case .genre(let type, let genre) = kind {
+                        return try await client.genre(genre, type: type, at: base, authorization: authorization)
+                    }
+                    return try await client.page(kind.name, at: base, authorization: authorization)
                 }
                 result = page.rows.isEmpty ? .failure(Failure.nothingToShow) : .success(page)
             } catch {
@@ -146,15 +179,15 @@ final class DiscoveryStore {
     private func finish(_ kind: PageKind, identity: CacheIdentity, _ result: Result<DiscoveryPage, Error>) {
         switch result {
         case .success(let page):
-            LogTap.shared.note("[Discover] \(kind.rawValue): \(page.rows.count) rows")
+            LogTap.shared.note("[Discover] \(kind.logName): \(page.rows.count) rows")
             failed.remove(kind)
             refreshedAt[kind] = now()
             latest[kind] = DiscoveryScreenPage(page, serverID: identity.serverID)
-            cache.setDiscoveryPage(page, name: kind.rawValue, identity: identity)
+            cache.setDiscoveryPage(page, name: kind.name, identity: identity)
             if shown[kind] == nil, kind != .home || !isBrowsingHome { showLatest(kind) }
         case .failure(let error):
             if case Failure.off = error {} else {
-                LogTap.shared.note("[Discover] \(kind.rawValue): not refreshed (\(Self.describe(error)))")
+                LogTap.shared.note("[Discover] \(kind.logName): not refreshed (\(Self.describe(error)))")
             }
             failed.insert(kind)
         }
@@ -201,9 +234,9 @@ final class DiscoveryStore {
 
     // MARK: - Rows
 
-    func rowPage(_ id: String, offset: Int, limit: Int, for identity: CacheIdentity) async throws -> DiscoveryRowPage {
+    func rowPage(_ list: DiscoveryListRef, offset: Int, limit: Int, for identity: CacheIdentity) async throws -> DiscoveryRowPage {
         try await withService(identity) { base, authorization in
-            try await client.row(id, offset: offset, limit: limit, at: base, authorization: authorization)
+            try await client.row(list, offset: offset, limit: limit, at: base, authorization: authorization)
         }
     }
 
@@ -222,6 +255,16 @@ final class DiscoveryStore {
 
     func person(_ tmdbID: Int, for identity: CacheIdentity?) async -> DiscoveryPerson? {
         await extra("person", identity) { try await $0.person(tmdbID, at: $1, authorization: $2) }
+    }
+
+    /// Nil where the service has nothing to say: it is off, slow, or a newer search took over. What
+    /// was searched for is in no log.
+    func search(_ text: String, for identity: CacheIdentity?) async -> DiscoverySearch? {
+        await extra("search", identity) { try await $0.search(text, at: $1, authorization: $2) }
+    }
+
+    func suggestions(_ answers: PickAnswers, page: Int, for identity: CacheIdentity?) async -> DiscoverySuggestions? {
+        await extra("suggest", identity) { try await $0.suggest(answers, page: page, at: $1, authorization: $2) }
     }
 
     private func extra<T>(
@@ -308,10 +351,15 @@ final class DiscoveryStore {
         do {
             return try await body(base, connection.authorization)
         } catch {
-            // Whatever answers there next has to introduce itself again.
-            if mine == generation { confirmed = nil }
+            // Whatever answers there next has to introduce itself again. A request that was called off
+            // says nothing about who is there, and typing calls off one after another.
+            if mine == generation, !Self.isCancellation(error) { confirmed = nil }
             throw error
         }
+    }
+
+    private static func isCancellation(_ error: Error) -> Bool {
+        error is CancellationError || Task.isCancelled
     }
 
     private static func describe(_ error: Error) -> String {

@@ -79,6 +79,15 @@ enum BrowseTab: String, Hashable, Sendable, CaseIterable {
         }
     }
 
+    /// The line under Show All.
+    var showAllDetail: LocalizedStringKey {
+        switch self {
+        case .library: "browse.showAll.library"
+        case .movies: "browse.showAll.movies"
+        case .shows: "browse.showAll.shows"
+        }
+    }
+
     var systemImage: String {
         switch self {
         case .library: "books.vertical"
@@ -93,6 +102,12 @@ enum BrowseTab: String, Hashable, Sendable, CaseIterable {
         case .movies: [.movie]
         case .shows: [.series]
         }
+    }
+
+    /// The tab that shows exactly these types, or nil for a grid of something else.
+    init?(itemTypes: [ItemType]) {
+        guard let tab = Self.allCases.first(where: { Set($0.itemTypes) == Set(itemTypes) }) else { return nil }
+        self = tab
     }
 
     /// Movies and Shows ask exactly what Home's "All Movies" and "All Series" grids ask, so they

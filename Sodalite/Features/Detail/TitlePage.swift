@@ -22,14 +22,14 @@ extension View {
 /// Where on the page each of them begins. Only read when focus changes, so nothing redraws for it.
 @MainActor final class TitlePageAnchors {
     /// A section telling the page that focus came in or left.
-    fileprivate var onFocus: (TitlePageRest, Bool) -> Void = { _, _ in }
-    fileprivate var frames: [TitlePageRest: CGRect] = [:]
-    fileprivate var pageHeight: CGFloat = 0
-    fileprivate var contentHeight: CGFloat = 0
+    var onFocus: (TitlePageRest, Bool) -> Void = { _, _ in }
+    var frames: [TitlePageRest: CGRect] = [:]
+    var pageHeight: CGFloat = 0
+    var contentHeight: CGFloat = 0
 
     /// The seasons and their episodes stand at the foot of the screen, where moving between the two
     /// scrolls nothing. The people stand at the top.
-    fileprivate func offset(for rest: TitlePageRest) -> CGFloat? {
+    func offset(for rest: TitlePageRest) -> CGFloat? {
         if rest == .hero { return 0 }
         guard let section = frames[rest] else { return nil }
         if case .titles = rest { return min(section.minY - 36, max(0, contentHeight - pageHeight)) }
@@ -39,7 +39,7 @@ extension View {
 }
 
 extension EnvironmentValues {
-    @Entry fileprivate var titlePageAnchors: TitlePageAnchors?
+    @Entry var titlePageAnchors: TitlePageAnchors?
 }
 
 private struct TitlePageSection: ViewModifier {

@@ -41,6 +41,43 @@ struct DiscoveryModelTests {
         #expect(page.hero.isEmpty)
     }
 
+    @Test("a genre tile has a page instead of a row, and a tile with neither is skipped")
+    func genreTiles() throws {
+        let row: DiscoveryRow = try decode(
+            #"{"id":"genres","title":"Genres","style":"tiles","tiles":[{"genre":"Drama","title":"Drama","total":4},{"title":"Lost"},{"rowId":"cozy","title":"Cozy"}]}"#)
+        #expect(row.tiles.map(\.id) == ["genre:Drama", "cozy"])
+        #expect(row.tiles.first?.genre == "Drama" && row.tiles.first?.rowId == nil)
+    }
+
+    @Test("a search answer reads group by group, whatever is missing or broken")
+    func search() throws {
+        let found: DiscoverySearch = try decode(
+            #"{"titles":[\#(Self.item("a")),{"title":7},\#(Self.item("a"))],"outside":null}"#)
+        #expect(found.titles.map(\.key) == ["a"] && found.outside.isEmpty && found.about.isEmpty)
+    }
+
+    @Test("picks say whether they fit both moods; an answer without picks is no answer")
+    func suggestions() throws {
+        let some: DiscoverySuggestions = try decode(#"{"total":9,"match":"any","items":[\#(Self.item("a"))]}"#)
+        #expect(some.match == .any && some.total == 9 && some.items.count == 1)
+        let odd: DiscoverySuggestions = try decode(#"{"match":"most","items":[]}"#)
+        #expect(odd.match == .all && odd.total == 0)
+        #expect(throws: DecodingError.self) { let _: DiscoverySuggestions = try decode("{}") }
+    }
+
+    @Test("only the steps that were answered are sent, with two moods at most")
+    func pickAnswers() {
+        var answers = PickAnswers()
+        #expect(answers.queryItems(page: 0) == [URLQueryItem(name: "page", value: "0")])
+        for mood in ["cozy", "tense", "funny"] { answers.toggle(mood: mood) }
+        answers.kind = .any
+        answers.era = .eightiesNineties
+        #expect(answers.queryItems(page: 2).map { "\($0.name)=\($0.value ?? "")" }
+                == ["type=any", "moods=cozy,tense", "era=80s90s", "page=2"])
+        answers.toggle(mood: "cozy")
+        #expect(answers.moods == ["tense"])
+    }
+
     @Test("the daily pick has no full list, nor has a row that is already complete")
     func fullLists() throws {
         let today: DiscoveryRow = try decode(
@@ -101,8 +138,11 @@ nonisolated private final class DiscoveryStub: URLProtocol, @unchecked Sendable 
     static let lock = NSLock()
 
     static func reset(_ answer: @escaping (String, String?) -> (Int, String)) {
-        lock.withLock { seen = []; self.answer = answer }
+        lock.withLock { seen = []; asked = []; self.answer = answer }
     }
+    nonisolated(unsafe) private static var asked: [String] = []
+    /// As they went out, still encoded.
+    static var addresses: [String] { lock.withLock { asked } }
     static var requests: [Seen] { lock.withLock { seen } }
 
     override class func canInit(with request: URLRequest) -> Bool { true }
@@ -112,6 +152,7 @@ nonisolated private final class DiscoveryStub: URLProtocol, @unchecked Sendable 
         let path = request.url?.path ?? ""
         let authorization = request.value(forHTTPHeaderField: "Authorization")
         let (status, body) = Self.lock.withLock {
+            Self.asked.append(request.url?.absoluteString ?? "")
             Self.seen.append(Seen(path: path, query: request.url?.query, authorization: authorization))
             return Self.answer(path, authorization)
         }
@@ -336,6 +377,24 @@ struct DiscoveryStoreTests {
         #expect(extras.arrived == 0 && extras.hasSettled)
         await extras.load(nil, from: makeStore(), for: anna)
         #expect(extras.hasSettled)
+    }
+
+    @Test("a genre with odd characters stays one part of the address, and its rows name it")
+    func genreAddresses() async throws {
+        DiscoveryStub.reset(Self.works)
+        let store = makeStore()
+        let genre = "Sci-Fi & Fantasy/Été"
+        store.pageAppears(.genre(.series, genre), for: anna)
+        await store.refresh(.genre(.series, genre))?.value
+        #expect(store.screenPage(.genre(.series, genre), for: anna) != nil)
+        #expect(store.screenPage(.genre(.movie, genre), for: anna) == nil)
+        _ = try? await store.rowPage(
+            DiscoveryListRef(id: "gems", title: "Gems", type: .series, genre: genre), offset: 0, limit: 5, for: anna)
+        _ = await store.search("a&b=c é", for: anna)
+        let asked = DiscoveryStub.addresses
+        #expect(asked.contains { $0.contains("/v1/genres/series/Sci-Fi%20%26%20Fantasy%2F%C3%89t%C3%A9") })
+        #expect(asked.contains { $0.contains("genre=Sci-Fi%20%26%20Fantasy") && $0.contains("type=series") })
+        #expect(asked.contains { $0.contains("/v1/search?q=a%26b") })
     }
 
     @Test("a full list loads on, counting titles it could not read")

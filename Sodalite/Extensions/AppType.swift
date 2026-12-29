@@ -79,6 +79,12 @@ extension AppType {
 
     static let wideCardTitle = font(size: 28, weight: Weight.heading)
 
+    static let railLetter = font(size: 22, weight: Weight.selected)
+
+    /// The name of a page that is not a tab, such as a genre's.
+    static let pageTitle = font(size: 60, weight: Weight.display)
+    static let pageTitleTracking: CGFloat = 60 * -0.03
+
     /// The carousel's title where a title has no logo. Set with `displayTracking`.
     static let display = font(size: 80, weight: Weight.display)
     static let displayTracking: CGFloat = 80 * -0.03

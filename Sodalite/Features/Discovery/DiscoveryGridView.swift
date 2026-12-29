@@ -148,9 +148,9 @@ struct DiscoveryGridView: View {
     private func start() async {
         guard model == nil, let identity = appState.cacheIdentity else { return }
         let store = dependencies.discoveryStore
-        let id = list.id
-        let model = DiscoveryGridModel(id: id, serverID: identity.serverID) { offset, limit in
-            try await store.rowPage(id, offset: offset, limit: limit, for: identity)
+        let list = list
+        let model = DiscoveryGridModel(id: list.id, serverID: identity.serverID) { offset, limit in
+            try await store.rowPage(list, offset: offset, limit: limit, for: identity)
         }
         self.model = model
         await model.loadMore()

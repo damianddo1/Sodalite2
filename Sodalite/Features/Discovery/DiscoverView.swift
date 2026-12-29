@@ -4,13 +4,8 @@ import SwiftUI
 struct DiscoverView: View {
     @Environment(\.appState) private var appState
     @Environment(\.dependencies) private var dependencies
-    @Environment(\.shellLeadingSlot) private var shellLeadingSlot
     @State private var selected: DiscoveryEntry?
     @State private var list: DiscoveryListRef?
-    #if os(tvOS)
-    @State private var stage = ArtworkStage()
-    @Environment(\.shellBarScroll) private var shellBarScroll
-    #endif
 
     private var store: DiscoveryStore { dependencies.discoveryStore }
 
@@ -32,32 +27,25 @@ struct DiscoverView: View {
         .modifier(DiscoveryPageUpkeep(kind: .discover, isCovered: selected != nil || list != nil))
     }
 
+    @ViewBuilder
     private func content(_ page: DiscoveryScreenPage) -> some View {
-        ScrollView(.vertical, showsIndicators: false) {
-            LazyVStack(alignment: .leading, spacing: 40) {
-                ForEach(page.rows) { shelf in
-                    if let row = shelf.row {
-                        DiscoveryRowView(shelf: shelf, row: row, onSelect: { selected = $0 }, onOpenList: { list = $0 })
-                    }
-                }
-            }
-            .padding(.vertical, 40)
-            .artworkGlowLayer()
-        }
-        .drivesShellBar()
-        .scrollsUnderShellChrome()
         #if os(tvOS)
-        .scrollClipDisabled()
-        .environment(\.artworkStage, stage)
-        .background {
-            HomeBackdrop(
-                stage: stage, heroURL: nil, isDeep: true,
-                backdropURL: { dependencies.jellyfinImageService.backdropURL(for: $0, maxWidth: 960) },
-                onLight: { shellBarScroll?.report($0) }
-            )
-            .padding(.leading, -shellLeadingSlot)
+        RowsPage { rows(page) }
+        #else
+        ScrollView(.vertical, showsIndicators: false) {
+            LazyVStack(alignment: .leading, spacing: 40) { rows(page) }
+                .padding(.vertical, 40)
         }
         #endif
+    }
+
+    private func rows(_ page: DiscoveryScreenPage) -> some View {
+        ForEach(page.rows) { shelf in
+            if let row = shelf.row {
+                DiscoveryRowView(shelf: shelf, row: row, onSelect: { selected = $0 }, onOpenList: { list = $0 })
+                    .titlePageSection(.titles(shelf.id))
+            }
+        }
     }
 }
 

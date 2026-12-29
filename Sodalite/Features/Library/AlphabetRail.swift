@@ -6,6 +6,8 @@ import SwiftUI
 struct AlphabetRail: View {
     let letters: [String]
     let highlighted: String?
+    /// The letters some title starts with, once that is known; the others are dimmed.
+    var inUse: Set<String>?
     /// Bumped by the owner when a jump failed; shakes that letter.
     let rejected: (letter: String, attempt: Int)?
     let onLetter: (String) -> Void
@@ -78,9 +80,18 @@ struct AlphabetRail: View {
         #endif
     }
 
+    private static var font: Font {
+        #if os(tvOS)
+        AppType.railLetter
+        #else
+        .caption2.weight(.semibold)
+        #endif
+    }
+
     private func label(_ letter: String, isActive: Bool) -> some View {
         Text(verbatim: letter)
-            .font(.caption2.weight(.semibold))
+            .font(Self.font)
+            .opacity(isActive || inUse?.contains(letter) != false ? 1 : 0.28)
             .foregroundStyle(isActive || highlighted == letter ? AnyShapeStyle(.tint) : AnyShapeStyle(Color.Theme.quietLabel))
             .frame(minWidth: 28, minHeight: 24)
             .background {

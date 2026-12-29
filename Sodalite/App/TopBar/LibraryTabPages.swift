@@ -6,35 +6,17 @@ import SwiftUI
 // redrawn when their tab, or the profile behind it, changes.
 
 #if os(tvOS)
-/// Library, Movies and Shows: the grid behind Home's "Show All" cards, as a tab of its own, over
-/// every combined server the way that grid is.
+/// Library is the grid itself. Movies and Shows open on their rows, with the grid behind Show All.
 struct BrowseTabPage: View {
     let tab: BrowseTab
 
-    @Environment(\.appState) private var appState
-    @Environment(\.dependencies) private var dependencies
-
     var body: some View {
-        let userID = appState.activeUser?.id ?? ""
-        let sources = dependencies.homeSources(activeUserID: userID)
-        return ThemeNavigationStack {
-            FilteredGridView(
-                title: tab.title,
-                query: ItemQuery(
-                    includeItemTypes: tab.itemTypes,
-                    sortBy: "SortName",
-                    sortOrder: "Ascending",
-                    limit: 50,
-                    fields: JellyfinEndpoint.homeRowFields
-                ),
-                cacheScope: HomeViewModel.feedIdentity(sources: sources, active: appState.cacheIdentity).map {
-                    FilterCacheScope(key: FilterCacheKey.Home.row(tab.rowKey), identity: $0)
-                },
-                sortScope: appState.profileKey.map { LibrarySortScope.homeRow(tab.rowKey, scope: $0.storageScope) },
-                sources: sources.count > 1 ? sources : nil,
-                isTabRoot: true,
-                showsWatchFilter: false
-            )
+        ThemeNavigationStack {
+            switch tab {
+            case .library: LibraryGridPage(ref: LibraryGridRef(tab: .library), isTabRoot: true)
+            case .movies: BrowsePage(kind: .movies)
+            case .shows: BrowsePage(kind: .shows)
+            }
         }
     }
 }
