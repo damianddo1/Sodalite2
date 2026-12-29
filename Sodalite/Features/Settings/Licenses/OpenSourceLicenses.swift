@@ -115,6 +115,13 @@ enum OpenSourceLicenses {
             notice: "combine-schedulers, swift-concurrency-extras, xctest-dynamic-overlay. Copyright (c) Point-Free, Inc.",
             textResource: "LicenseText-MIT"
         ),
+        OpenSourceComponent(
+            name: "Inter",
+            licenseName: "OFL-1.1",
+            url: "https://github.com/rsms/inter",
+            notice: "Copyright 2020 The Inter Project Authors (https://github.com/rsms/inter)",
+            textResource: "LicenseText-Inter"
+        ),
     ]
 
     static func text(for component: OpenSourceComponent) -> String? {
