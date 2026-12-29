@@ -24,6 +24,32 @@ The approved look for Sodalite2, a fork of Sodalite for Apple TV. It was worked 
 - Define the type styles in one place. The app has more than 600 direct `.font(...)` calls, so move screens over one at a time.
 - Keep a fallback to the system font for languages Inter does not cover. Do not change subtitle fonts.
 
+## Palette
+
+| Name | Color | Use |
+|---|---|---|
+| Amber | `#FFA02E` | highlights, the light end of gradients, partly available |
+| Nexus Orange | `#FF6A13` | the main accent: progress, switches, the current choice, labels, loading |
+| Ember | `#E0261B` | the dark end of the logo's gradient only. Never alone, because plain red reads as an error |
+| Deep Orange | `#B8480A` | the accent on light glass, or under white text |
+| Ink | `#1B0C03` | text on solid orange or amber |
+
+- Defined once in `SodaliteTopShelf/Shared/NexusPalette.swift`, which the app and the Top Shelf share. `Color.Theme.nexusOrange`, `nexusAmber` and `nexusInk` are the SwiftUI names. `AccentColor.colorset` repeats the orange, and a test keeps the two equal.
+- **Focus is not orange by itself.** Selected titles keep the artwork's own colors and the white ring. Text stays white.
+- Nexus Orange is the default accent and the first in the list. A System Blue saved before it existed is changed once per profile; whoever picks blue afterward keeps it.
+- Request labels: requested and on the way are orange, partly available is amber, available stays green, failed stays red. Each also has its own word and icon.
+
+## Loading
+
+- `Components/NexusLoader.swift` is the only loading sign on Apple TV. iPhone, iPad and Mac draw the system spinner from the same view.
+- The logo stands empty like smoked glass (white at 20%), and orange light rises through it. One loop is 2.4 s: rising until 42%, full until 54%, then out through the top. Both ends are empty, so the loop has no seam.
+- `.splash`, `.page` and `.player` show the full logo with its glow, `.section` the full logo without, `.inline` and `.button` the crystal alone, at the size of the system spinner. Below 50 pt it is always the crystal.
+- One full logo per screen. Rows and lists use quiet placeholder cards or `.inline`.
+- It waits 0.3 s before it shows, so short waits do not flash. Buttons do not wait, since their label is already gone.
+- A large logo that follows another within half a second carries on with its animation instead of waiting again.
+- Drawn once per size and moved by Core Animation alone: no live blur, no SwiftUI work per frame, and it stops off screen. With Reduce Motion, the orange logo fades slowly instead.
+- Bars that show real progress stay bars.
+
 ## Color from artwork
 
 - Take **two colors** from the poster: the strongest hue, and a second one clearly different from it. If there is no second hue, use the first twice.
