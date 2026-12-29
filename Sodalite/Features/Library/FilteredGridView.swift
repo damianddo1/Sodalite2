@@ -240,7 +240,7 @@ struct FilteredGridView: View {
 
                     if isLoading {
                         VStack(spacing: 16) {
-                            ProgressView()
+                            NexusLoader(.page)
                             // Focusable element so Menu button works during loading
                             Button("") { dismiss() }
                                 .opacity(0)
@@ -319,7 +319,7 @@ struct FilteredGridView: View {
                         ))
 
                         if isLoadingMore {
-                            ProgressView()
+                            NexusLoader(.inline)
                                 .padding(.bottom, 40)
                         }
                     }

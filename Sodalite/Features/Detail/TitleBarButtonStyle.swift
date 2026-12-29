@@ -55,7 +55,7 @@ struct TitleBarButtonStyle: ButtonStyle {
     private func play(_ configuration: Configuration) -> some View {
         HStack(spacing: 14) {
             if isLoading {
-                ProgressView().tint(Self.ink)
+                NexusLoader(.button(.light)).tint(Self.ink)
             } else {
                 configuration.label.labelStyle(.iconOnly).font(.system(size: 25, weight: .semibold))
             }
@@ -95,7 +95,7 @@ struct TitleBarButtonStyle: ButtonStyle {
     private func action(_ configuration: Configuration) -> some View {
         Group {
             if isLoading {
-                ProgressView()
+                NexusLoader(.button(isFocused ? .light : .dark))
             } else {
                 configuration.label.labelStyle(.iconOnly).font(.system(size: 25, weight: .semibold))
             }

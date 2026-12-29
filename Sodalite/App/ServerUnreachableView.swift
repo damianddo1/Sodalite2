@@ -108,7 +108,7 @@ struct ServerUnreachableView: View {
                 } label: {
                     Group {
                         if isRetrying {
-                            ProgressView()
+                            NexusLoader(.button(onAddExternalAddress == nil && onOpenDownloads == nil ? .accent : .dark))
                         } else {
                             Text("home.retry").font(.body)
                         }

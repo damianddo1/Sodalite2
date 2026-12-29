@@ -169,7 +169,7 @@ struct AppRouter: View {
                 Color.black
                     .ignoresSafeArea()
                     .overlay {
-                        ProgressView()
+                        NexusLoader(.page)
                             .tint(.white)
                     }
                     .transition(.opacity)

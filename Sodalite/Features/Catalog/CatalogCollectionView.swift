@@ -97,7 +97,7 @@ struct CatalogCollectionView: View {
     @ViewBuilder
     private var content: some View {
         if isLoading {
-            ProgressView()
+            NexusLoader(.page)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if let errorMessage {
             errorState(message: errorMessage)
@@ -232,7 +232,7 @@ struct CatalogCollectionView: View {
                 }
             } label: {
                 if isSubmitting {
-                    ProgressView()
+                    NexusLoader(.button())
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 14)
                 } else {

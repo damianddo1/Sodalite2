@@ -8,7 +8,7 @@ struct CatalogDiscoverView: View {
     var body: some View {
         Group {
             if viewModel.isLoadingDiscover && viewModel.trending.items.isEmpty {
-                ProgressView()
+                NexusLoader(.page)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if let error = viewModel.errorMessage, viewModel.trending.items.isEmpty {
                 errorState(message: error)

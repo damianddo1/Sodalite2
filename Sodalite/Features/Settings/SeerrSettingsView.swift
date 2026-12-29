@@ -114,7 +114,7 @@ struct SeerrSettingsView: View {
                 Task { await discover() }
             } label: {
                 if isDiscovering {
-                    ProgressView()
+                    NexusLoader(.button(.accent))
                         .padding(.horizontal, 24)
                         .padding(.vertical, 12)
                 } else {
@@ -219,7 +219,7 @@ struct SeerrSettingsView: View {
                     Task { await login() }
                 } label: {
                     if isLoggingIn {
-                        ProgressView()
+                        NexusLoader(.button(.accent))
                             .padding(.horizontal, 24)
                             .padding(.vertical, 12)
                     } else {

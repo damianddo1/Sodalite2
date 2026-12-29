@@ -27,10 +27,13 @@ struct NexusLoader: View {
         case dark
         /// White or nearly white.
         case light
-        /// Filled with the accent, where orange would disappear: drawn in the label's dark ink.
+        /// Filled with the accent, where orange would disappear: drawn like the button's label.
         case accent
+        /// Filled with another strong colour under a white label, like a red button.
+        case filled
     }
 
+    @Environment(\.appearanceTheme) private var appearanceTheme
     private let style: Style
     /// False keeps it in place and at rest, for a caller that fades it instead of removing it.
     private let isActive: Bool
@@ -43,7 +46,11 @@ struct NexusLoader: View {
     var body: some View {
         #if os(tvOS)
         let metrics = style.metrics
-        LoaderSurface(metrics: metrics, isActive: isActive)
+        LoaderSurface(
+            metrics: metrics,
+            accentLabelIsWhite: appearanceTheme.palette.foreground == .white,
+            isActive: isActive
+        )
             .frame(width: metrics.side, height: metrics.side)
             .allowsHitTesting(false)
             .accessibilityElement()
@@ -91,12 +98,14 @@ extension NexusLoader.Style {
 
 private struct LoaderSurface: UIViewRepresentable {
     let metrics: NexusLoader.Style.Metrics
+    let accentLabelIsWhite: Bool
     let isActive: Bool
 
     func makeUIView(context: Context) -> NexusLoaderView { NexusLoaderView(metrics: metrics) }
 
     func updateUIView(_ view: NexusLoaderView, context: Context) {
         view.metrics = metrics
+        view.accentLabelIsWhite = accentLabelIsWhite
         view.isActive = isActive
     }
 }
@@ -107,6 +116,10 @@ final class NexusLoaderView: UIView {
 
     var metrics: NexusLoader.Style.Metrics {
         didSet { if metrics != oldValue { drawnSize = .zero; setNeedsLayout() } }
+    }
+    /// The dark accents carry a white label, the light ones a dark one.
+    var accentLabelIsWhite = false {
+        didSet { if accentLabelIsWhite != oldValue, metrics.ground == .accent { drawnSize = .zero; setNeedsLayout() } }
     }
     var isActive = true {
         didSet { if isActive != oldValue { restart() } }
@@ -179,8 +192,8 @@ final class NexusLoaderView: UIView {
             emptyLogo.contents = NexusLogo.image(.gray, parts: parts, pixels: pixels)
             fullLogo.contents = NexusLogo.image(.orange, parts: parts, pixels: pixels)
             emptyLogo.opacity = 1
-        case .accent:
-            emptyLogo.contents = NexusLogo.image(.ink, parts: parts, pixels: pixels)
+        case .accent, .filled:
+            emptyLogo.contents = NexusLogo.image(accentLabelIsWhite || metrics.ground == .filled ? .glass : .ink, parts: parts, pixels: pixels)
             fullLogo.contents = emptyLogo.contents
             emptyLogo.opacity = 0.28
         }

@@ -127,7 +127,7 @@ struct MovieDetailView: View {
             } else {
                 // Centred spinner; gating on isLoading lands one finished frame instead of a field-fill repaint (SeriesDetailView rationale).
                 ZStack {
-                    ProgressView()
+                    NexusLoader(.page)
                     // Invisible focus anchor so a Menu press during load pops back instead of quitting the app.
                     Button("") { dismiss() }
                         .opacity(0)

@@ -265,7 +265,7 @@ struct HelpMePickView: View {
 
             ZStack(alignment: .topLeading) {
                 if picks.isEmpty, isLoading {
-                    ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+                    NexusLoader(.section).frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
                 HStack(alignment: .top, spacing: 40) {
                     ForEach(picks) { pick in pickCard(pick) }

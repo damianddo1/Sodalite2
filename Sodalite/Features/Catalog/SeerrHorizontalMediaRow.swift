@@ -41,7 +41,7 @@ struct SeerrHorizontalMediaRow: View {
                     }
 
                     if isLoadingMore {
-                        ProgressView()
+                        NexusLoader(.inline)
                             .frame(width: metrics.posterSize.width, height: metrics.posterSize.height)
                     }
                 }

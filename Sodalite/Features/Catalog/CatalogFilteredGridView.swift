@@ -81,7 +81,7 @@ struct CatalogFilteredGridView: View {
                     if isLoadingMore && !items.isEmpty {
                         HStack {
                             Spacer()
-                            ProgressView()
+                            NexusLoader(.inline)
                             Spacer()
                         }
                         .padding(.vertical, 24)
@@ -247,7 +247,7 @@ struct CatalogFilteredGridView: View {
     /// Loading state with an invisible focusable button so a Menu press during the initial fetch pops back instead of quitting the app.
     private var loadingState: some View {
         VStack(spacing: 16) {
-            ProgressView()
+            NexusLoader(.page)
             Button("") { dismiss() }
                 .opacity(0)
         }

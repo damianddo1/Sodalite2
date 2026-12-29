@@ -83,7 +83,7 @@ struct LocalNetworkDeniedView: View {
                     }
                 } label: {
                     if isRetrying {
-                        ProgressView()
+                        NexusLoader(.button())
                             .padding(.horizontal, 32)
                             .padding(.vertical, 12)
                     } else {

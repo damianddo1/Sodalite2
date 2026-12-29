@@ -175,7 +175,7 @@ struct MusicHomeView: View {
     private var gridContent: some View {
         if viewModel.isLoading {
             // .focusable so the tab keeps a focus target while loading; without one tvOS bounces focus to the previous tab.
-            ProgressView()
+            NexusLoader(.page)
                 .frame(maxWidth: .infinity, minHeight: 400)
                 .focusableSurface()
         } else if let error = viewModel.displayedError {

@@ -57,7 +57,7 @@ struct UserPickerView: View {
             header
 
             if isLoading {
-                ProgressView()
+                NexusLoader(.page)
                     .frame(maxHeight: .infinity)
             } else if let errorMessage {
                 errorState(message: errorMessage)
@@ -78,7 +78,7 @@ struct UserPickerView: View {
             subtitle: Text(String(localized: "auth.users.title", defaultValue: "Who's watching?"))
         ) {
             if isLoading {
-                ProgressView()
+                NexusLoader(.page)
                     .padding(.top, 24)
             } else if let errorMessage {
                 touchNotice(systemImage: "exclamationmark.triangle", message: errorMessage)

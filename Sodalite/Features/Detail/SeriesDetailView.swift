@@ -269,7 +269,7 @@ struct SeriesDetailView: View {
             } else {
                 // Centred spinner; gating on isLoading avoids the field-fill repaint storm (play title + subtitle + progress all change in a 300ms window) and lands the user on one finished render.
                 ZStack {
-                    ProgressView()
+                    NexusLoader(.page)
                     // Invisible focus anchor, else Menu on the loading screen propagates past the nav stack and quits the app instead of popping back.
                     Button("") { dismiss() }
                         .opacity(0)

@@ -126,14 +126,14 @@ struct HomeView: View {
                             onOpenDownloads: dependencies.downloadStore.items.isEmpty ? nil : { appState.requestedTab = .downloads }
                         )
                     } else if vm.isLoading, discoveryPage == nil {
-                        ProgressView()
+                        NexusLoader(.page)
                             .tint(spinnerTint)
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                     } else {
                         contentView(vm: vm)
                     }
                 } else {
-                    ProgressView()
+                    NexusLoader(.page)
                         .tint(spinnerTint)
                 }
             }

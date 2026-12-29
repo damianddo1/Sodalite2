@@ -16,16 +16,18 @@ struct SplashView: View {
                 .ignoresSafeArea()
 
             VStack(spacing: 16) {
-                logo
-                    .aspectRatio(contentMode: .fit)
+                mark
                     .frame(width: 280, height: 280)
                     .scaleEffect(hasAppeared ? 1.0 : 0.8)
                     .opacity(hasAppeared ? 1.0 : 0.0)
 
                 if appState.isCloudSyncProbing {
                     HStack(spacing: 8) {
+                        // One sign of loading per screen: on Apple TV the logo above is it.
+                        #if !os(tvOS)
                         ProgressView()
                             .tint(.white)
+                        #endif
                         Text("cloudSync.launch.loading", bundle: .main)
                             .font(.callout)
                             .foregroundStyle(.secondary)
@@ -38,6 +40,20 @@ struct SplashView: View {
                 hasAppeared = true
             }
         }
+    }
+
+    @ViewBuilder
+    private var mark: some View {
+        #if os(tvOS)
+        // A supporter's crowned logo is a picture, and stays as it is.
+        if dependencies.storeKitService.isSupporter {
+            logo.aspectRatio(contentMode: .fit)
+        } else {
+            NexusLoader(.splash)
+        }
+        #else
+        logo.aspectRatio(contentMode: .fit)
+        #endif
     }
 
     @ViewBuilder

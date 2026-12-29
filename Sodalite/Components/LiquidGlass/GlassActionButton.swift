@@ -146,7 +146,7 @@ private struct GlassActionButtonLabel: View {
     var body: some View {
         HStack(spacing: 0) {
             if isLoading {
-                ProgressView()
+                NexusLoader(.button(!isProminent ? .dark : contentColor == .white ? .filled : .accent))
                     .controlSize(.small)
             } else {
                 Image(systemName: systemImage)

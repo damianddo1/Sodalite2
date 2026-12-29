@@ -197,7 +197,7 @@ struct SupportDevelopmentView: View {
 
     private var loadingCard: some View {
         HStack(spacing: 20) {
-            ProgressView()
+            NexusLoader(.inline)
             Text(String(
                 localized: "support.loading",
                 defaultValue: "Loading products…"
@@ -414,7 +414,7 @@ private struct TipJarRow: View {
                 Spacer()
 
                 if isPurchasing {
-                    ProgressView()
+                    NexusLoader(.button())
                 } else {
                     Text(product.displayPrice)
                         .font(.body)
@@ -492,7 +492,7 @@ private struct SupporterPackRow: View {
             .fontWeight(.semibold)
             .foregroundStyle(Color.Theme.success)
         } else if isPurchasing {
-            ProgressView()
+            NexusLoader(.button())
         } else if let product {
             Text(product.displayPrice)
                 .font(.body)

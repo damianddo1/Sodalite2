@@ -181,7 +181,7 @@ struct BrowsePage: View {
             )
             .frame(maxWidth: .infinity, minHeight: 500)
         case .idle, .loading:
-            ProgressView().frame(maxWidth: .infinity, minHeight: 500)
+            NexusLoader(.page).frame(maxWidth: .infinity, minHeight: 500)
         }
     }
 

@@ -111,7 +111,7 @@ struct MultiviewView: View {
         return ZStack(alignment: .bottomLeading) {
             AetherPlayerSurface(engine: vm.player)
             // The player's own spinner rule, so a tile says it is loading instead of sitting black.
-            ProgressView()
+            NexusLoader(.section, isActive: showSpinner)
                 .controlSize(.large)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .opacity(showSpinner ? 1 : 0)
@@ -275,7 +275,7 @@ private struct MultiviewChannelPicker: View {
                 }
                 .defaultFocus($focusedChannel, channels.first?.id)
             } else {
-                ProgressView()
+                NexusLoader(.section)
                     .frame(maxHeight: .infinity)
             }
         }

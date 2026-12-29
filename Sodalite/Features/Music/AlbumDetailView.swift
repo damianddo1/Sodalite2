@@ -141,7 +141,7 @@ struct AlbumDetailView: View {
     @ViewBuilder
     private var headerActions: some View {
         if viewModel.isLoading {
-            ProgressView()
+            NexusLoader(.inline)
                 .padding(.top, 8)
         } else if viewModel.canPlay {
             actionButtons

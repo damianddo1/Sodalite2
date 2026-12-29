@@ -158,7 +158,7 @@ struct SeerrRequestEditSheet: View {
             } else {
                 // Fills what the sheet gives it rather than declaring a size of its own: 600x400 is
                 // the tvOS sheet's shape, and on a phone it is a box wider and taller than the sheet.
-                ProgressView()
+                NexusLoader(.section)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
@@ -189,7 +189,7 @@ struct SeerrRequestEditSheet: View {
             if let error = model.loadError {
                 errorView(message: error, retry: { Task { await model.bootstrap() } })
             } else if model.isLoading {
-                ProgressView().frame(maxWidth: .infinity, minHeight: 120)
+                NexusLoader(.section).frame(maxWidth: .infinity, minHeight: 120)
             } else {
                 pickerSection(model: model)
             }

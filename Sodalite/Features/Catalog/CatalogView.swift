@@ -49,7 +49,7 @@ struct CatalogView: View {
                         }
                     }
                 } else {
-                    ProgressView()
+                    NexusLoader(.page)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }

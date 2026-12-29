@@ -46,7 +46,7 @@ struct SubtitleDeletePromptView: View {
                 )
             }
         case .deleting:
-            ProgressView()
+            NexusLoader(.inline)
             Text("player.subtitle.delete.deleting")
                 .foregroundStyle(.secondary)
         case .error(let message):

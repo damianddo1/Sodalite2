@@ -136,7 +136,7 @@ struct CatalogDetailView: View {
     @ViewBuilder
     private var content: some View {
         if isLoading {
-            ProgressView()
+            NexusLoader(.page)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if let errorMessage {
             errorState(message: errorMessage)
@@ -544,7 +544,7 @@ struct CatalogDetailView: View {
 
             if loadingSeasons.contains(n) && (episodes?.isEmpty ?? true) {
                 HStack {
-                    ProgressView()
+                    NexusLoader(.inline)
                     Spacer()
                 }
                 // Reserve the height the card row will actually take, so the swap from spinner to cards doesn't jump.

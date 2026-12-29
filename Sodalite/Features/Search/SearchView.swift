@@ -77,7 +77,7 @@ struct SearchView: View {
                             vm.scheduleSearch()
                         }
                 } else {
-                    ProgressView()
+                    NexusLoader(.page)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
                 #else
@@ -86,7 +86,7 @@ struct SearchView: View {
                 if let vm = viewModel {
                     resultsArea(vm: vm)
                 } else {
-                    ProgressView()
+                    NexusLoader(.page)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
                 #endif
@@ -239,7 +239,7 @@ struct SearchView: View {
                         }
 
                     if vm.isSearching {
-                        ProgressView()
+                        NexusLoader(.inline)
                             .scaleEffect(0.8)
                     }
                 }
@@ -346,7 +346,7 @@ struct SearchView: View {
             if vm.isSearching {
                 HStack {
                     Spacer()
-                    ProgressView()
+                    NexusLoader(.inline)
                     Spacer()
                 }
                 .padding(.vertical, 40)
@@ -510,7 +510,7 @@ struct SearchView: View {
     @ViewBuilder
     private func emptyState(vm: SearchViewModel) -> some View {
         if vm.isSearching {
-            ProgressView()
+            NexusLoader(.page)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if let errorMessage = vm.errorMessage {
             VStack(spacing: 12) {

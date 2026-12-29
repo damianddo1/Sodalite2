@@ -128,7 +128,7 @@ struct CatalogAllRequestsView: View {
     @ViewBuilder
     private var content: some View {
         if viewModel.isLoadingAllRequests && viewModel.allRequests.isEmpty {
-            ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+            NexusLoader(.page).frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if viewModel.allRequests.isEmpty, let error = viewModel.allRequestsError {
             errorState(message: error)
         } else if viewModel.allRequests.isEmpty {
@@ -155,7 +155,7 @@ struct CatalogAllRequestsView: View {
                     }
 
                     if viewModel.isLoadingMoreAllRequests {
-                        ProgressView().padding(.vertical, 20)
+                        NexusLoader(.inline).padding(.vertical, 20)
                     }
                 }
                 .padding(.leading, leadingInset)

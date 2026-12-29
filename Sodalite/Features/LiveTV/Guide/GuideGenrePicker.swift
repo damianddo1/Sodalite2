@@ -65,7 +65,7 @@ struct GuideGenrePicker: View {
                 Text(error)
             }
         } else {
-            ProgressView()
+            NexusLoader(.section)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }

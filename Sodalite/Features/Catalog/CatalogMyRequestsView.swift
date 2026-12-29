@@ -11,7 +11,7 @@ struct CatalogMyRequestsView: View {
     var body: some View {
         Group {
             if viewModel.isLoadingRequests && viewModel.myRequests.isEmpty {
-                ProgressView()
+                NexusLoader(.page)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if let error = viewModel.errorMessage, viewModel.myRequests.isEmpty {
                 errorState(message: error)

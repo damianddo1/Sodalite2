@@ -20,7 +20,7 @@ struct DiscoverView: View {
                 } else if store.hasFailed(.discover), !store.isLoading(.discover) {
                     DiscoveryUnavailableView { await store.refresh(.discover)?.value }
                 } else {
-                    ProgressView()
+                    NexusLoader(.page)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }

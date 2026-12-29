@@ -74,7 +74,7 @@ struct PlayerOverlayView: View {
                 FoldRegion(rect: fold.videoArea) {
                     ZStack {
                         viewModel.spinnerKeepsPicture ? Color.Theme.scrim : Color.black
-                        ProgressView().tint(tintColor)
+                        NexusLoader(.player).tint(tintColor)
                     }
                 }
                 .transition(.opacity)
@@ -84,7 +84,7 @@ struct PlayerOverlayView: View {
                 // Inner ZStack + whole-stack ignoresSafeArea so the spinner shares the backdrop's coord space; centering on Color.black's layout bounds (which respect safe-area) drifted the spinner top-half when an outgoing next-episode card shifted the parent's insets.
                 ZStack {
                     viewModel.spinnerKeepsPicture ? Color.Theme.scrim : Color.black
-                    ProgressView()
+                    NexusLoader(.player)
                         // ProgressView doesn't reliably inherit the overlay's `.tint(...)` on tvOS (falls back to white); set it explicitly.
                         .tint(tintColor)
                 }

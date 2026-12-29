@@ -144,7 +144,7 @@ struct OnboardingPrimaryButton: View {
         Button(action: action) {
             ZStack {
                 if isLoading {
-                    ProgressView().tint(contentColor)
+                    NexusLoader(.button(.accent)).tint(contentColor)
                 } else {
                     Text(title)
                         .font(.headline)
@@ -168,7 +168,7 @@ struct OnboardingSecondaryButton: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 8) {
-                if isLoading { ProgressView() }
+                if isLoading { NexusLoader(.button()) }
                 Text(title)
                     .font(.body.weight(.semibold))
             }
@@ -273,7 +273,7 @@ struct TVOnboardingPrimaryButton: View {
         Button(action: action) {
             ZStack {
                 if isLoading {
-                    ProgressView().tint(contentColor)
+                    NexusLoader(.button(.accent)).tint(contentColor)
                 } else {
                     Text(title).font(.headline)
                 }
@@ -309,7 +309,7 @@ struct TVOnboardingLinkButton: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 12) {
-                if isLoading { ProgressView() }
+                if isLoading { NexusLoader(.button()) }
                 Text(title).font(.callout.weight(.semibold))
             }
         }

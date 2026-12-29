@@ -34,7 +34,7 @@ struct LibraryFilterSheet: View {
                             groupRow(group)
                         }
                         if isLoadingFacets {
-                            ProgressView()
+                            NexusLoader(.inline)
                                 .padding(.top, 8)
                         }
                     }

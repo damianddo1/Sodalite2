@@ -96,7 +96,7 @@ struct DiscoveryGridView: View {
             } else if model.hasLoaded, !model.isLoading {
                 waiting { Text("search.empty.noResults").foregroundStyle(.secondary) }
             } else {
-                waiting { ProgressView() }
+                waiting { NexusLoader(.page) }
             }
         } else {
             grid(model)
@@ -121,7 +121,7 @@ struct DiscoveryGridView: View {
             .padding(.vertical, 16)
             .enrichesPosterBadges(entries.filter(\.item.isInLibrary).map(\.card))
             if model.isLoading {
-                ProgressView().padding(.vertical, 24)
+                NexusLoader(.inline).padding(.vertical, 24)
             } else if model.hasFailed {
                 DiscoveryUnavailableView { await model.loadMore() }
                     .padding(.vertical, 24)
