@@ -66,6 +66,8 @@ nonisolated struct DiscoveryItem: Codable, Sendable, Equatable, Identifiable {
     let genres: [String]
     let overview: String?
     let imdb: Score?
+    /// Rotten Tomatoes, in percent.
+    let critics: Double?
     let images: DiscoveryImages
     let reason: String?
 
@@ -76,7 +78,7 @@ nonisolated struct DiscoveryItem: Codable, Sendable, Equatable, Identifiable {
 
     enum CodingKeys: String, CodingKey {
         case key, type, title, year, owned, status, releaseDate, runtimeMinutes, certification
-        case genres, overview, imdb, images, reason
+        case genres, overview, imdb, critics, images, reason
         case jellyfinID = "jellyfinId"
         case tmdbID = "tmdbId"
     }
@@ -97,6 +99,7 @@ nonisolated struct DiscoveryItem: Codable, Sendable, Equatable, Identifiable {
         genres = c.lenient(.genres) ?? []
         overview = c.lenient(.overview)
         imdb = c.lenient(.imdb)
+        critics = c.lenient(.critics)
         images = c.lenient(.images) ?? DiscoveryImages()
         reason = c.lenient(.reason)
     }
@@ -259,7 +262,7 @@ nonisolated struct DiscoveryHealth: Decodable, Sendable {
     let ok: Bool
 }
 
-private nonisolated extension KeyedDecodingContainer {
+nonisolated extension KeyedDecodingContainer {
     /// The value, or nil where it is missing, null or not what was expected.
     func lenient<T: Decodable>(_ type: T.Type = T.self, _ key: Key) -> T? {
         (try? decodeIfPresent(type, forKey: key)) ?? nil

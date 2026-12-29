@@ -65,7 +65,9 @@ struct HomeBackdrop: View {
             try? await Task.sleep(for: .milliseconds(100))
         }
         guard !Task.isCancelled else { return }
-        if let url = request.art { await load(url) }
+        if let url = request.art {
+            await HomeBackdropPicture.load(url, auth: ImageAuth.snapshot(dependencies.sessionRegistry))
+        }
         guard !Task.isCancelled else { return }
         let picture = await HomeBackdropPicture.make(art: request.art, light: request.light)
         guard !Task.isCancelled else { return }
@@ -78,21 +80,9 @@ struct HomeBackdrop: View {
             layers.removeFirst(index)
         }
     }
-
-    /// Until the picture is there. The banner may be fetching the same one, and a prefetch skips
-    /// what another is already loading, so an answer without a picture means "wait", not "none".
-    private func load(_ url: URL) async {
-        let auth = ImageAuth.snapshot(dependencies.sessionRegistry)
-        for _ in 0..<20 where ImageCache.shared.image(for: url) == nil {
-            await ImageCache.prefetch([url], auth: auth)
-            guard ImageCache.shared.image(for: url) == nil else { return }
-            try? await Task.sleep(for: .milliseconds(250))
-            guard !Task.isCancelled else { return }
-        }
-    }
 }
 
-private struct HomeBackdropLayer: View {
+struct HomeBackdropLayer: View {
     let picture: HomeBackdropPicture
     let isDeep: Bool
 
@@ -128,11 +118,37 @@ nonisolated struct HomeBackdropPicture: @unchecked Sendable {
         .workingColorSpace: space, .workingFormat: CIFormat.RGBAh.rawValue, .cacheIntermediates: false,
     ])
 
+    /// Until the picture is there. The banner may be fetching the same one, and a prefetch skips
+    /// what another is already loading, so an answer without a picture means "wait", not "none".
+    @MainActor
+    static func load(_ url: URL, auth: ImageAuth) async {
+        for _ in 0..<20 where ImageCache.shared.image(for: url) == nil {
+            await ImageCache.prefetch([url], auth: auth)
+            guard ImageCache.shared.image(for: url) == nil else { return }
+            try? await Task.sleep(for: .milliseconds(250))
+            guard !Task.isCancelled else { return }
+        }
+    }
+
     @concurrent
     static func make(art url: URL?, light known: ArtworkLight?) async -> HomeBackdropPicture {
         let source = url.flatMap { ImageCache.shared.image(for: $0)?.cgImage }
         let light = known ?? source.map(ArtworkLight.read) ?? .neutral
         return HomeBackdropPicture(art: source.flatMap(shaded), pools: pools(light), light: light)
+    }
+
+    /// The same page at a sixth of the size, for one that is covered by another: enough to come back
+    /// to, at a thirty-sixth of the memory.
+    @concurrent
+    func thumbnail() async -> HomeBackdropPicture {
+        let small = CGSize(width: Self.size.width / 6, height: Self.size.height / 6)
+        guard let art, art.width > Int(small.width), let context = CGContext(
+            data: nil, width: Int(small.width), height: Int(small.height), bitsPerComponent: 8, bytesPerRow: 0,
+            space: Self.space, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
+        ) else { return self }
+        context.interpolationQuality = .medium
+        context.draw(art, in: CGRect(origin: .zero, size: small))
+        return HomeBackdropPicture(art: context.makeImage(), pools: pools, light: light)
     }
 
     /// The art fading out toward the bottom and the left, with a little shade under the bar.

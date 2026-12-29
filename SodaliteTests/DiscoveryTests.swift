@@ -289,6 +289,36 @@ struct DiscoveryStoreTests {
         #expect(!store.hasDiscoverTab(serverID: "s1"))
     }
 
+    @Test("title, similar and person are asked with the sign-in, by key and by id")
+    func titlePages() async {
+        DiscoveryStub.reset { path, _ in
+            switch path {
+            case "/health": (200, #"{"ok":true}"#)
+            case "/v1/titles/movie:7": (200, DiscoveryModelTests.item("movie:7"))
+            case "/v1/similar/movie:7": (200, #"{"key":"movie:7","items":[\#(DiscoveryModelTests.item("movie:8"))]}"#)
+            default: (200, #"{"id":5,"name":"Ann"}"#)
+            }
+        }
+        let store = makeStore()
+        #expect(await store.title("movie:7", for: anna)?.item.key == "movie:7")
+        #expect(await store.similar("movie:7", for: anna)?.map(\.key) == ["movie:8"])
+        #expect(await store.person(5, for: anna)?.name == "Ann")
+        let seen = DiscoveryStub.requests
+        #expect(seen.map(\.path) == ["/health", "/v1/titles/movie:7", "/v1/similar/movie:7", "/v1/people/5"])
+        #expect(seen.dropFirst().allSatisfy { $0.authorization == "Token=anna" && $0.query == nil })
+        #expect(await store.title("movie:7", for: nil) == nil)
+    }
+
+    @Test("off, unknown or unreadable: the page gets nothing, and settles", arguments: [404, 503, 200])
+    func titleWithoutService(status: Int) async {
+        DiscoveryStub.reset { path, _ in path == "/health" ? (200, #"{"ok":true}"#) : (status, "[]") }
+        let extras = TitleExtras()
+        await extras.load("movie:7", from: makeStore(), for: anna)
+        #expect(extras.title == nil && extras.similar == nil && extras.hasSettled)
+        await extras.load(nil, from: makeStore(), for: anna)
+        #expect(extras.hasSettled)
+    }
+
     @Test("a full list loads on, counting titles it could not read")
     func paging() async throws {
         var offsets: [Int] = []

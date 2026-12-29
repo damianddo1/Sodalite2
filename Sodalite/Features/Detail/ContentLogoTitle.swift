@@ -36,6 +36,8 @@ struct ContentLogoTitle<Fallback: View>: View {
     /// right away; the other two have a request in flight whose mark would replace it (Sodalite#97,
     /// Sodalite#125). No default on purpose, so a new surface has to answer the question.
     let logo: ContentLogoAvailability
+    /// A small, centered mark, for the head of a section further down the page.
+    var isSmall = false
     @ViewBuilder let fallback: () -> Fallback
 
     @Environment(\.dependencies) private var dependencies
@@ -67,7 +69,7 @@ struct ContentLogoTitle<Fallback: View>: View {
     /// iPhone portrait centers the title to match the centered primary action button.
     private var isPhonePortrait: Bool { tier == .phonePortrait }
 
-    private var centersMark: Bool { isPhonePortrait }
+    private var centersMark: Bool { isPhonePortrait || isSmall }
 
     /// tvOS draws its 1920x1080 point grid at 2x on the 4K box and reports no useful `displayScale`,
     /// so it asks for the same fixed 2x LayoutMetrics.castImageWidth assumes.
@@ -107,7 +109,8 @@ struct ContentLogoTitle<Fallback: View>: View {
     }
 
     var body: some View {
-        let budget = tier.budget(columnWidth: columnWidth)
+        let budget = isSmall
+            ? ContentLogoBudget(maxWidth: 440, nominalHeight: 62) : tier.budget(columnWidth: columnWidth)
         // Always an AsyncCachedImage, never a branch: the fallback is its placeholder, so the stable per-id URL never swaps the subtree or resets `.id` to disturb the enclosing ScrollView.
         AsyncCachedImage(
             url: logoURL,
@@ -173,6 +176,7 @@ struct ContentLogoTitle<Fallback: View>: View {
 /// Backdrop hero logo. Addressed by viewModel.item.id (the series id even for an episode-stub), so the logo loads on the first frame; reading viewModel.item keeps the text fallback in sync once the real name lands.
 struct DetailHeroLogo: View {
     let viewModel: DetailViewModel
+    var isSmall = false
 
     @Environment(\.dependencies) private var dependencies
     @Environment(\.appState) private var appState
@@ -183,12 +187,29 @@ struct DetailHeroLogo: View {
             logo: .from(
                 imageTags: viewModel.item.imageTags,
                 hasFullDetail: viewModel.hasFullDetail
-            )
+            ),
+            isSmall: isSmall
         ) {
             Text(dependencies.spoilerPolicy(userID: appState.activeUser?.id).displayName(of: viewModel.item))
-                .font(.largeTitle)
-                .fontWeight(.bold)
+                .modifier(LogoStandInStyle(isSmall: isSmall))
         }
     }
 }
 
+
+/// The title in words, where there is no logo.
+struct LogoStandInStyle: ViewModifier {
+    var isSmall = false
+
+    func body(content: Content) -> some View {
+        #if os(tvOS)
+        content
+            .font(isSmall ? AppType.rowTitle : AppType.display)
+            .tracking(isSmall ? 0 : AppType.displayTracking)
+            .lineLimit(isSmall ? 1 : 2)
+            .minimumScaleFactor(0.6)
+        #else
+        content.font(.largeTitle).fontWeight(.bold)
+        #endif
+    }
+}

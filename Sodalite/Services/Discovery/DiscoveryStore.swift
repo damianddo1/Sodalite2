@@ -207,6 +207,38 @@ final class DiscoveryStore {
         }
     }
 
+    // MARK: - Title and person pages
+
+    // Extras on a page that is already complete without them, so there is no error to report: the
+    // service being off, slow or not knowing the title all come back as nothing.
+
+    func title(_ key: String, for identity: CacheIdentity?) async -> DiscoveryTitle? {
+        await extra("title", identity) { try await $0.title(key, at: $1, authorization: $2) }
+    }
+
+    func similar(_ key: String, for identity: CacheIdentity?) async -> [DiscoveryItem]? {
+        await extra("similar", identity) { try await $0.similar(key, at: $1, authorization: $2).items }
+    }
+
+    func person(_ tmdbID: Int, for identity: CacheIdentity?) async -> DiscoveryPerson? {
+        await extra("person", identity) { try await $0.person(tmdbID, at: $1, authorization: $2) }
+    }
+
+    private func extra<T>(
+        _ name: String, _ identity: CacheIdentity?,
+        _ body: (DiscoveryClient, _ base: URL, _ authorization: String) async throws -> T
+    ) async -> T? {
+        guard Self.isSupported, let identity else { return nil }
+        do {
+            return try await withService(identity) { try await body(client, $0, $1) }
+        } catch {
+            if case Failure.off = error {} else if !Task.isCancelled {
+                LogTap.shared.note("[Discover] \(name): not loaded (\(Self.describe(error)))")
+            }
+            return nil
+        }
+    }
+
     func fillIn(_ shelf: DiscoveryShelf) async {
         guard let identity else { return }
         await shelf.fillIn(revision: libraryRevision) { ids in await library(identity, ids) }

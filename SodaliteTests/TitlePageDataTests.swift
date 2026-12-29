@@ -1,0 +1,177 @@
+import Foundation
+import Testing
+@testable import Sodalite
+
+@MainActor
+struct TitlePageDataTests {
+    private func decode<T: Decodable>(_ json: String) throws -> T {
+        try JSONDecoder().decode(T.self, from: Data(json.utf8))
+    }
+
+    private func credits(_ json: String) throws -> [DiscoveryCredit] {
+        let list: DiscoveryList<DiscoveryCredit> = try decode(json)
+        return list.elements
+    }
+
+    private func person(_ name: String, _ type: String, role: String? = nil, tag: String? = nil) -> PersonInfo {
+        PersonInfo(id: "jf-\(name)", name: name, role: role, type: type, primaryImageTag: tag)
+    }
+
+    private func groups(
+        crew: [DiscoveryCredit] = [], cast: [DiscoveryCredit] = [], people: [PersonInfo] = [], isSeries: Bool = false
+    ) -> [CreditGroup] {
+        TitleCredits.groups(crew: crew, cast: cast, people: people, isSeries: isSeries) { person in
+            person.primaryImageTag.map { URL(string: "http://192.0.2.10/\(person.id)?\($0)")! }
+        }
+    }
+
+    // MARK: Decoding
+
+    @Test("a title with everything")
+    func fullTitle() throws {
+        let title: DiscoveryTitle = try decode("""
+        {"key":"movie:1","type":"movie","title":"A","owned":false,"status":"available","critics":91,
+         "imdb":{"score":7.4,"votes":null},"tagline":"T","partial":true,
+         "crew":[{"id":5,"name":"Ann","role":"Writer","job":"Novel","photo":"/a.jpg"}],
+         "cast":[{"id":6,"name":"Ben","role":"Sam","photo":null},{"id":7},null,"x"]}
+        """)
+        #expect(title.item.critics == 91)
+        #expect(title.item.imdb?.score == 7.4 && title.item.imdb?.votes == nil)
+        #expect(title.partial && title.tagline == "T")
+        #expect(title.crew.first?.job == "Novel")
+        #expect(title.cast.map(\.name) == ["Ben"])
+    }
+
+    @Test("only the five required fields")
+    func bareTitle() throws {
+        let title: DiscoveryTitle = try decode(
+            #"{"key":"tv:1","type":"series","title":"A","owned":false,"status":"available","imdb":null,"critics":null}"#)
+        #expect(title.crew.isEmpty && title.cast.isEmpty && !title.partial)
+        #expect(title.item.critics == nil && title.item.imdb == nil)
+    }
+
+    @Test("a person with nothing known, and one with a broken entry")
+    func people() throws {
+        let bare: DiscoveryPerson = try decode("{}")
+        #expect(bare.name == nil && bare.inLibrary.isEmpty && bare.elsewhere.isEmpty)
+        let person: DiscoveryPerson = try decode("""
+        {"id":9,"name":"Ann","inLibrary":[{"key":"movie:1","type":"movie","title":"A","role":"Sam"},{"title":"no key"}],
+         "elsewhere":[{"key":"tv:2","type":"series","title":"B","role":null}]}
+        """)
+        #expect(person.inLibrary.map(\.role) == ["Sam"])
+        #expect(person.elsewhere.map(\.item.key) == ["tv:2"])
+    }
+
+    // MARK: Key
+
+    @Test("a key needs a film or show and a TMDB id")
+    func keys() {
+        #expect(DiscoveryKey.make(.movie, tmdbID: 27205) == "movie:27205")
+        #expect(DiscoveryKey.make(.series, tmdbID: 1399) == "tv:1399")
+        #expect(DiscoveryKey.make(.episode, tmdbID: 1) == nil)
+        #expect(DiscoveryKey.make(.movie, tmdbID: nil) == nil)
+        #expect(DiscoveryKey.make(.movie, tmdbID: 0) == nil)
+    }
+
+    // MARK: Cast & Crew
+
+    @Test("director and writer in one is shown once, and again among the cast")
+    func onePersonManyJobs() throws {
+        let crew = try credits("""
+        [{"id":1,"name":"Ann","role":"Director"},{"id":1,"name":"Ann","role":"Writer","job":"Screenplay"},
+         {"id":2,"name":"Ben","role":"Writer","job":"Novel"}]
+        """)
+        let cast = try credits(#"[{"id":3,"name":"Cy","role":"Sam"},{"id":1,"name":"Ann","role":"Cook"}]"#)
+        let result = groups(crew: crew, cast: cast)
+        #expect(result.map(\.kind) == [.directors, .writers, .cast])
+        #expect(result.map { $0.people.map(\.name) } == [["Ann"], ["Ben"], ["Cy", "Ann"]])
+        #expect(result[1].people[0].caption(in: .writers) == "Novel")
+        #expect(Set(result.flatMap(\.people).map(\.id)).count == 4)
+    }
+
+    @Test("a group with nobody in it is left out")
+    func emptyGroups() throws {
+        let crew = try credits(#"[{"id":1,"name":"Ann","role":"Director"},{"id":2,"name":"Ben","role":"Director"}]"#)
+        let result = groups(crew: crew)
+        #expect(result.map(\.kind) == [.directors])
+        #expect(result[0].people.count == 2)
+        #expect(groups().isEmpty)
+    }
+
+    @Test("without the service the row is made of Jellyfin's people")
+    func jellyfinOnly() {
+        let result = groups(people: [
+            person("Cy", "Actor", role: "Sam", tag: "t"), person("Ann", "Director", role: "Director"),
+            person("Ben", "Writer", role: "Story"), person("Di", "Producer"), person("Ed", "GuestStar"),
+        ])
+        #expect(result.map { $0.people.map(\.name) } == [["Ann"], ["Ben"], ["Cy", "Ed"]])
+        #expect(result[0].people[0].role == nil)
+        #expect(result[1].people[0].role == "Story")
+        #expect(result[2].people[0].jellyfinID == "jf-Cy")
+        #expect(result[2].people[0].photos.count == 1)
+    }
+
+    @Test("each half falls back on its own, and Jellyfin lends its photo and id")
+    func mixed() throws {
+        let cast = try credits(#"[{"id":3,"name":"Zoë","role":"Sam","photo":"/z.jpg"},{"id":4,"name":"Cy","role":"Al"}]"#)
+        let result = groups(cast: cast, people: [
+            person("zoe", "Actor", tag: "t"), person("Ann", "Director"), person("Cy", "Actor", tag: "u"),
+        ])
+        #expect(result.map(\.kind) == [.directors, .cast])
+        let zoe = result[1].people[0]
+        #expect(zoe.tmdbID == 3 && zoe.jellyfinID == "jf-zoe")
+        #expect(zoe.photos.map { $0.host() } == ["image.tmdb.org", "192.0.2.10"])
+        #expect(zoe.photos[0].absoluteString == "https://image.tmdb.org/t/p/h632/z.jpg")
+        #expect(result[1].people[1].photos.map { $0.host() } == ["192.0.2.10"])
+    }
+
+    @Test("a show leads with its creators, or with directors where none is named")
+    func shows() throws {
+        let crew = try credits(#"[{"id":1,"name":"Ann","role":"Creator"},{"id":2,"name":"Ben","role":"Writer"}]"#)
+        #expect(groups(crew: crew, isSeries: true).map(\.kind) == [.creators, .writers])
+        #expect(groups(people: [person("Ann", "Director")], isSeries: true).map(\.kind) == [.directors])
+    }
+
+    // MARK: Scores
+
+    @Test("scores come from the service first, then from what the app already had")
+    func scores() throws {
+        let known: DiscoveryItem = try decode(
+            #"{"key":"movie:1","type":"movie","title":"A","imdb":{"score":8.1},"critics":70}"#)
+        let external = ExternalRatings(tmdb: 6, imdb: 7.2, rottenTomatoes: 55)
+        func resolve(_ item: DiscoveryItem?, _ external: ExternalRatings?, waiting: Bool = false, on: Bool = true) -> TitleScores {
+            .resolve(discovery: item, item: nil, external: external, isWaiting: waiting, showsCommunity: on, showsCritics: on)
+        }
+        #expect(resolve(known, external) == TitleScores(imdb: 8.1, tomatoes: 70))
+        #expect(resolve(nil, external) == TitleScores(imdb: 7.2, tomatoes: 55))
+        #expect(resolve(nil, nil) == TitleScores())
+        #expect(resolve(known, external, on: false) == TitleScores())
+    }
+
+    // MARK: Facts and credit lines
+
+    @Test("facts leave out what nobody knows, and take the service's where Jellyfin has none")
+    func facts() throws {
+        let known: DiscoveryItem = try decode("""
+        {"key":"movie:1","type":"movie","title":"A","year":1999,"certification":"PG","runtimeMinutes":100}
+        """)
+        let bare: DiscoveryItem = try decode(#"{"key":"movie:1","type":"movie","title":"A"}"#)
+        let item = JellyfinItem(discovery: bare, serverID: "s1")
+        #expect(TitleFacts.line(for: item, discovery: nil).isEmpty)
+        let line = TitleFacts.line(for: item, discovery: known)
+        #expect(line.count == 3 && line.prefix(2) == ["1999", "PG"])
+        #expect(TitleFacts.line(for: item, discovery: known, seasons: "2 Seasons").last == "2 Seasons")
+    }
+
+    #if os(tvOS)
+    @Test("one label for one director, another for two, and none for nobody")
+    func creditLines() throws {
+        let one = groups(people: [person("Ann", "Director"), person("Cy", "Actor")])
+        let two = groups(people: [person("Ann", "Director"), person("Ben", "Director")])
+        #expect(TitleCreditLine.lines(for: one).map(\.names) == ["Ann", "Cy"])
+        #expect(TitleCreditLine.lines(for: two).map(\.names) == ["Ann, Ben"])
+        #expect(TitleCreditLine.lines(for: one)[0].label != TitleCreditLine.lines(for: two)[0].label)
+        #expect(TitleCreditLine.lines(for: []).isEmpty)
+    }
+    #endif
+}

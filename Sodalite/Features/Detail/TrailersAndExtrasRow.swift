@@ -38,8 +38,7 @@ struct TrailersAndExtrasRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(title ?? Self.title(hasTrailers: hasTrailers, hasExtras: !extras.isEmpty))
-                .font(.title3)
-                .fontWeight(.semibold)
+                .rowTitleStyle()
                 .padding(.leading, leadingInset)
                 .padding(.trailing, metrics.rowInset)
 

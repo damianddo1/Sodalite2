@@ -58,6 +58,17 @@ struct MovieDetailView: View {
     @State private var castEntryAimed = false
     /// Gates the isLoading crossfade so it stays inert during the cover's present transition. The viewModel is built lazily in onAppear, so isLoading flips several times (nil->false->true->false) WHILE the fullScreenCover is dissolving in; animating those flips interpolates the content's not-yet-laid-out frame (origin top-left) and reads as an ugly fly-in. Enabled ~0.35s after appear so the later, deliberate slow-server spinner->content fade still animates.
     @State private var didSettleIn = false
+    #if os(tvOS)
+    /// Ratings, credits and similar titles from the discovery service, on top of a page that is
+    /// complete without them.
+    @State private var extras = TitleExtras()
+    /// What the page shows of them. Taken over only while nothing on screen would move.
+    @State private var shownTitle: DiscoveryTitle?
+    @State private var shownSimilar: DiscoveryShelf?
+    @State private var isDeep = false
+    @State private var light = ArtworkLight.neutral
+    @State private var navigateToDiscovery: DiscoveryEntry?
+    #endif
 
     let item: JellyfinItem
     /// TopShelf playAction: fire the primary play action once, as soon as full detail has settled.
@@ -300,6 +311,12 @@ struct MovieDetailView: View {
             CatalogDetailView(media: media)
                 .detailCoverPush()
         }
+        #if os(tvOS)
+        .navigationDestination(item: $navigateToDiscovery) { entry in
+            DiscoveryDestination(entry: entry)
+                .detailCoverPush()
+        }
+        #endif
         .navigationDestination(item: $navigateToItem) { item in
             DetailRouterView(item: item)
                 .detailCoverPush()
@@ -405,7 +422,145 @@ struct MovieDetailView: View {
         }
     }
 
+    @ViewBuilder
     private func contentView(vm: DetailViewModel) -> some View {
+        #if os(tvOS)
+        titlePage(vm: vm)
+        #else
+        standardPage(vm: vm)
+        #endif
+    }
+
+    #if os(tvOS)
+    // MARK: - Apple TV page
+
+    private func titlePage(vm: DetailViewModel) -> some View {
+        let groups = credits(vm: vm)
+        return TitlePage(
+            backdropURL: vm.backdropURL(for: vm.item),
+            posterURL: vm.posterURL(for: vm.item),
+            rest: focusedAction != nil ? .hero : focusedCastID != nil ? .firstRow : nil,
+            onDeep: { isDeep = $0 },
+            onLight: { light = $0 }
+        ) {
+            titleHero(vm: vm, groups: groups)
+        } rows: {
+            titleRows(vm: vm, groups: groups)
+        }
+        .task(id: DiscoveryKey.make(for: vm.item)) {
+            await extras.load(DiscoveryKey.make(for: vm.item), from: dependencies.discoveryStore, for: appState.cacheIdentity)
+        }
+        .onChange(of: extras.title?.item.key, initial: true) { takeOverExtras() }
+        .onChange(of: extras.similar?.id, initial: true) { takeOverExtras() }
+        .onChange(of: isDeep) { takeOverExtras() }
+        .onChange(of: focusedCastID) { _, newID in
+            aimFirstCastEntry(at: newID, first: groups.first?.people.first?.id)
+            takeOverExtras()
+        }
+    }
+
+    /// At the top of the page every row is below the screen, and from the cast row the similar titles
+    /// still are. Anywhere else the change waits, so nothing moves under the focus.
+    private func takeOverExtras() {
+        if !isDeep, let title = extras.title { shownTitle = title }
+        if !isDeep || focusedCastID != nil, let similar = extras.similar { shownSimilar = similar }
+    }
+
+    private func titleHero(vm: DetailViewModel, groups: [CreditGroup]) -> some View {
+        let prefs = dependencies.appearancePreferences
+        let sourceID = versionSelection.preferredSourceID(for: vm.item)
+        let size = vm.item.effectiveMediaSource(id: sourceID)?.size.map(TechFacts.formatFileSize)
+        return TitleHero(
+            scores: .resolve(
+                discovery: shownTitle?.item, item: vm.item, external: vm.externalRatings,
+                isWaiting: !extras.hasSettled || vm.isAwaitingExternalRatings,
+                showsCommunity: prefs.showCommunityRating, showsCritics: prefs.showCriticRating
+            ),
+            details: formatBadgePills(vm: vm) + [size].compactMap { $0 },
+            posterURL: vm.posterURL(for: vm.item),
+            posterIcon: vm.item.type == .movie ? "film" : "play.rectangle",
+            facts: TitleFacts.line(for: vm.item, discovery: shownTitle?.item),
+            eyebrow: vm.item.type == .episode ? vm.item.seriesName.map { episodeSubtitle(vm: vm, seriesName: $0) } : nil,
+            story: vm.item.overview ?? shownTitle?.item.overview,
+            storyItem: vm.item,
+            credits: TitleCreditLine.lines(for: groups),
+            focus: $focusedAction,
+            onStory: { openMoreDetails(vm: vm) }
+        ) {
+            DetailHeroLogo(viewModel: vm)
+        } buttons: {
+            TitleButtonBar {
+                primaryActionButton(vm: vm)
+            } actions: {
+                secondaryActionButtons(vm: vm)
+                    .focusSuppressed(focusedAction == nil || focusedAction == .story)
+            }
+        }
+    }
+
+    /// Up out of the first row is sent to Play; see the note in `standardPage`.
+    @ViewBuilder
+    private func titleRows(vm: DetailViewModel, groups: [CreditGroup]) -> some View {
+        if !groups.isEmpty {
+            CastCrewRow(groups: groups, light: light, focusedID: $focusedCastID) { person in
+                handlePersonTap(CastMember(person))
+            } logo: {
+                DetailHeroLogo(viewModel: vm, isSmall: true)
+            }
+            .onFocusMoveUp(active: true) { playButtonFocused = true }
+        }
+        if vm.hasTrailersOrExtras {
+            extrasRow(vm: vm)
+                .onFocusMoveUp(active: groups.isEmpty) { playButtonFocused = true }
+        }
+        let isFirst = groups.isEmpty && !vm.hasTrailersOrExtras
+        if let shownSimilar {
+            TitleSimilarRow(shelf: shownSimilar) { navigateToDiscovery = $0 }
+                .onFocusMoveUp(active: isFirst) { playButtonFocused = true }
+        } else {
+            jellyfinSimilarRows(vm: vm, isFirst: isFirst)
+        }
+    }
+
+    private func credits(vm: DetailViewModel) -> [CreditGroup] {
+        TitleCredits.groups(
+            crew: shownTitle?.crew ?? [], cast: shownTitle?.cast ?? [], people: vm.item.people ?? [], isSeries: false
+        ) { person in
+            dependencies.jellyfinImageService.personImageURL(
+                personID: person.id, tag: person.primaryImageTag,
+                maxWidth: Int(CreditCardSize.photo.width * 2), serverID: vm.item.serverID
+            )
+        }
+    }
+    #endif
+
+    /// The library's own similar titles, then what the catalog would have to fetch.
+    @ViewBuilder
+    private func jellyfinSimilarRows(vm: DetailViewModel, isFirst: Bool) -> some View {
+        if !vm.similarItems.isEmpty {
+            HorizontalMediaRow(
+                title: "detail.similar",
+                items: vm.similarItems,
+                imageURLProvider: { vm.posterURL(for: $0) },
+                onItemSelected: { navigateToItem = $0 },
+                cardStyle: .poster
+            )
+            .onFocusMoveUp(active: isFirst) { playButtonFocused = true }
+        }
+
+        // Same split the search screen teaches: what the server has on top, what it would have
+        // to fetch below, under the header the catalog already uses.
+        if !vm.catalogSimilar.isEmpty {
+            SeerrHorizontalMediaRow(
+                title: "search.section.catalog",
+                items: vm.catalogSimilar,
+                onItemSelected: { navigateToSeerrRequest = $0 }
+            )
+            .onFocusMoveUp(active: isFirst && vm.similarItems.isEmpty) { playButtonFocused = true }
+        }
+    }
+
+    private func standardPage(vm: DetailViewModel) -> some View {
         ZStack {
             DetailBackdrop(
                 imageURL: vm.backdropURL(for: vm.item),
@@ -468,7 +623,7 @@ struct MovieDetailView: View {
                     )
                     .onFocusMoveUp(active: true) { playButtonFocused = true }
                     .onChange(of: focusedCastID) { _, newID in
-                        aimFirstCastEntry(at: newID, in: cast)
+                        aimFirstCastEntry(at: newID, first: cast.first?.id)
                     }
                 }
 
@@ -477,29 +632,7 @@ struct MovieDetailView: View {
                         .onFocusMoveUp(active: !hasCast) { playButtonFocused = true }
                 }
 
-                if !vm.similarItems.isEmpty {
-                    HorizontalMediaRow(
-                        title: "detail.similar",
-                        items: vm.similarItems,
-                        imageURLProvider: { vm.posterURL(for: $0) },
-                        onItemSelected: { navigateToItem = $0 },
-                        cardStyle: .poster
-                    )
-                    .onFocusMoveUp(active: !hasCast && !vm.hasTrailersOrExtras) { playButtonFocused = true }
-                }
-
-                // Same split the search screen teaches: what the server has on top, what it would have
-                // to fetch below, under the header the catalog already uses.
-                if !vm.catalogSimilar.isEmpty {
-                    SeerrHorizontalMediaRow(
-                        title: "search.section.catalog",
-                        items: vm.catalogSimilar,
-                        onItemSelected: { navigateToSeerrRequest = $0 }
-                    )
-                    .onFocusMoveUp(active: !hasCast && !vm.hasTrailersOrExtras && vm.similarItems.isEmpty) {
-                        playButtonFocused = true
-                    }
-                }
+                jellyfinSimilarRows(vm: vm, isFirst: !hasCast && !vm.hasTrailersOrExtras)
 
                 // Sodalite#146, after Infuse: one non-focusable line closing the page with what the
                 // file actually is. The tech strip that used to carry these facts is gone; this is
@@ -979,10 +1112,10 @@ struct MovieDetailView: View {
     /// Only the first entry is corrected. Redirecting every entry would also undo the row's own
     /// memory, so coming back up out of Related would lose the card the viewer was on, which is not
     /// what anyone asked for and not what tvOS does anywhere else.
-    private func aimFirstCastEntry(at newID: String?, in cast: [CastMember]) {
+    private func aimFirstCastEntry(at newID: String?, first: String?) {
         guard let newID, !castEntryAimed else { return }
         castEntryAimed = true
-        guard let first = cast.first?.id, newID != first else { return }
+        guard let first, newID != first else { return }
         // A @FocusState write made synchronously inside its own onChange is dropped on tvOS; a hop
         // through the main queue is honoured (the season bar carries the same note).
         DispatchQueue.main.async { focusedCastID = first }

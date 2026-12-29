@@ -23,6 +23,9 @@ struct GlassActionButton: View {
 
     /// When set via `.collapsesActionButtonLabel(true)`, secondary buttons collapse to an icon-only pill revealing the title on focus, so a crowded row (Bluey: 8 actions) fits.
     @Environment(\.collapsesActionButtonLabel) private var collapsesLabel
+    #if os(tvOS)
+    @Environment(\.isInTitleBar) private var isInTitleBar
+    #endif
 
     /// Everything drawn on the accent fill takes the accent's own foreground (Sodalite#111): white
     /// is only legible on a dark accent, and ten of the twenty-three presets are not dark. The
@@ -32,6 +35,25 @@ struct GlassActionButton: View {
     }
 
     var body: some View {
+        #if os(tvOS)
+        if isInTitleBar {
+            Button(role: isDestructive ? .destructive : nil, action: action) {
+                Label(title, systemImage: systemImage)
+            }
+            .buttonStyle(TitleBarButtonStyle(
+                isPrimary: isProminent, subtitle: subtitle, progress: progressFraction, isLoading: isLoading))
+            .disabled(isLoading && disablesWhileLoading)
+            .accessibilityLabel(Text(title))
+            .accessibilityValue(Text(verbatim: subtitle ?? ""))
+        } else {
+            glassButton
+        }
+        #else
+        glassButton
+        #endif
+    }
+
+    private var glassButton: some View {
         Button(role: isDestructive ? .destructive : nil) {
             action()
         } label: {

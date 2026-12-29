@@ -29,14 +29,24 @@ final class DiscoveryClient {
     func row(
         _ id: String, offset: Int, limit: Int, at base: URL, authorization: String
     ) async throws -> DiscoveryRowPage {
-        let safeID = id.addingPercentEncoding(withAllowedCharacters: HTTPClient.queryValueAllowed) ?? id
-        var endpoint = Endpoint(path: "/v1/rows/\(id)")
-        endpoint.percentEncodedPath = "/v1/rows/\(safeID)"
+        var endpoint = Endpoint(path: "/v1/rows/", name: id)
         endpoint.queryItems = [
             URLQueryItem(name: "offset", value: String(offset)),
             URLQueryItem(name: "limit", value: String(limit)),
         ]
         return try await get(endpoint, at: base, authorization: authorization)
+    }
+
+    func title(_ key: String, at base: URL, authorization: String) async throws -> DiscoveryTitle {
+        try await get(Endpoint(path: "/v1/titles/", name: key), at: base, authorization: authorization)
+    }
+
+    func similar(_ key: String, at base: URL, authorization: String) async throws -> DiscoverySimilar {
+        try await get(Endpoint(path: "/v1/similar/", name: key), at: base, authorization: authorization)
+    }
+
+    func person(_ tmdbID: Int, at base: URL, authorization: String) async throws -> DiscoveryPerson {
+        try await get(Endpoint(path: "/v1/people/\(tmdbID)"), at: base, authorization: authorization)
     }
 
     private func get<T: Decodable>(_ endpoint: Endpoint, at base: URL, authorization: String) async throws -> T {
@@ -56,6 +66,14 @@ final class DiscoveryClient {
         var timeoutInterval: TimeInterval? { DiscoveryClient.timeout }
 
         init(path: String) { self.path = path }
+
+        /// The last part of the path comes from the service, so it is escaped.
+        init(path: String, name: String) {
+            self.path = path + name
+            percentEncodedPath = path
+                + (name.addingPercentEncoding(
+                    withAllowedCharacters: HTTPClient.queryValueAllowed.union(CharacterSet(charactersIn: ":"))) ?? name)
+        }
     }
 
     /// A connection of its own: nothing kept on disk, no cookies, nothing waiting behind Home's
