@@ -3,7 +3,7 @@ import Testing
 import UIKit
 @testable import Sodalite
 
-@Suite("Nexus loader")
+@Suite("Nexus loader", .serialized)
 @MainActor
 struct NexusLoaderTests {
 
@@ -83,6 +83,46 @@ struct NexusLoaderTests {
 
         view.removeFromSuperview()
         #expect(running(view.layer) == 0)
+    }
+
+    @Test("a loader that follows another carries on, and one on its own waits")
+    func handover() async throws {
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 400, height: 400))
+        // Its own, because the app that hosts the tests shows a loader too.
+        let handover = NexusLoaderView.Handover()
+        func show(_ style: NexusLoader.Style) -> NexusLoaderView {
+            let view = NexusLoaderView(metrics: style.metrics, handover: handover)
+            view.frame = CGRect(x: 0, y: 0, width: style.metrics.side, height: style.metrics.side)
+            window.addSubview(view)
+            view.layoutIfNeeded()
+            return view
+        }
+        // One that goes with its window, without being taken out first, must not count as still up.
+        autoreleasepool {
+            let gone = UIWindow(frame: window.frame)
+            let view = NexusLoaderView(metrics: NexusLoader.Style.page.metrics, handover: handover)
+            view.frame = gone.bounds
+            gone.addSubview(view)
+            view.layoutIfNeeded()
+            #expect(view.start != nil)
+        }
+        try await Task.sleep(for: .seconds(0.6))
+        let first = show(.page)
+        let start = try #require(first.start)
+        #expect(start > CACurrentMediaTime())
+        try await Task.sleep(for: .seconds(0.4))
+        // Up at the same time, then right after it left.
+        let second = show(.player)
+        #expect(second.start == start)
+        first.removeFromSuperview()
+        second.removeFromSuperview()
+        #expect(show(.page).start == start)
+        #expect(try #require(show(.inline).start) > CACurrentMediaTime())
+        for view in window.subviews { view.removeFromSuperview() }
+        try await Task.sleep(for: .seconds(0.6))
+        let later = show(.page)
+        #expect(try #require(later.start) > CACurrentMediaTime())
+        later.removeFromSuperview()
     }
 
     private func running(_ layer: CALayer) -> Int {

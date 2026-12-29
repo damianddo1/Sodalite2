@@ -115,6 +115,7 @@ private struct LoaderSurface: UIViewRepresentable {
 final class NexusLoaderView: UIView {
 
     var metrics: NexusLoader.Style.Metrics {
+        willSet { if newValue.hasGlow != metrics.hasGlow { leave() } }
         didSet { if metrics != oldValue { drawnSize = .zero; setNeedsLayout() } }
     }
     /// The dark accents carry a white label, the light ones a dark one.
@@ -145,7 +146,53 @@ final class NexusLoaderView: UIView {
     private let band = CAGradientLayer()
     private var drawnSize: CGSize = .zero
 
-    init(metrics: NexusLoader.Style.Metrics) {
+    /// When this one starts to show. Nil while it is off screen.
+    private(set) var start: CFTimeInterval?
+    private let handover: Handover
+
+    /// What the large loaders know of each other: a page that opens on another's loader carries on with
+    /// it, where a wait of its own would be a blink.
+    final class Handover {
+        static let shared = Handover()
+        /// How long after the last one left a new one still carries on.
+        private static let reach: CFTimeInterval = 0.5
+        /// Held weakly: one can go together with its window and never say so.
+        private let up = NSHashTable<NexusLoaderView>.weakObjects()
+        private var last: (start: CFTimeInterval, seen: CFTimeInterval)?
+
+        func arrive(_ view: NexusLoaderView, now: CFTimeInterval, delay: CFTimeInterval) -> CFTimeInterval {
+            var begin = now + delay
+            if let last, last.start <= now,
+               now - last.seen < Self.reach || up.allObjects.contains(where: { $0.window != nil }) {
+                begin = last.start
+            }
+            last = (begin, now)
+            up.add(view)
+            return begin
+        }
+
+        func leave(_ view: NexusLoaderView) {
+            up.remove(view)
+            last?.seen = CACurrentMediaTime()
+        }
+    }
+
+    private func arrive() -> CFTimeInterval {
+        if let start { return start }
+        let now = CACurrentMediaTime()
+        let begin = metrics.hasGlow ? handover.arrive(self, now: now, delay: metrics.delay) : now + metrics.delay
+        start = begin
+        return begin
+    }
+
+    private func leave() {
+        guard start != nil else { return }
+        start = nil
+        if metrics.hasGlow { handover.leave(self) }
+    }
+
+    init(metrics: NexusLoader.Style.Metrics, handover: Handover = .shared) {
+        self.handover = handover
         self.metrics = metrics
         super.init(frame: .zero)
         isUserInteractionEnabled = false
@@ -193,7 +240,8 @@ final class NexusLoaderView: UIView {
             fullLogo.contents = NexusLogo.image(.orange, parts: parts, pixels: pixels)
             emptyLogo.opacity = 1
         case .accent, .filled:
-            emptyLogo.contents = NexusLogo.image(accentLabelIsWhite || metrics.ground == .filled ? .glass : .ink, parts: parts, pixels: pixels)
+            let isWhite = accentLabelIsWhite || metrics.ground == .filled
+            emptyLogo.contents = NexusLogo.image(isWhite ? .glass : .ink, parts: parts, pixels: pixels)
             fullLogo.contents = emptyLogo.contents
             emptyLogo.opacity = 0.28
         }
@@ -218,14 +266,15 @@ final class NexusLoaderView: UIView {
     /// Puts the animations in place when it is on screen, and takes them away when it is not.
     @objc private func restart() {
         for part in [stage, filled, band] { part.removeAllAnimations() }
-        guard window != nil, isActive, drawnSize != .zero else { return }
+        guard window != nil, isActive, drawnSize != .zero else { return leave() }
+        let start = arrive()
 
-        if metrics.delay > 0 {
+        if start > CACurrentMediaTime() {
             let appear = CABasicAnimation(keyPath: "opacity")
             appear.fromValue = 0
             appear.toValue = 1
             appear.duration = 0.25
-            appear.beginTime = stage.convertTime(CACurrentMediaTime(), from: nil) + metrics.delay
+            appear.beginTime = stage.convertTime(start, from: nil)
             appear.fillMode = .backwards
             stage.add(appear, forKey: "appear")
         }
@@ -253,7 +302,7 @@ final class NexusLoaderView: UIView {
         rise.timingFunctions = [Self.easing, Self.easing, Self.easing]
         rise.duration = Self.period
         // The first rise starts as it comes into view, not somewhere in the middle.
-        rise.beginTime = band.convertTime(CACurrentMediaTime(), from: nil) + metrics.delay
+        rise.beginTime = band.convertTime(start, from: nil)
         rise.fillMode = .backwards
         rise.repeatCount = .infinity
         rise.isRemovedOnCompletion = false
