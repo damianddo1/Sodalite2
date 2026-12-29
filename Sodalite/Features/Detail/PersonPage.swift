@@ -4,14 +4,16 @@ import SwiftUI
 /// A person on Apple TV: a tall portrait with who they are beside it, then their titles.
 struct PersonPage<Rows: View>: View {
     let facts: PersonFacts
-    /// Nothing else on the page can be selected, and the remote's Back needs something to leave from.
-    let needsBackButton: Bool
+    /// Everything there is to know has arrived. Without a biography the page then offers Back, so it
+    /// opens on the portrait instead of scrolled to the first title.
+    let isComplete: Bool
     @ViewBuilder let rows: () -> Rows
 
     @Environment(\.dismiss) private var dismiss
     @FocusState private var focus: Bool
     @State private var light = ArtworkLight.neutral
     @State private var showsBiography = false
+    @State private var hasOpened = false
 
     private static var portrait: CGSize { CGSize(width: 380, height: 570) }
 
@@ -63,10 +65,16 @@ struct PersonPage<Rows: View>: View {
                     TitleStory(text: biography, spoilerItem: nil, lines: 6) { showsBiography = true }
                         .focused($focus)
                         .padding(.top, 14)
-                } else if needsBackButton {
+                } else if isComplete {
                     Button { dismiss() } label: { Label("common.back", systemImage: "chevron.left") }
                         .buttonStyle(HomeHeroButtonStyle())
                         .focused($focus)
+                        // Once: coming back from a title belongs on that title.
+                        .task {
+                            guard !hasOpened else { return }
+                            hasOpened = true
+                            focus = true
+                        }
                         .padding(.top, 14)
                 }
             }
@@ -77,6 +85,51 @@ struct PersonPage<Rows: View>: View {
         .padding(.bottom, 40)
         // As wide as the page, so Up finds the biography from any title below.
         .focusSectionCompat()
+    }
+}
+
+/// A row of the person's titles made from Jellyfin, for when the discovery service has no answer.
+/// It keeps its place on the page and in the row the way `TitleSimilarRow` does.
+struct PersonLibraryRow: View {
+    let id: String
+    let title: LocalizedStringKey
+    let items: [JellyfinItem]
+    var style: MediaCardStyle = .poster
+    let imageURL: (JellyfinItem) -> URL?
+    var fallbackURL: (JellyfinItem) -> URL? = { _ in nil }
+    let onSelect: (JellyfinItem) -> Void
+
+    @FocusState private var focusedID: String?
+    @State private var lastID: String?
+
+    var body: some View {
+        let metrics = LayoutMetrics.tv
+        VStack(alignment: .leading, spacing: 12) {
+            Text(title)
+                .rowTitleStyle()
+                .padding(.horizontal, metrics.rowInset)
+            RowScrollView(leading: metrics.rowInset, trailing: metrics.rowInset, vertical: metrics.rowVerticalPadding) {
+                LazyHStack(spacing: metrics.itemSpacing) {
+                    ForEach(items) { item in
+                        FocusableCard(opensMenuOnHold: true) {
+                            onSelect(item)
+                        } content: { isFocused in
+                            MediaCard(
+                                item: item, imageURL: imageURL(item), fallbackURL: fallbackURL(item),
+                                style: style, isFocused: isFocused
+                            )
+                        }
+                        .mediaContextMenu(for: item) { onSelect($0) }
+                        .focused($focusedID, equals: item.id)
+                    }
+                }
+            }
+            .focusSectionCompat()
+            .defaultFocus($focusedID, lastID ?? items.first?.id, priority: .userInitiated)
+            .onChange(of: focusedID) { _, id in if let id { lastID = id } }
+            .enrichesPosterBadges(items)
+        }
+        .titlePageSection(.titles(id), isFocused: focusedID != nil)
     }
 }
 #endif

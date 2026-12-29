@@ -119,6 +119,12 @@ struct PersonDetailView: View {
                 #endif
             }
         } else {
+            #if os(tvOS)
+            // Who it is stands at once, where the answer will leave it.
+            PersonPage(
+                facts: PersonFacts(name: personName, profile: nil, photo: libraryPhotoURL), isComplete: false
+            ) { EmptyView() }
+            #else
             // The name is all this view knows before the fetches land, and showing it makes the
             // push read as "this person is opening" rather than as a blank screen.
             VStack(spacing: 20) {
@@ -130,20 +136,50 @@ struct PersonDetailView: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            #endif
         }
     }
 
     #if os(tvOS)
+    /// Nobody has asked Jellyfin which picture it has, so the tag is only a name for the cache.
+    private var libraryPhotoURL: URL? {
+        jellyfinPersonID.flatMap {
+            dependencies.jellyfinImageService.imageURL(
+                itemID: $0, serverID: session.server?.id, imageType: .primary, tag: "person", maxWidth: Self.photoWidth
+            )
+        }
+    }
+
+    @ViewBuilder
+    private func pageRows(_ library: PersonLibraryResults) -> some View {
+        let images = dependencies.jellyfinImageService
+        if !library.movies.isEmpty {
+            PersonLibraryRow(
+                id: "person-movies", title: "person.library.movies", items: library.movies,
+                imageURL: { images.posterURL(for: $0) }, onSelect: { navigateToJellyfinItem = $0 }
+            )
+        }
+        if !library.series.isEmpty {
+            PersonLibraryRow(
+                id: "person-series", title: "person.library.series", items: library.series,
+                imageURL: { images.posterURL(for: $0) }, onSelect: { navigateToJellyfinItem = $0 }
+            )
+        }
+        if !library.episodes.isEmpty {
+            PersonLibraryRow(
+                id: "person-episodes", title: "person.library.episodes", items: library.episodes, style: .landscape,
+                imageURL: { images.episodeThumbnailURL(for: $0) },
+                fallbackURL: { images.parentBackdropURL(for: $0, maxWidth: ImageWidth.wideCard) },
+                onSelect: { navigateToJellyfinItem = $0 }
+            )
+        }
+    }
+
     private func discoveryContent(_ person: DiscoveryPerson) -> some View {
         var facts = PersonFacts(name: personName, person: person)
         // The library's own picture stands behind the public one, or in for it.
-        // Nobody has asked Jellyfin which picture it has, so the tag is only a name for the cache.
-        if let jellyfinPersonID, let url = dependencies.jellyfinImageService.imageURL(
-            itemID: jellyfinPersonID, serverID: session.server?.id, imageType: .primary, tag: "person", maxWidth: Self.photoWidth
-        ) {
-            facts.photos.append(url)
-        }
-        return PersonPage(facts: facts, needsBackButton: mine == nil && others == nil) {
+        if let libraryPhotoURL { facts.photos.append(libraryPhotoURL) }
+        return PersonPage(facts: facts, isComplete: true) {
             if let mine {
                 TitleSimilarRow(title: "person.inLibrary", shelf: mine, roles: Self.roles(person.inLibrary), onSelect: open)
             }
@@ -167,12 +203,11 @@ struct PersonDetailView: View {
 
     /// The same page from Jellyfin, and from Seerr where it is connected.
     private func fallbackContent(_ viewModel: PersonDetailViewModel) -> some View {
-        let hasTitles = !viewModel.library.isEmpty || !viewModel.filmography.isEmpty
-        return PersonPage(
+        PersonPage(
             facts: PersonFacts(name: personName, profile: viewModel.profile, photo: photoURL(viewModel.profile)),
-            needsBackButton: !hasTitles
+            isComplete: true
         ) {
-            librarySections(viewModel.library)
+            pageRows(viewModel.library)
             if case .loaded = viewModel.filmographyState, !viewModel.filmography.isEmpty {
                 filmographySection(viewModel.filmography)
                     .padding(.horizontal, contentInset)

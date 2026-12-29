@@ -126,8 +126,15 @@ struct TitlePage<Hero: View, Rows: View>: View {
         // it fits. This page has two places of its own: all of the first screen, and the people with
         // the logo over them.
         .onAppear {
+            // Only the one value, not the page: the anchors belong to the page, so holding it here
+            // would keep every closed page in memory.
+            let focusedRow = $focusedRow
             anchors.onFocus = { row, isFocused in
-                if isFocused { focusedRow = row } else if focusedRow == row { focusedRow = nil }
+                if isFocused {
+                    focusedRow.wrappedValue = row
+                } else if focusedRow.wrappedValue == row {
+                    focusedRow.wrappedValue = nil
+                }
             }
         }
         .task(id: RestKey(rest: rest ?? focusedRow, isScrolled: isScrolled)) {
