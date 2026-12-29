@@ -26,6 +26,13 @@ struct PersonPage<Rows: View>: View {
         } rows: {
             rows()
         }
+        // The page opens on the person, also when the titles got here first. Once: coming back from a
+        // title belongs on that title.
+        .task(id: isComplete) {
+            guard isComplete, !hasOpened else { return }
+            hasOpened = true
+            focus = true
+        }
         .fullScreenCoverCompat(isPresented: $showsBiography) {
             TextOverlay(text: facts.biography ?? "", isPresented: $showsBiography)
         }
@@ -69,12 +76,6 @@ struct PersonPage<Rows: View>: View {
                     Button { dismiss() } label: { Label("common.back", systemImage: "chevron.left") }
                         .buttonStyle(HomeHeroButtonStyle())
                         .focused($focus)
-                        // Once: coming back from a title belongs on that title.
-                        .task {
-                            guard !hasOpened else { return }
-                            hasOpened = true
-                            focus = true
-                        }
                         .padding(.top, 14)
                 }
             }
