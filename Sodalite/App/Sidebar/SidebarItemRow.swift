@@ -16,6 +16,7 @@ struct SidebarItemRow: View {
     let onSelect: () -> Void
 
     @Environment(\.appearanceTheme) private var appearanceTheme
+    @Environment(\.barHasDiscover) private var barHasDiscover
     @Environment(\.appState) private var appState
 
     private var isFocused: Bool { focus == .item(tab) }
@@ -78,7 +79,7 @@ struct SidebarItemRow: View {
         if tab == .profiles, let user = appState.activeUser {
             Text(verbatim: user.name)
         } else {
-            tab.title
+            tab.title(besideDiscover: barHasDiscover)
         }
     }
 }

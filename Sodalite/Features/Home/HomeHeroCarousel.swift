@@ -16,6 +16,8 @@ struct HomeHeroCarousel: View {
     /// the page came back to another title with focus thrown into the tab bar (measured on the Apple
     /// TV, 2026-11-14).
     let isCovered: Bool
+    /// False for a title that is not in the library: nothing to play or to mark there, only its page.
+    let isPlayable: (JellyfinItem) -> Bool
 
     @Environment(\.dependencies) private var dependencies
     @Environment(\.horizontalSizeClass) private var hSizeClass
@@ -32,8 +34,10 @@ struct HomeHeroCarousel: View {
         posterURL: @escaping (JellyfinItem) -> URL?,
         onOpen: @escaping (JellyfinItem) -> Void,
         onPlay: @escaping (JellyfinItem) -> Void,
-        isCovered: Bool = false
+        isCovered: Bool = false,
+        isPlayable: @escaping (JellyfinItem) -> Bool = { _ in true }
     ) {
+        self.isPlayable = isPlayable
         self.isCovered = isCovered
         self.items = items
         self.backdropURL = backdropURL
@@ -273,7 +277,7 @@ struct HomeHeroCarousel: View {
                     let music = dependencies.musicPlaybackCoordinator
                     if music.currentItem != nil {
                         music.togglePlayPause()
-                    } else {
+                    } else if isPlayable(current) {
                         onPlay(current)
                     }
                 }
@@ -627,11 +631,22 @@ struct HomeHeroCarousel: View {
     /// Play, Details and the favourite, with the page dots at the far end of the same line. The dots
     /// take focus: Left and Right on them page through the banner.
     private func tvButtons(for item: JellyfinItem) -> some View {
-        HStack(spacing: 22) {
-            Button { onPlay(item) } label: { Label("detail.play", systemImage: "play.fill") }
+        let plays = isPlayable(item)
+        return HStack(spacing: 22) {
+            // One button either way, so focus stays on it as the banner moves on by itself.
+            Button {
+                if plays {
+                    onPlay(item)
+                } else {
+                    infoOpenedCover = true
+                    onOpen(item)
+                }
+            } label: {
+                Label(plays ? "detail.play" : "home.hero.details", systemImage: plays ? "play.fill" : "info.circle")
+            }
                 .buttonStyle(HomeHeroButtonStyle(isPrimary: true))
                 .focused($focus, equals: .play)
-            Group {
+            if plays { Group {
                 Button {
                     infoOpenedCover = true
                     onOpen(item)
@@ -651,7 +666,7 @@ struct HomeHeroCarousel: View {
             // The detail page's trick (Sodalite#53): out of reach until focus is in the banner, so
             // coming in from outside the engine lands on Play rather than on the nearer button and
             // being corrected afterwards, which twitched.
-            .focusSuppressed(focus == nil && !infoOpenedCover)
+            .focusSuppressed(focus == nil && !infoOpenedCover) }
             Spacer(minLength: 40)
             pager
         }

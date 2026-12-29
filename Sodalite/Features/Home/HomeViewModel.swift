@@ -24,6 +24,16 @@ final class HomeViewModel {
     /// silence, and `HomeView.blockingState`, which asks the same question one level up.
     private(set) var isShowingCachedFeed = false
     var rowConfigs: [HomeRowConfig] = []
+    /// The discovery service's rows are on Home: of its own, only Continue Watching and Next Up stay,
+    /// first and straight from Jellyfin. The others are not fetched either.
+    var hasDiscoveryRows = false
+    /// The rows Home draws and fetches, in order.
+    var activeConfigs: [HomeRowConfig] { activeConfigs(of: rowConfigs) }
+    private func activeConfigs(of configs: [HomeRowConfig]) -> [HomeRowConfig] {
+        configs
+            .filter { $0.isEnabled && (!hasDiscoveryRows || $0.type == .continueWatching || $0.type == .nextUp) }
+            .sorted { $0.sortOrder < $1.sortOrder }
+    }
     /// My Media order and hidden libraries (Sodalite#85).
     var libraryLayout = LibraryLayout(entries: [])
     /// Sample backdrop per provider TMDB id from a one-shot Studios query so each provider tile shows a real library hero; nil falls back to logo-only.
@@ -199,8 +209,10 @@ final class HomeViewModel {
         discoverService: SeerrDiscoverServiceProtocol? = nil,
         userID: String,
         serverID: String,
-        sources: [HomeSource]? = nil
+        sources: [HomeSource]? = nil,
+        hasDiscoveryRows: Bool = false
     ) {
+        self.hasDiscoveryRows = hasDiscoveryRows
         self.libraryService = libraryService
         self.imageService = imageService
         self.discoverService = discoverService
@@ -372,9 +384,7 @@ final class HomeViewModel {
     /// not produce, and in merged mode Next Up rides inside Continue Watching (see loadRow), so its
     /// standalone row goes while its config stays enabled and the toggle still restores it.
     func plannedRows(from configs: [HomeRowConfig]) -> [RowFetch] {
-        configs
-            .filter(\.isEnabled)
-            .sorted { $0.sortOrder < $1.sortOrder }
+        activeConfigs(of: configs)
             .compactMap { config in
                 if config.type.isDiscoverProviderRow || config.type.isTraktRow { return nil }
                 if config.type == .myMedia { return nil }
@@ -561,9 +571,7 @@ final class HomeViewModel {
         guard loadGeneration == myGen else { return }
         unreachableServerNames = pendingUnreachable
 
-        let enabledRows = rowConfigs
-            .filter(\.isEnabled)
-            .sorted { $0.sortOrder < $1.sortOrder }
+        let enabledRows = activeConfigs
 
         // Total-failure path: loadRow/loadTagRow swallow errors and return nil, so "all nils" looks like "server unreachable". Surface the retry overlay only on first load; on refresh keep on-screen rows so a transient CDN hiccup doesn't wipe Home.
         //
@@ -741,11 +749,7 @@ final class HomeViewModel {
 
     /// Returns the ordered list of all sections (media rows + tag rows + discover) in config order
     func orderedSections() -> [HomeSection] {
-        let enabledConfigs = rowConfigs
-            .filter(\.isEnabled)
-            .sorted { $0.sortOrder < $1.sortOrder }
-
-        return enabledConfigs.flatMap { config -> [HomeSection] in
+        activeConfigs.flatMap { config -> [HomeSection] in
             if config.type.isTraktRow {
                 return traktRows.filter { $0.type == config.type }.map(HomeSection.trakt)
             }

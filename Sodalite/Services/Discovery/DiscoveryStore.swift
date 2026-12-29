@@ -1,0 +1,296 @@
+import Foundation
+
+/// The discovery pages of the profile that is signed in: what is on screen, what is saved, and when
+/// to ask again. Nothing in here can fail loudly. Whatever goes wrong, the saved page stays, and
+/// without one Home shows its own rows.
+@MainActor @Observable
+final class DiscoveryStore {
+    enum PageKind: String, CaseIterable {
+        case home, discover
+    }
+
+    /// What a signed-in request needs, read from the live Jellyfin session.
+    struct Connection {
+        let jellyfin: URL
+        let authorization: String
+    }
+
+    enum Failure: Error {
+        /// No address was entered and the Jellyfin address gives none away.
+        case off
+        /// Something answers there, but not this service.
+        case notDiscovery
+        /// A page with nothing on it, which must not push Home's own rows off the screen.
+        case nothingToShow
+    }
+
+    /// Apple TV only, like the look these pages are drawn in.
+    nonisolated static var isSupported: Bool {
+        #if os(tvOS)
+        true
+        #else
+        false
+        #endif
+    }
+
+    static let staleAfter: TimeInterval = 15 * 60
+
+    /// On screen, per page. Replaced only when the page is next shown.
+    private var shown: [PageKind: DiscoveryScreenPage] = [:]
+    private var failed: Set<PageKind> = []
+    private var loading: Set<PageKind> = []
+    /// Moves on when the viewer changed something (watched, favourite) that the cards show.
+    private(set) var libraryRevision = 0
+    /// Moves on when an address or a first contact changes what `hasDiscoverTab` answers.
+    private var settingsRevision = 0
+    /// Focus is in Home's rows, where nothing may move.
+    @ObservationIgnored var isBrowsingHome = false
+
+    @ObservationIgnored private var identity: CacheIdentity?
+    @ObservationIgnored private var latest: [PageKind: DiscoveryScreenPage] = [:]
+    @ObservationIgnored private var refreshedAt: [PageKind: Date] = [:]
+    @ObservationIgnored private var tasks: [PageKind: Task<Void, Never>] = [:]
+    /// Moves on with every change of profile or address, so a late answer for the old one is dropped.
+    @ObservationIgnored private var generation = 0
+    /// The address that said it is the discovery service. Only this one is sent the sign-in.
+    @ObservationIgnored private var confirmed: URL?
+
+    @ObservationIgnored private let client: DiscoveryClient
+    @ObservationIgnored private let cache: FilterCache
+    @ObservationIgnored private let defaults: UserDefaults
+    @ObservationIgnored private let connect: (CacheIdentity) async throws -> Connection
+    @ObservationIgnored private let library: (CacheIdentity, [String]) async -> [JellyfinItem]?
+    @ObservationIgnored private let now: () -> Date
+
+    init(
+        client: DiscoveryClient = DiscoveryClient(),
+        cache: FilterCache = .shared,
+        defaults: UserDefaults = .standard,
+        now: @escaping () -> Date = { Date() },
+        connect: @escaping (CacheIdentity) async throws -> Connection,
+        library: @escaping (CacheIdentity, [String]) async -> [JellyfinItem]? = { _, _ in nil }
+    ) {
+        self.client = client
+        self.cache = cache
+        self.defaults = defaults
+        self.now = now
+        self.connect = connect
+        self.library = library
+    }
+
+    // MARK: - What a page shows
+
+    /// Asked for with the identity on screen, so one person's rows cannot answer for another's.
+    func screenPage(_ kind: PageKind, for identity: CacheIdentity?) -> DiscoveryScreenPage? {
+        // Read first, so a view that got nothing is still told when there is something.
+        let page = shown[kind]
+        guard Self.isSupported, let identity, identity == self.identity else { return nil }
+        return page
+    }
+
+    func isLoading(_ kind: PageKind) -> Bool { loading.contains(kind) }
+    func hasFailed(_ kind: PageKind) -> Bool { failed.contains(kind) }
+
+    // MARK: - Page life
+
+    /// The page is coming on screen: show the newest one there is, and ask for a newer one when that
+    /// is 15 minutes old. What comes back waits for the next time, unless there was nothing to show.
+    func pageAppears(_ kind: PageKind, for identity: CacheIdentity?) {
+        guard Self.isSupported, let identity else { return }
+        open(identity)
+        if latest[kind] == nil, let saved = cache.discoveryPage(kind.rawValue, identity: identity) {
+            latest[kind] = DiscoveryScreenPage(saved, serverID: identity.serverID)
+        }
+        showLatest(kind)
+        refreshIfStale(kind)
+    }
+
+    /// The page is off screen, which is when rows may move without anyone seeing it.
+    func pageIsAway(_ kind: PageKind) {
+        showLatest(kind)
+    }
+
+    func refreshIfStale(_ kind: PageKind) {
+        if let last = refreshedAt[kind], now().timeIntervalSince(last) < Self.staleAfter { return }
+        refresh(kind)
+    }
+
+    @discardableResult
+    func refresh(_ kind: PageKind) -> Task<Void, Never>? {
+        guard let identity else { return nil }
+        if let running = tasks[kind] { return running }
+        let mine = generation
+        loading.insert(kind)
+        let task = Task {
+            let result: Result<DiscoveryPage, Error>
+            do {
+                let page = try await withService(identity) { base, authorization in
+                    try await client.page(kind.rawValue, at: base, authorization: authorization)
+                }
+                result = page.rows.isEmpty ? .failure(Failure.nothingToShow) : .success(page)
+            } catch {
+                result = .failure(error)
+            }
+            // The profile or the address changed while this ran.
+            guard mine == generation else { return }
+            tasks[kind] = nil
+            loading.remove(kind)
+            finish(kind, identity: identity, result)
+        }
+        tasks[kind] = task
+        return task
+    }
+
+    private func finish(_ kind: PageKind, identity: CacheIdentity, _ result: Result<DiscoveryPage, Error>) {
+        switch result {
+        case .success(let page):
+            LogTap.shared.note("[Discover] \(kind.rawValue): \(page.rows.count) rows")
+            failed.remove(kind)
+            refreshedAt[kind] = now()
+            latest[kind] = DiscoveryScreenPage(page, serverID: identity.serverID)
+            cache.setDiscoveryPage(page, name: kind.rawValue, identity: identity)
+            if shown[kind] == nil, kind != .home || !isBrowsingHome { showLatest(kind) }
+        case .failure(let error):
+            if case Failure.off = error {} else {
+                LogTap.shared.note("[Discover] \(kind.rawValue): not refreshed (\(Self.describe(error)))")
+            }
+            failed.insert(kind)
+        }
+    }
+
+    private func showLatest(_ kind: PageKind) {
+        guard let page = latest[kind], shown[kind] !== page else { return }
+        shown[kind] = page
+    }
+
+    /// Everything on screen belongs to one profile; another one starts from its own saved pages.
+    private func open(_ identity: CacheIdentity) {
+        guard identity != self.identity else { return }
+        reset()
+        self.identity = identity
+    }
+
+    private func reset() {
+        generation += 1
+        tasks.values.forEach { $0.cancel() }
+        tasks = [:]
+        shown = [:]
+        latest = [:]
+        failed = []
+        loading = []
+        refreshedAt = [:]
+        confirmed = nil
+        isBrowsingHome = false
+        identity = nil
+    }
+
+    /// The profile is signed out: nothing of it stays, on disk or on screen.
+    func forget(_ identity: CacheIdentity) {
+        if identity == self.identity { reset() }
+        cache.evict(identity: identity)
+    }
+
+    func forgetServer(_ serverID: String) {
+        if identity?.serverID == serverID { reset() }
+        defaults.removeObject(forKey: Self.addressKey(serverID))
+        defaults.removeObject(forKey: Self.foundKey(serverID))
+        settingsRevision += 1
+    }
+
+    // MARK: - Rows
+
+    func rowPage(_ id: String, offset: Int, limit: Int, for identity: CacheIdentity) async throws -> DiscoveryRowPage {
+        try await withService(identity) { base, authorization in
+            try await client.row(id, offset: offset, limit: limit, at: base, authorization: authorization)
+        }
+    }
+
+    func fillIn(_ shelf: DiscoveryShelf) async {
+        guard let identity else { return }
+        await shelf.fillIn(revision: libraryRevision) { ids in await library(identity, ids) }
+    }
+
+    func libraryDidChange() {
+        libraryRevision += 1
+    }
+
+    // MARK: - Address
+
+    private static func addressKey(_ serverID: String) -> String { "discovery.address.\(serverID)" }
+    private static func foundKey(_ serverID: String) -> String { "discovery.found.\(serverID)" }
+
+    /// What was typed for this server; empty when the address is worked out.
+    func enteredAddress(serverID: String) -> String {
+        _ = settingsRevision
+        return defaults.string(forKey: Self.addressKey(serverID)) ?? ""
+    }
+
+    /// Another address is another service, so what the old one sent goes with it.
+    func setAddress(_ text: String, serverID: String) {
+        let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard text != enteredAddress(serverID: serverID) else { return }
+        if text.isEmpty {
+            defaults.removeObject(forKey: Self.addressKey(serverID))
+        } else {
+            defaults.set(text, forKey: Self.addressKey(serverID))
+        }
+        defaults.removeObject(forKey: Self.foundKey(serverID))
+        cache.evictDiscoveryPages(serverID: serverID)
+        if let identity, identity.serverID == serverID {
+            reset()
+            self.identity = identity
+            refresh(.home)
+        }
+        settingsRevision += 1
+    }
+
+    /// The bar has a Discover page where an address was entered, or where the service has answered.
+    func hasDiscoverTab(serverID: String?) -> Bool {
+        _ = settingsRevision
+        guard Self.isSupported, let serverID else { return false }
+        return !enteredAddress(serverID: serverID).isEmpty || defaults.bool(forKey: Self.foundKey(serverID))
+    }
+
+    /// Runs one signed-in request against the address that belongs to this profile's server. The
+    /// address first has to say that it is the discovery service, and is asked that without the sign-in.
+    private func withService<T>(
+        _ identity: CacheIdentity,
+        _ body: (_ base: URL, _ authorization: String) async throws -> T
+    ) async throws -> T {
+        let connection = try await connect(identity)
+        guard let base = DiscoveryAddress.candidate(
+            entered: enteredAddress(serverID: identity.serverID), jellyfin: connection.jellyfin
+        ) else { throw Failure.off }
+        let mine = generation
+        if confirmed != base {
+            guard try await client.isDiscovery(at: base) else { throw Failure.notDiscovery }
+            guard mine == generation else { throw CancellationError() }
+            confirmed = base
+            if !defaults.bool(forKey: Self.foundKey(identity.serverID)) {
+                defaults.set(true, forKey: Self.foundKey(identity.serverID))
+                settingsRevision += 1
+            }
+        }
+        do {
+            return try await body(base, connection.authorization)
+        } catch {
+            // Whatever answers there next has to introduce itself again.
+            if mine == generation { confirmed = nil }
+            throw error
+        }
+    }
+
+    private static func describe(_ error: Error) -> String {
+        switch error {
+        case Failure.notDiscovery: "another service answers at that address"
+        case Failure.nothingToShow: "no rows"
+        case APIError.unauthorized: "sign-in not accepted"
+        case APIError.httpError(let code, _): "HTTP \(code)"
+        case APIError.timeout: "timed out"
+        case APIError.serverUnreachable: "unreachable"
+        case APIError.decodingError: "unreadable answer"
+        case is CancellationError: "cancelled"
+        default: "no connection"
+        }
+    }
+}

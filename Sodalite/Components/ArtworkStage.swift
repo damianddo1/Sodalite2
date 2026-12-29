@@ -6,10 +6,14 @@ struct ArtworkSource {
     var urls: [URL]
     /// The title on the card, for the page behind it; nil on a genre or a provider tile.
     var item: JellyfinItem? = nil
+    /// The picture for the page behind it, where the card already knows it: a title that is not in
+    /// the library has its artwork elsewhere.
+    var backdropURL: URL? = nil
 
-    init(_ urls: URL?..., item: JellyfinItem? = nil) {
+    init(_ urls: URL?..., item: JellyfinItem? = nil, backdropURL: URL? = nil) {
         self.urls = urls.compactMap { $0 }
         self.item = item
+        self.backdropURL = backdropURL
     }
 }
 

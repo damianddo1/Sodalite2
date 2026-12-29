@@ -11,6 +11,7 @@ import SwiftUI
 /// appearing under the focused one is a tvOS focus hazard, and their subtitles say the server has the
 /// last word.
 struct TabVisibilitySettingsView: View {
+    @Environment(\.barHasDiscover) private var barHasDiscover
     @Environment(\.dependencies) private var dependencies
 
     private var appearance: AppearancePreferences { dependencies.appearancePreferences }
@@ -156,7 +157,7 @@ struct TabVisibilitySettingsView: View {
         switch tab {
         case .app(let app):
             return !editedTabs.contains(app)
-        case .browse:
+        case .browse, .discover:
             return true
         case .library(let pin):
             #if os(tvOS) || os(iOS)
@@ -204,7 +205,7 @@ struct TabVisibilitySettingsView: View {
                 var next = editedTabs
                 if show { next.remove(app) } else { next.insert(app) }
                 draft = next
-            case .browse:
+            case .browse, .discover:
                 break
             case .library(let pin):
                 #if os(tvOS) || os(iOS)
@@ -374,7 +375,7 @@ struct TabVisibilitySettingsView: View {
                 .foregroundStyle(isShown ? AnyShapeStyle(.tint) : AnyShapeStyle(.tertiary))
 
             VStack(alignment: .leading, spacing: 4) {
-                tab.title
+                tab.title(besideDiscover: barHasDiscover)
                     .font(.body)
                     .foregroundStyle(isShown ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
                 Text(subtitleKey(for: tab))
@@ -413,6 +414,7 @@ struct TabVisibilitySettingsView: View {
     private func subtitleKey(for tab: ShellTab) -> LocalizedStringKey {
         switch tab {
         case .library, .browse: "settings.tabs.library.opensGrid"
+        case .discover: ""
         case .app(let app):
             switch app {
             case .liveTV: "settings.tabs.liveTV.subtitle"

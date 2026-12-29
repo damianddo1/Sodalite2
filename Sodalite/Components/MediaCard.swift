@@ -22,6 +22,8 @@ struct MediaCard: View {
     let showsSeriesArtwork: Bool
     /// Server name for a same-name collection or playlist from another server (Sodalite#85).
     let serverLabel: String?
+    /// See `ArtworkSource.backdropURL`.
+    let backdropURL: URL?
 
     @Environment(\.dependencies) private var dependencies
     @Environment(\.appState) private var appState
@@ -52,7 +54,8 @@ struct MediaCard: View {
         style: MediaCardStyle = .poster,
         isFocused: Bool = false,
         showsSeriesArtwork: Bool = false,
-        serverLabel: String? = nil
+        serverLabel: String? = nil,
+        backdropURL: URL? = nil
     ) {
         self.item = item
         self.imageURL = imageURL
@@ -61,6 +64,7 @@ struct MediaCard: View {
         self.isFocused = isFocused
         self.showsSeriesArtwork = showsSeriesArtwork
         self.serverLabel = serverLabel
+        self.backdropURL = backdropURL
     }
 
     var body: some View {
@@ -126,7 +130,7 @@ struct MediaCard: View {
                 isFocused: isFocused
             )
         )
-        .artworkLight(ArtworkSource(imageURL, fallbackURL, item: item), isFocused: isFocused)
+        .artworkLight(ArtworkSource(imageURL, fallbackURL, item: item, backdropURL: backdropURL), isFocused: isFocused)
     }
 
     /// A wide card on Apple TV carries its words on the picture (DESIGN.md), so its row is only as

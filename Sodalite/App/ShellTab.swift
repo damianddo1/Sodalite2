@@ -8,6 +8,8 @@ enum ShellTab: Hashable, Sendable {
     case library(PinnedLibraryTab)
     /// Everything the server has, in one grid: the Apple TV top bar's Library, Movies and Shows.
     case browse(BrowseTab)
+    /// The discovery service's own page (Apple TV).
+    case discover
 
     // So the shells and their policies keep writing `.home` and `.settings`.
     static let home = ShellTab.app(.home)
@@ -40,6 +42,7 @@ enum ShellTab: Hashable, Sendable {
         case .app(let tab): tab.systemImage
         case .library(let library): library.systemImage
         case .browse(let browse): browse.systemImage
+        case .discover: "sparkles"
         }
     }
 
@@ -48,7 +51,14 @@ enum ShellTab: Hashable, Sendable {
         case .app(let tab): Text(tab.labelKey)
         case .library(let library): Text(verbatim: library.name)
         case .browse(let browse): Text(verbatim: browse.title)
+        case .discover: Text("catalog.tab.discover")
         }
+    }
+
+    /// The Apple TV bar calls the Seerr catalog "Discover" while that is the only page of the kind.
+    /// Beside the discovery service's page it goes by the name it has everywhere else.
+    func title(besideDiscover: Bool) -> Text {
+        besideDiscover && self == .catalog ? Text("tab.catalog") : title
     }
 }
 
@@ -100,12 +110,15 @@ enum BrowseTab: String, Hashable, Sendable, CaseIterable {
 /// viewer's pinned libraries, Discover, then what only some servers have, and Settings last. One
 /// place, because the bar and the settings list that reorders it have to start from the same order.
 enum TopBarOrder {
-    static func arrange(apps: [AppTab], browse: [BrowseTab] = [], pins: [ShellTab] = []) -> [ShellTab] {
+    static func arrange(
+        apps: [AppTab], browse: [BrowseTab] = [], pins: [ShellTab] = [], hasDiscover: Bool = false
+    ) -> [ShellTab] {
         let leading: [AppTab] = [.home, .search]
         let trailing: [AppTab] = [.catalog, .liveTV, .music, .downloads, .settings, .profiles]
         return leading.filter(apps.contains).map(ShellTab.app)
             + browse.map(ShellTab.browse)
             + pins
+            + (hasDiscover ? [.discover] : [])
             + trailing.filter(apps.contains).map(ShellTab.app)
     }
 }
@@ -142,4 +155,9 @@ struct PinnedLibraryTab: Codable, Hashable, Sendable {
         default: "square.grid.2x2"
         }
     }
+}
+
+extension EnvironmentValues {
+    /// The bar also shows the discovery service's page (see `ShellTab.title(besideDiscover:)`).
+    @Entry var barHasDiscover = false
 }

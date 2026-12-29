@@ -1,0 +1,185 @@
+import SwiftUI
+
+/// What a title that is not in the library says about itself, in a word or a date.
+enum DiscoveryMark {
+    static func text(for item: DiscoveryItem, now: Date = Date()) -> String? {
+        guard !item.owned else { return nil }
+        switch item.status {
+        case .owned: return nil
+        case .requested: return String(localized: "discovery.mark.requested")
+        case .upcoming:
+            if let date = item.releaseDate.flatMap(day(from:)), date > now { return label(for: date, now: now) }
+            return String(localized: "discovery.mark.notInLibrary")
+        case .available: return String(localized: "discovery.mark.notInLibrary")
+        }
+    }
+
+    /// Release days carry no time, so they are read and written in one fixed zone. In the viewer's
+    /// own, a day could turn into the one before it.
+    private static let utc = TimeZone(identifier: "UTC")!
+
+    static func day(from text: String) -> Date? {
+        try? Date(String(text.prefix(10)), strategy: Date.ISO8601FormatStyle(timeZone: utc).year().month().day())
+    }
+
+    /// "Mar 14", with the year once it is not this one.
+    static func label(for date: Date, now: Date, locale: Locale = .current) -> String {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = utc
+        var style = Date.FormatStyle(locale: locale, timeZone: utc).month(.abbreviated).day()
+        if calendar.component(.year, from: date) != calendar.component(.year, from: now) { style = style.year() }
+        return date.formatted(style)
+    }
+}
+
+/// A discovery title as a poster: the app's own card, and on one that is not in the library a small mark.
+struct DiscoveryCard: View {
+    let entry: DiscoveryEntry
+    let artwork: DiscoveryArtwork
+    let isFocused: Bool
+
+    var body: some View {
+        MediaCard(
+            item: entry.card,
+            imageURL: artwork.poster(entry),
+            isFocused: isFocused,
+            backdropURL: artwork.backdrop(entry, width: 960)
+        )
+        .overlay(alignment: .topTrailing) {
+            if let mark = DiscoveryMark.text(for: entry.item) {
+                Text(verbatim: mark)
+                    .cardSubtitleStyle()
+                    .foregroundStyle(.white.opacity(0.9))
+                    .lineLimit(1)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 5)
+                    .background(Capsule().fill(.black.opacity(0.62)))
+                    .padding(10)
+            }
+        }
+    }
+}
+
+/// A poster that opens its title: the details page for one in the library, the simple page otherwise.
+struct DiscoveryCardButton: View {
+    let entry: DiscoveryEntry
+    let artwork: DiscoveryArtwork
+    let onSelect: (DiscoveryEntry) -> Void
+
+    var body: some View {
+        let isInLibrary = entry.item.isInLibrary
+        let card = FocusableCard(opensMenuOnHold: isInLibrary) {
+            onSelect(entry)
+        } content: { isFocused in
+            DiscoveryCard(entry: entry, artwork: artwork, isFocused: isFocused)
+        }
+        if isInLibrary {
+            card.mediaContextMenu(for: entry.card) { _ in onSelect(entry) }
+        } else {
+            card
+        }
+    }
+}
+
+/// One row of a discovery page, in the look of Home's other rows.
+struct DiscoveryRowView: View {
+    let shelf: DiscoveryShelf
+    let row: DiscoveryRow
+    let onSelect: (DiscoveryEntry) -> Void
+    let onOpenList: (DiscoveryListRef) -> Void
+
+    @Environment(\.dependencies) private var dependencies
+    @Environment(\.horizontalSizeClass) private var hSizeClass
+    @Environment(\.shellPaysLeadingInset) private var shellPaysLeading
+    private var metrics: LayoutMetrics { LayoutMetrics.current(hSizeClass) }
+    private var leadingInset: CGFloat { metrics.rowLeading(shellPaysLeading: shellPaysLeading) }
+    private var scale: CGFloat { dependencies.appearancePreferences.cardScale }
+
+    var body: some View {
+        let artwork = DiscoveryArtwork(images: dependencies.jellyfinImageService)
+        VStack(alignment: .leading, spacing: 12) {
+            Text(verbatim: row.title)
+                .rowTitleStyle()
+                .padding(.leading, leadingInset)
+                .padding(.trailing, metrics.rowInset)
+
+            RowScrollView(leading: leadingInset, trailing: metrics.rowInset, vertical: metrics.rowVerticalPadding) {
+                LazyHStack(spacing: metrics.itemSpacing) {
+                    switch row.style {
+                    case .tiles:
+                        ForEach(row.tiles) { tile in
+                            ArtworkTile(
+                                title: tile.title,
+                                artworkURL: artwork.tile(tile, serverID: shelf.serverID),
+                                size: metrics.tileSize(cardScale: scale)
+                            ) {
+                                onOpenList(DiscoveryListRef(id: tile.rowId, title: tile.title))
+                            } fallback: {
+                                ArtworkTileSurface()
+                            }
+                        }
+                    case .ranked:
+                        ForEach(Array(shelf.entries.enumerated()), id: \.element.id) { index, entry in
+                            HStack(alignment: .top, spacing: -metrics.posterSize.width * scale * 0.06) {
+                                RankNumber(rank: index + 1, poster: CGSize(
+                                    width: metrics.posterSize.width * scale, height: metrics.posterSize.height * scale))
+                                DiscoveryCardButton(entry: entry, artwork: artwork, onSelect: onSelect)
+                            }
+                        }
+                        showAll
+                    case .poster:
+                        ForEach(shelf.entries) { entry in
+                            DiscoveryCardButton(entry: entry, artwork: artwork, onSelect: onSelect)
+                        }
+                        showAll
+                    }
+                }
+            }
+            .focusSectionCompat()
+            .enrichesPosterBadges(shelf.entries.filter(\.item.isInLibrary).map(\.card))
+        }
+        .task(id: dependencies.discoveryStore.libraryRevision) {
+            await dependencies.discoveryStore.fillIn(shelf)
+        }
+    }
+
+    @ViewBuilder
+    private var showAll: some View {
+        if row.hasMore {
+            FocusableCard(
+                action: { onOpenList(DiscoveryListRef(id: row.id, title: row.title)) },
+                exposesButtonSemantics: true
+            ) { isFocused in
+                ShowAllCard(style: .poster, isFocused: isFocused)
+            }
+        }
+    }
+}
+
+/// The place in a Top 10, standing behind the poster's lower corner.
+private struct RankNumber: View {
+    let rank: Int
+    let poster: CGSize
+
+    /// How much of a line Inter keeps under its digits.
+    private static let descent: CGFloat = 0.24
+
+    var body: some View {
+        let size = poster.width * 1.02
+        Text(verbatim: String(rank))
+            .font(AppType.font(size: size, weight: 850))
+            .tracking(-size * 0.07)
+            .foregroundStyle(LinearGradient(
+                colors: [.white.opacity(0.85), .white.opacity(0.14)], startPoint: .top, endPoint: .bottom))
+            .fixedSize()
+            .padding(.bottom, -size * Self.descent)
+            .frame(height: poster.height, alignment: .bottom)
+            .accessibilityHidden(true)
+    }
+}
+
+/// A row's full list, for the page that shows all of it.
+struct DiscoveryListRef: Identifiable, Hashable {
+    let id: String
+    let title: String
+}

@@ -14,6 +14,9 @@ struct HomeView: View {
     @State private var selectedFilter: FilterDestination?
     /// A Trakt list entry the server does not have, opened on its Seerr page.
     @State private var selectedCatalogMedia: SeerrMedia?
+    /// A title or a full list from the discovery service's rows.
+    @State private var selectedDiscovery: DiscoveryEntry?
+    @State private var selectedDiscoveryList: DiscoveryListRef?
 
     /// Spinner accent: HomeView's NavigationStack resets the inherited TabView tint to white, so re-apply the effective tint to match the Live TV spinner.
     private var spinnerTint: Color {
@@ -57,7 +60,15 @@ struct HomeView: View {
     @State private var historyRemovalError: String?
 
     /// True while something is presented over Home: a detail page or a filtered grid.
-    private var isCovered: Bool { selectedItem != nil || selectedFilter != nil || selectedCatalogMedia != nil }
+    private var isCovered: Bool {
+        selectedItem != nil || selectedFilter != nil || selectedCatalogMedia != nil
+            || selectedDiscovery != nil || selectedDiscoveryList != nil
+    }
+
+    /// The discovery service's page, where there is one: its banner and rows stand in for Home's own.
+    private var discoveryPage: DiscoveryScreenPage? {
+        dependencies.discoveryStore.screenPage(.home, for: appState.cacheIdentity)
+    }
 
     @Environment(\.shellPageIsShown) private var pageIsShown
 
@@ -114,7 +125,7 @@ struct HomeView: View {
                             onRetry: { await retry(vm: vm) },
                             onOpenDownloads: dependencies.downloadStore.items.isEmpty ? nil : { appState.requestedTab = .downloads }
                         )
-                    } else if vm.isLoading {
+                    } else if vm.isLoading, discoveryPage == nil {
                         ProgressView()
                             .tint(spinnerTint)
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -147,6 +158,8 @@ struct HomeView: View {
             .detailCover(item: $selectedCatalogMedia) { media in
                 CatalogDetailView(media: media)
             }
+            .detailCover(item: $selectedDiscovery) { DiscoveryDestination(entry: $0) }
+            .detailCover(item: $selectedDiscoveryList) { DiscoveryGridView(list: $0) }
             .detailCover(item: $heroPlayItem) { item in
                 DetailRouterView(item: item, autoPlay: true, autoPlayFromBeginning: heroPlayFromBeginning)
             }
@@ -166,8 +179,10 @@ struct HomeView: View {
                 .environment(\.serverSession, filter.serverID.map { dependencies.sessionRegistry.session(forServerID: $0) })
             }
         }
+        // Before Home's own loading below: which rows it has to fetch depends on it.
         .onAppear {
             guard let userID = appState.activeUser?.id else { return }
+            if pageIsShown { dependencies.discoveryStore.pageAppears(.home, for: appState.cacheIdentity) }
             if viewModel == nil {
                 viewModel = HomeViewModel(
                     libraryService: dependencies.jellyfinLibraryService,
@@ -175,7 +190,8 @@ struct HomeView: View {
                     discoverService: dependencies.seerrDiscoverService,
                     userID: userID,
                     serverID: appState.activeServer?.id ?? userID,
-                    sources: dependencies.homeSources(activeUserID: userID)
+                    sources: dependencies.homeSources(activeUserID: userID),
+                    hasDiscoveryRows: discoveryPage != nil
                 )
                 attachCallbacks(to: viewModel)
                 viewModel?.isHidden = homeIsHidden
@@ -211,6 +227,13 @@ struct HomeView: View {
             Task { await viewModel?.refreshIfStale(trigger: .coverDismissed) }
         }
         .modifier(PlayerCoverTracker(isUp: $playerCoverUp))
+        .modifier(DiscoveryPageUpkeep(kind: .home, isCovered: homeIsHidden))
+        // The service's rows arrived, or its address was taken away: Home's own rows go or come back.
+        .onChange(of: discoveryPage != nil) { _, hasRows in
+            guard let vm = viewModel, vm.hasDiscoveryRows != hasRows else { return }
+            vm.hasDiscoveryRows = hasRows
+            if !hasRows { Task { await vm.loadContent() } }
+        }
     }
 
     private var pageFollowingLibraryChanges: some View {
@@ -310,7 +333,8 @@ struct HomeView: View {
                 discoverService: dependencies.seerrDiscoverService,
                 userID: userID,
                 serverID: appState.activeServer?.id ?? userID,
-                sources: dependencies.homeSources(activeUserID: userID)
+                sources: dependencies.homeSources(activeUserID: userID),
+                hasDiscoveryRows: discoveryPage != nil
             )
             attachCallbacks(to: viewModel)
             viewModel?.isHidden = homeIsHidden
@@ -346,6 +370,9 @@ struct HomeView: View {
         }
         // Pre-warm row artwork as rows land so first focus doesn't pay round-trip + decode. Keyed on the cross-row item-id set so it re-fires whenever row membership changes.
         .onChange(of: viewModel?.rows.flatMap({ $0.items.map(\.id) })) { _, _ in
+            if let vm = viewModel { prefetchHomePosters(vm) }
+        }
+        .onChange(of: discoveryPage.map(ObjectIdentifier.init)) { _, _ in
             if let vm = viewModel { prefetchHomePosters(vm) }
         }
         // The fix for an off-network server, offered where the failure is (Sodalite#122).
@@ -466,7 +493,7 @@ struct HomeView: View {
 
     /// Hand the head of each row's artwork to `ImageCache.prefetch` so first focus doesn't pay round-trip + decode. Only the head, and only up to half the cache: the whole page was several times the budget and evicted the cards on screen (Sodalite#212, see `HomePrefetchPlan`). Reuses `vm.imageURL` so prefetched URLs match exactly what the cards request.
     private func prefetchHomePosters(_ vm: HomeViewModel) {
-        let rows: [[URL]] = vm.rows.map { row in
+        var rows: [[URL]] = vm.rows.map { row in
             let cwImage = row.type.usesBackdrop
                 ? dependencies.appearancePreferences.continueWatchingImage
                 : .still
@@ -475,6 +502,12 @@ struct HomeView: View {
                 return vm.imageURL(
                     for: item, rowType: row.type, cwImage: cwImage, spoilerSafe: spoilerSafe
                 )
+            }
+        }
+        if let discoveryPage {
+            let artwork = DiscoveryArtwork(images: dependencies.jellyfinImageService)
+            rows += discoveryPage.rows.map { shelf in
+                shelf.entries.prefix(HomePrefetchPlan.headPerRow).compactMap(artwork.poster)
             }
         }
         let limit = ImageCache.prefetchLimit(costLimit: ImageCache.shared.costLimit)
@@ -500,28 +533,58 @@ struct HomeView: View {
         }
     }
 
+    /// The discovery service's banner where it sent one, Home's own otherwise. A profile that switched
+    /// the banner off has none either way.
+    @ViewBuilder
+    private func hero(vm: HomeViewModel) -> some View {
+        let shelf = HomeHeroMode.stored(scope: vm.homeScope) == .off ? nil : discoveryPage?.hero
+        if let shelf, !shelf.entries.isEmpty {
+            let artwork = DiscoveryArtwork(images: dependencies.jellyfinImageService)
+            let entries = Dictionary(shelf.entries.map { ($0.card.id, $0) }, uniquingKeysWith: { first, _ in first })
+            HomeHeroCarousel(
+                items: shelf.entries.map(\.card),
+                backdropURL: { entries[$0.id].flatMap { artwork.backdrop($0) } },
+                tallBackdropURL: { entries[$0.id].flatMap { artwork.backdrop($0) } },
+                posterURL: { entries[$0.id].flatMap { artwork.poster($0) } },
+                onOpen: { selectedDiscovery = entries[$0.id] },
+                onPlay: {
+                    heroPlayFromBeginning = false
+                    heroPlayItem = $0
+                },
+                isCovered: homeIsHidden,
+                isPlayable: { entries[$0.id]?.item.isInLibrary ?? false }
+            )
+            .task(id: dependencies.discoveryStore.libraryRevision) {
+                await dependencies.discoveryStore.fillIn(shelf)
+            }
+        } else {
+            HomeHeroCarousel(
+                items: vm.heroItems,
+                backdropURL: vm.heroBackdropURL(for:),
+                tallBackdropURL: vm.heroTallBackdropURL(for:),
+                posterURL: vm.heroPosterURL(for:),
+                onOpen: { selectedItem = $0 },
+                onPlay: {
+                    heroPlayFromBeginning = false
+                    heroPlayItem = $0
+                },
+                isCovered: homeIsHidden
+            )
+        }
+    }
+
     private func contentView(vm: HomeViewModel) -> some View {
         ScrollViewReader { proxy in
             ScrollView(.vertical, showsIndicators: false) {
                 // Invisible zero-height scroll-to-top anchor for when focus leaves the rows.
                 Color.clear.frame(height: 0).id("top")
-                HomeHeroCarousel(
-                    items: vm.heroItems,
-                    backdropURL: vm.heroBackdropURL(for:),
-                    tallBackdropURL: vm.heroTallBackdropURL(for:),
-                    posterURL: vm.heroPosterURL(for:),
-                    onOpen: { selectedItem = $0 },
-                    onPlay: {
-                        heroPlayFromBeginning = false
-                        heroPlayItem = $0
-                    },
-                    isCovered: homeIsHidden
-                )
+                hero(vm: vm)
                 LazyVStack(alignment: .leading, spacing: 40) {
                     if !vm.unreachableServerNames.isEmpty {
                         CombinedHomeNotice(serverNames: vm.unreachableServerNames)
                     }
-                    ForEach(Array(vm.orderedSections().enumerated()), id: \.element.id) { idx, section in
+                    let sections = vm.orderedSections()
+                    ForEach(Array(sections.enumerated()), id: \.element.id) { idx, section in
                     switch section {
                     case .media(let row) where row.type == .upcoming:
                         UpcomingRow(
@@ -658,6 +721,18 @@ struct HomeView: View {
                         .focused($focusedRowIndex, equals: idx)
                     }
                 }
+                    if let discoveryPage {
+                        ForEach(Array(discoveryPage.rows.enumerated()), id: \.element.id) { idx, shelf in
+                            if let row = shelf.row {
+                                DiscoveryRowView(
+                                    shelf: shelf, row: row,
+                                    onSelect: { selectedDiscovery = $0 },
+                                    onOpenList: { selectedDiscoveryList = $0 }
+                                )
+                                .focused($focusedRowIndex, equals: sections.count + idx)
+                            }
+                        }
+                    }
                 }
                 .padding(.vertical, 40)
                 .artworkGlowLayer()
@@ -689,6 +764,7 @@ struct HomeView: View {
             // the hero rebuilds its buttons on every page, focus left the first row each time, and
             // the page jumped back to the top while someone was scrolling it.
             .onChange(of: focusedRowIndex) { oldValue, newValue in
+                dependencies.discoveryStore.isBrowsingHome = newValue != nil
                 // Scroll to top only on a real top-row → tab-bar arrival, gated two ways:
                 // 1. oldValue == 0: the focus engine routes Up to the tab bar only from the top row; a row-N→nil (N>0) is a transient between LazyVStack row materializations, not a tab-bar arrival.
                 // 2. 200ms debounce: even a legit row-0→tab-bar transition (and a down-scroll past row 0) passes through nil for a beat; 200ms outlasts those transients but still feels immediate.

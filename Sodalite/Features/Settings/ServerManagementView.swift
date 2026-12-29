@@ -55,6 +55,17 @@ struct ServerManagementView: View {
                     combineSection
                 }
 
+                if DiscoveryStore.isSupported, let active = servers.first(where: { $0.id == activeID }) {
+                    SettingsTile(
+                        icon: "sparkles",
+                        title: "settings.discovery.title",
+                        subtitle: LocalizedStringKey(discoverySubtitle(for: active))
+                    ) {
+                        DiscoveryAddressView(server: active)
+                    }
+                    .padding(.top, 24)
+                }
+
                 AddServerSettingsRow(onTap: { showAddServerFlow = true })
                     .padding(.top, 16)
             }
@@ -196,6 +207,11 @@ struct ServerManagementView: View {
         case .active:
             EmptyView()
         }
+    }
+
+    private func discoverySubtitle(for server: JellyfinServer) -> String {
+        let entered = dependencies.discoveryStore.enteredAddress(serverID: server.id)
+        return entered.isEmpty ? String(localized: "settings.discovery.automatic") : entered
     }
 
     private func onOffLabel(_ on: Bool) -> String {

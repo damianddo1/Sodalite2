@@ -12,7 +12,7 @@ nonisolated struct FilterCacheScope: Hashable, Sendable {
     let identity: CacheIdentity
 }
 
-/// Persistent stale-while-revalidate cache for home + catalog filter-tile result sets plus Home's own row set (three slices: homeFilterItems, catalogPage, homeFeed), scoped per `CacheIdentity`. Backed by per-key JSON in `Library/Caches/FilterCache/`, NOT UserDefaults: tvOS caps CFPreferences at 1MB/domain and a populated provider tile (50+ JellyfinItem blobs) overflows it, SIGABRT inside `defaults.set` on first write. `nonisolated` + `@unchecked Sendable` (whole-file atomic IO, only the directory pointer is shared) so the trim can run off the main actor and precompute fan-outs can write without a hop; reads are synchronous so views can hydrate `@State` from `init()` in one render pass, while the shared instance queues its writes (see `writesAsynchronously`).
+/// Persistent stale-while-revalidate cache for home + catalog filter-tile result sets plus Home's own row set (four slices: homeFilterItems, catalogPage, homeFeed, discovery), scoped per `CacheIdentity`. Backed by per-key JSON in `Library/Caches/FilterCache/`, NOT UserDefaults: tvOS caps CFPreferences at 1MB/domain and a populated provider tile (50+ JellyfinItem blobs) overflows it, SIGABRT inside `defaults.set` on first write. `nonisolated` + `@unchecked Sendable` (whole-file atomic IO, only the directory pointer is shared) so the trim can run off the main actor and precompute fan-outs can write without a hop; reads are synchronous so views can hydrate `@State` from `init()` in one render pass, while the shared instance queues its writes (see `writesAsynchronously`).
 nonisolated final class FilterCache: @unchecked Sendable {
     static let shared = FilterCache()
 
@@ -36,6 +36,7 @@ nonisolated final class FilterCache: @unchecked Sendable {
     private static let homeItemsSlice = "homeItems"
     private static let catalogSlice = "catalog"
     private static let homeFeedSlice = "homeFeed"
+    private static let discoverySlice = "discovery"
     /// The feed is one entry per identity rather than one per tile, so its key segment is a constant. It still travels through the same filename layout, which is what puts it under the identity trim and both evictions without a line of its own.
     private static let homeFeedKey = "rows"
 
@@ -192,6 +193,33 @@ nonisolated final class FilterCache: @unchecked Sendable {
             HomeFeedEntry(rows: rows, libraries: libraries),
             slice: Self.homeFeedSlice, key: Self.homeFeedKey, identity: identity
         )
+    }
+
+    // MARK: - Discovery pages
+
+    func discoveryPage(_ name: String, identity: CacheIdentity) -> DiscoveryPage? {
+        read(DiscoveryPage.self, slice: Self.discoverySlice, key: name, identity: identity)
+    }
+
+    func setDiscoveryPage(_ page: DiscoveryPage, name: String, identity: CacheIdentity) {
+        write(page, slice: Self.discoverySlice, key: name, identity: identity)
+    }
+
+    /// Every profile's saved pages for one server: its discovery address changed, and what another
+    /// service sent says nothing about the new one.
+    func evictDiscoveryPages(serverID: String) {
+        let isTheirs: (URL) -> Bool = { url in
+            let name = url.lastPathComponent
+            return name.hasPrefix("\(Self.format).\(Self.discoverySlice).")
+                && Self.identity(ofFileNamed: name)?.serverID == serverID
+        }
+        afterQueuedWrites(dropping: isTheirs) {
+            let entries = (try? FileManager.default.contentsOfDirectory(
+                at: directory, includingPropertiesForKeys: nil)) ?? []
+            for url in entries where isTheirs(url) {
+                try? FileManager.default.removeItem(at: url)
+            }
+        }
     }
 
     // MARK: - Catalog Filter Page 1

@@ -1,0 +1,182 @@
+import SwiftUI
+
+/// Loads one row's full list, a stretch at a time.
+@MainActor @Observable
+final class DiscoveryGridModel {
+    static let pageSize = 60
+
+    let shelf: DiscoveryShelf
+    private(set) var isLoading = false
+    private(set) var hasFailed = false
+    private(set) var hasLoaded = false
+    @ObservationIgnored private var offset = 0
+    @ObservationIgnored private var total = Int.max
+
+    private let fetch: (_ offset: Int, _ limit: Int) async throws -> DiscoveryRowPage
+
+    init(
+        id: String, serverID: String,
+        fetch: @escaping (_ offset: Int, _ limit: Int) async throws -> DiscoveryRowPage
+    ) {
+        shelf = DiscoveryShelf(id: id, items: [], serverID: serverID)
+        self.fetch = fetch
+    }
+
+    var isAtEnd: Bool { offset >= total }
+
+    func loadMore() async {
+        guard !isLoading, !isAtEnd else { return }
+        isLoading = true
+        hasFailed = false
+        defer { isLoading = false }
+        do {
+            let page = try await fetch(offset, Self.pageSize)
+            // Counted by what was sent, so a title that could not be read is not asked for again.
+            offset += page.received
+            total = page.received == 0 ? offset : page.total
+            hasLoaded = true
+            shelf.append(page.items)
+        } catch is CancellationError {
+        } catch {
+            hasFailed = true
+        }
+    }
+}
+
+/// Everything in one row or behind one mood tile.
+struct DiscoveryGridView: View {
+    let list: DiscoveryListRef
+
+    @Environment(\.appState) private var appState
+    @Environment(\.dependencies) private var dependencies
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.horizontalSizeClass) private var hSizeClass
+    @State private var model: DiscoveryGridModel?
+    @State private var selected: DiscoveryEntry?
+    #if os(tvOS)
+    @State private var stage = ArtworkStage()
+    #endif
+
+    private var metrics: LayoutMetrics { LayoutMetrics.current(hSizeClass) }
+    private var columns: [GridItem] {
+        [GridItem(
+            .adaptive(minimum: metrics.gridColumnMinimum(cardScale: dependencies.appearancePreferences.cardScale)),
+            spacing: metrics.gridSpacing
+        )]
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 24) {
+                Text(verbatim: list.title)
+                    .rowTitleStyle()
+                    .padding(.horizontal, metrics.gridInset)
+                    .padding(.top, 40)
+                if let model { content(model) }
+            }
+            .artworkGlowLayer()
+        }
+        #if os(tvOS)
+        .environment(\.artworkStage, stage)
+        #endif
+        .ignoresSafeArea(edges: .bottom)
+        .hidesShellTabBar()
+        .detailDestination(item: $selected) { DiscoveryDestination(entry: $0) }
+        .task { await start() }
+        .modifier(DiscoveryGridUpkeep(isCovered: selected != nil))
+    }
+
+    @ViewBuilder
+    private func content(_ model: DiscoveryGridModel) -> some View {
+        if model.shelf.entries.isEmpty {
+            if model.hasFailed {
+                DiscoveryUnavailableView { await model.loadMore() }
+                    .frame(minHeight: 400)
+            } else if model.hasLoaded, !model.isLoading {
+                waiting { Text("search.empty.noResults").foregroundStyle(.secondary) }
+            } else {
+                waiting { ProgressView() }
+            }
+        } else {
+            grid(model)
+        }
+    }
+
+    private func grid(_ model: DiscoveryGridModel) -> some View {
+        let artwork = DiscoveryArtwork(images: dependencies.jellyfinImageService)
+        let entries = model.shelf.entries
+        let trigger = entries.suffix(12).first?.id
+        return VStack(spacing: 0) {
+            LazyVGrid(columns: columns, spacing: metrics.gridSpacing) {
+                ForEach(entries) { entry in
+                    DiscoveryCardButton(entry: entry, artwork: artwork) { selected = $0 }
+                        .onAppear {
+                            guard entry.id == trigger || entry.id == entries.last?.id else { return }
+                            Task { await model.loadMore() }
+                        }
+                }
+            }
+            .padding(.horizontal, metrics.gridInset)
+            .padding(.vertical, 16)
+            .enrichesPosterBadges(entries.filter(\.item.isInLibrary).map(\.card))
+            if model.isLoading {
+                ProgressView().padding(.vertical, 24)
+            } else if model.hasFailed {
+                DiscoveryUnavailableView { await model.loadMore() }
+                    .padding(.vertical, 24)
+            }
+        }
+        .task(id: FillKey(count: entries.count, revision: dependencies.discoveryStore.libraryRevision)) {
+            await dependencies.discoveryStore.fillIn(model.shelf)
+        }
+    }
+
+    private struct FillKey: Equatable {
+        let count: Int
+        let revision: Int
+    }
+
+    /// With something to focus, so the remote's Back leaves this page and not the app.
+    private func waiting(@ViewBuilder _ content: () -> some View) -> some View {
+        VStack(spacing: 16) {
+            content()
+            Button("") { dismiss() }.opacity(0)
+        }
+        .frame(maxWidth: .infinity, minHeight: 400)
+    }
+
+    private func start() async {
+        guard model == nil, let identity = appState.cacheIdentity else { return }
+        let store = dependencies.discoveryStore
+        let id = list.id
+        let model = DiscoveryGridModel(id: id, serverID: identity.serverID) { offset, limit in
+            try await store.rowPage(id, offset: offset, limit: limit, for: identity)
+        }
+        self.model = model
+        await model.loadMore()
+    }
+}
+
+/// The page under the grid counts itself as covered, so the grid asks for fresh marks itself.
+private struct DiscoveryGridUpkeep: ViewModifier {
+    let isCovered: Bool
+
+    @Environment(\.dependencies) private var dependencies
+    @State private var hasChanges = false
+
+    func body(content: Content) -> some View {
+        content
+            .onReceive(NotificationCenter.default.publisher(for: .homePlayedDidChange)) { _ in note() }
+            .onReceive(NotificationCenter.default.publisher(for: .homeFavoritesDidChange)) { _ in note() }
+            .onReceive(NotificationCenter.default.publisher(for: .playbackProgressDidChange)) { _ in note() }
+            .onChange(of: isCovered) { _, covered in
+                guard !covered, hasChanges else { return }
+                hasChanges = false
+                dependencies.discoveryStore.libraryDidChange()
+            }
+    }
+
+    private func note() {
+        if isCovered { hasChanges = true } else { dependencies.discoveryStore.libraryDidChange() }
+    }
+}

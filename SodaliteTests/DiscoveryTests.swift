@@ -1,0 +1,314 @@
+import Foundation
+import Testing
+@testable import Sodalite
+
+/// The discovery service's rows: what is read, where the sign-in may go, and whose rows are shown.
+struct DiscoveryModelTests {
+    private func decode<T: Decodable>(_ json: String) throws -> T {
+        try JSONDecoder().decode(T.self, from: Data(json.utf8))
+    }
+
+    nonisolated static func item(_ key: String, extra: String = "") -> String {
+        #"{"key":"\#(key)","type":"movie","title":"T \#(key)","owned":true,"jellyfinId":"abc123","status":"owned","genres":[],"images":{"source":"jellyfin","poster":true,"logo":false,"backdrop":true}\#(extra)}"#
+    }
+
+    @Test("a bad title is skipped and its row stays")
+    func badItem() throws {
+        let row: DiscoveryRow = try decode(
+            #"{"id":"r","title":"R","style":"poster","total":9,"items":[\#(Self.item("a")),{"title":7},null,5,\#(Self.item("b"))]}"#)
+        #expect(row.items.map(\.key) == ["a", "b"])
+        #expect(row.hasMore)
+    }
+
+    @Test("missing and null facts are fine")
+    func sparseItem() throws {
+        let item: DiscoveryItem = try decode(
+            #"{"key":"k","type":"series","title":"S","owned":false,"status":"upcoming","genres":[],"images":{"source":"tmdb","poster":null,"backdrop":"/b.jpg"},"year":null,"imdb":null}"#)
+        #expect(item.year == nil && item.overview == nil && item.imdb == nil)
+        #expect(item.images.poster.path == nil && item.images.backdrop.path == "/b.jpg")
+        #expect(!item.isInLibrary)
+    }
+
+    @Test("rows keep their order; unknown styles and empty rows are left out")
+    func page() throws {
+        let page: DiscoveryPage = try decode("""
+        {"rows":[{"id":"z","title":"Z","style":"ranked","total":1,"items":[\(Self.item("a"))]},
+                 {"id":"x","title":"X","style":"wheel","total":1,"items":[\(Self.item("a"))]},
+                 {"id":"e","title":"E","style":"poster","total":0,"items":[]},
+                 {"id":"m","title":"M","style":"tiles","tiles":[{"rowId":"cozy","title":"Cozy","total":4,"art":null}]}]}
+        """)
+        #expect(page.rows.map(\.id) == ["z", "m"])
+        #expect(page.hero.isEmpty)
+    }
+
+    @Test("the daily pick has no full list, nor has a row that is already complete")
+    func fullLists() throws {
+        let today: DiscoveryRow = try decode(
+            #"{"id":"today","title":"T","style":"poster","total":50,"items":[\#(Self.item("a"))]}"#)
+        let whole: DiscoveryRow = try decode(
+            #"{"id":"w","title":"W","style":"poster","total":1,"items":[\#(Self.item("a"))]}"#)
+        #expect(!today.hasMore && !whole.hasMore)
+    }
+
+    @Test("a saved page reads back the same")
+    func roundTrip() throws {
+        let page: DiscoveryPage = try decode(
+            #"{"hero":[\#(Self.item("h"))],"rows":[{"id":"r","title":"R","style":"poster","total":2,"items":[\#(Self.item("a"))]}]}"#)
+        let again = try JSONDecoder().decode(DiscoveryPage.self, from: JSONEncoder().encode(page))
+        #expect(again.hero == page.hero && again.rows.first?.items == page.rows.first?.items)
+    }
+
+    @Test("release days do not slip with the time zone, and only another year is named")
+    func releaseDays() throws {
+        let now = try #require(DiscoveryMark.day(from: "2026-12-28"))
+        let day = try #require(DiscoveryMark.day(from: "2027-03-14T00:00:00Z"))
+        let us = Locale(identifier: "en_US")
+        #expect(DiscoveryMark.label(for: day, now: now, locale: us) == "Mar 14, 2027")
+        #expect(DiscoveryMark.label(for: day, now: day, locale: us) == "Mar 14")
+        #expect(DiscoveryMark.day(from: "soon") == nil)
+    }
+}
+
+struct DiscoveryAddressTests {
+    @Test("found beside a Jellyfin on a private address only", arguments: [
+        ("http://192.168.1.20:8096", "http://192.168.1.20:8770"),
+        ("https://10.0.0.5/jellyfin", "http://10.0.0.5:8770"),
+        ("https://jellyfin.example.com", nil),
+        ("http://8.8.8.8:8096", nil),
+        ("http://10.example.com", nil),
+    ] as [(String, String?)])
+    func automatic(jellyfin: String, expected: String?) {
+        #expect(DiscoveryAddress.candidate(entered: "", jellyfin: URL(string: jellyfin))?.absoluteString == expected)
+    }
+
+    @Test("what was entered wins, and nonsense is no address", arguments: [
+        ("192.168.1.20", "http://192.168.1.20:8770"),
+        ("homeserver:9000/", "http://homeserver:9000"),
+        ("https://d.example.com", "https://d.example.com"),
+        ("ftp://homeserver", nil), ("not an address", nil), ("http://me:pw@homeserver", nil),
+    ] as [(String, String?)])
+    func entered(text: String, expected: String?) {
+        let found = DiscoveryAddress.candidate(entered: text, jellyfin: URL(string: "http://192.168.1.2:8096"))
+        #expect(found?.absoluteString == expected)
+    }
+}
+
+/// Answers for the service and keeps what it was sent.
+nonisolated private final class DiscoveryStub: URLProtocol, @unchecked Sendable {
+    struct Seen: Sendable { let path: String; let query: String?; let authorization: String? }
+    nonisolated(unsafe) static var seen: [Seen] = []
+    nonisolated(unsafe) static var answer: (String, String?) -> (Int, String) = { _, _ in (404, "{}") }
+    static let lock = NSLock()
+
+    static func reset(_ answer: @escaping (String, String?) -> (Int, String)) {
+        lock.withLock { seen = []; self.answer = answer }
+    }
+    static var requests: [Seen] { lock.withLock { seen } }
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func stopLoading() {}
+    override func startLoading() {
+        let path = request.url?.path ?? ""
+        let authorization = request.value(forHTTPHeaderField: "Authorization")
+        let (status, body) = Self.lock.withLock {
+            Self.seen.append(Seen(path: path, query: request.url?.query, authorization: authorization))
+            return Self.answer(path, authorization)
+        }
+        let response = HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil)!
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data(body.utf8))
+        client?.urlProtocolDidFinishLoading(self)
+    }
+}
+
+#if os(tvOS)
+@MainActor
+@Suite(.serialized)
+struct DiscoveryStoreTests {
+    private let anna = CacheIdentity(serverID: "s1", userID: "anna")
+    private let ben = CacheIdentity(serverID: "s1", userID: "ben")
+    private let cache: FilterCache
+    private let defaults = UserDefaults(suiteName: "discovery-\(UUID().uuidString)")!
+    private final class Clock { var now = Date(timeIntervalSince1970: 1_000_000) }
+    private let clock = Clock()
+
+    init() {
+        cache = FilterCache(directory: FileManager.default.temporaryDirectory
+            .appendingPathComponent("discovery-\(UUID().uuidString)"))
+    }
+
+    private func makeStore() -> DiscoveryStore {
+        let clock = clock
+        return DiscoveryStore(
+            client: DiscoveryClient(http: DiscoveryClient.makeHTTPClient(protocolClasses: [DiscoveryStub.self])),
+            cache: cache, defaults: defaults, now: { clock.now },
+            connect: { .init(jellyfin: URL(string: "http://192.168.1.2:8096")!, authorization: "Token=\($0.userID)") }
+        )
+    }
+
+    nonisolated private static func page(_ title: String) -> String {
+        #"{"hero":[],"rows":[{"id":"r","title":"\#(title)","style":"poster","total":1,"items":[\#(DiscoveryModelTests.item("a"))]}]}"#
+    }
+
+    nonisolated private static func works(_ path: String, _ authorization: String?) -> (Int, String) {
+        path == "/health" ? (200, #"{"ok":true}"#) : (200, page(authorization ?? "nobody"))
+    }
+
+    private func title(_ store: DiscoveryStore, _ identity: CacheIdentity) -> String? {
+        store.screenPage(.home, for: identity)?.page.rows.first?.title
+    }
+
+    @Test("asks who is there without the sign-in, then sends it in the header and nowhere else")
+    func signIn() async {
+        DiscoveryStub.reset(Self.works)
+        let store = makeStore()
+        #expect(!store.hasDiscoverTab(serverID: "s1"))
+        store.pageAppears(.home, for: anna)
+        await store.refresh(.home)?.value
+        let seen = DiscoveryStub.requests
+        #expect(seen.map(\.path) == ["/health", "/v1/pages/home"])
+        #expect(seen.first?.authorization == nil)
+        #expect(seen.last?.authorization == "Token=anna" && seen.last?.query == nil)
+        #expect(title(store, anna) == "Token=anna")
+        #expect(store.hasDiscoverTab(serverID: "s1") && !store.hasDiscoverTab(serverID: "s2"))
+    }
+
+    @Test("something else at the address never gets the sign-in")
+    func stranger() async {
+        DiscoveryStub.reset { _, _ in (200, #"{"hello":1}"#) }
+        let store = makeStore()
+        store.pageAppears(.home, for: anna)
+        await store.refresh(.home)?.value
+        #expect(DiscoveryStub.requests.allSatisfy { $0.path == "/health" && $0.authorization == nil })
+        #expect(store.screenPage(.home, for: anna) == nil && store.hasFailed(.home))
+        #expect(!store.hasDiscoverTab(serverID: "s1"))
+    }
+
+    @Test("a refused sign-in keeps the saved page")
+    func refused() async {
+        DiscoveryStub.reset(Self.works)
+        let first = makeStore()
+        first.pageAppears(.home, for: anna)
+        await first.refresh(.home)?.value
+        DiscoveryStub.reset { path, _ in path == "/health" ? (200, #"{"ok":true}"#) : (401, "{}") }
+        let second = makeStore()
+        second.pageAppears(.home, for: anna)
+        #expect(title(second, anna) == "Token=anna")
+        await second.refresh(.home)?.value
+        #expect(second.hasFailed(.home) && title(second, anna) == "Token=anna")
+    }
+
+    @Test("a page without rows leaves Home to its own")
+    func emptyPage() async {
+        DiscoveryStub.reset { path, _ in (200, path == "/health" ? #"{"ok":true}"# : #"{"hero":[],"rows":[]}"#) }
+        let store = makeStore()
+        store.pageAppears(.home, for: anna)
+        await store.refresh(.home)?.value
+        #expect(store.screenPage(.home, for: anna) == nil)
+    }
+
+    @Test("one person's rows never answer for another's")
+    func people() async {
+        DiscoveryStub.reset(Self.works)
+        let store = makeStore()
+        store.pageAppears(.home, for: anna)
+        await store.refresh(.home)?.value
+        #expect(store.screenPage(.home, for: ben) == nil)
+        DiscoveryStub.reset { _, _ in (503, "{}") }
+        store.pageAppears(.home, for: ben)
+        await store.refresh(.home)?.value
+        #expect(store.screenPage(.home, for: ben) == nil && store.screenPage(.home, for: anna) == nil)
+        store.pageAppears(.home, for: anna)
+        #expect(title(store, anna) == "Token=anna")
+    }
+
+    @Test("an answer that arrives after a switch is dropped")
+    func lateAnswer() async {
+        DiscoveryStub.reset(Self.works)
+        let store = makeStore()
+        store.pageAppears(.home, for: anna)
+        let late = store.refresh(.home)
+        store.pageAppears(.home, for: ben)
+        await late?.value
+        await store.refresh(.home)?.value
+        #expect(title(store, ben) == "Token=ben")
+        #expect(cache.discoveryPage("home", identity: anna) == nil)
+    }
+
+    @Test("new rows wait for the next showing, and are asked for after 15 minutes")
+    func refreshing() async {
+        DiscoveryStub.reset(Self.works)
+        let store = makeStore()
+        store.pageAppears(.home, for: anna)
+        await store.refresh(.home)?.value
+        let count = DiscoveryStub.requests.count
+        clock.now += 14 * 60
+        store.refreshIfStale(.home)
+        #expect(!store.isLoading(.home) && DiscoveryStub.requests.count == count)
+
+        DiscoveryStub.reset { path, _ in (200, path == "/health" ? #"{"ok":true}"# : Self.page("Newer")) }
+        clock.now += 2 * 60
+        store.refreshIfStale(.home)
+        #expect(store.isLoading(.home))
+        await store.refresh(.home)?.value
+        #expect(title(store, anna) == "Token=anna")
+        store.pageAppears(.home, for: anna)
+        #expect(title(store, anna) == "Newer")
+    }
+
+    @Test("the first rows do not push in while Home is being browsed")
+    func browsing() async {
+        DiscoveryStub.reset(Self.works)
+        let store = makeStore()
+        store.pageAppears(.home, for: anna)
+        store.isBrowsingHome = true
+        await store.refresh(.home)?.value
+        #expect(store.screenPage(.home, for: anna) == nil)
+        store.pageIsAway(.home)
+        #expect(title(store, anna) == "Token=anna")
+    }
+
+    @Test("signing out or changing the address removes what was saved")
+    func cleaning() async {
+        DiscoveryStub.reset(Self.works)
+        let store = makeStore()
+        for person in [anna, ben] {
+            store.pageAppears(.home, for: person)
+            await store.refresh(.home)?.value
+        }
+        store.forget(anna)
+        #expect(cache.discoveryPage("home", identity: anna) == nil)
+        #expect(cache.discoveryPage("home", identity: ben) != nil)
+        DiscoveryStub.reset { _, _ in (503, "{}") }
+        store.setAddress("homeserver", serverID: "s1")
+        await store.refresh(.home)?.value
+        #expect(cache.discoveryPage("home", identity: ben) == nil && store.screenPage(.home, for: ben) == nil)
+        #expect(store.hasDiscoverTab(serverID: "s1"))
+        store.forgetServer("s1")
+        #expect(!store.hasDiscoverTab(serverID: "s1"))
+    }
+
+    @Test("a full list loads on, counting titles it could not read")
+    func paging() async throws {
+        var offsets: [Int] = []
+        let model = DiscoveryGridModel(id: "r", serverID: "s1") { offset, _ in
+            offsets.append(offset)
+            let items = offset == 0
+                ? "\(DiscoveryModelTests.item("a")),{\"bad\":1}" : DiscoveryModelTests.item("b")
+            return try JSONDecoder().decode(DiscoveryRowPage.self, from: Data(#"{"total":3,"items":[\#(items)]}"#.utf8))
+        }
+        for _ in 0..<4 { await model.loadMore() }
+        #expect(offsets == [0, 2] && model.isAtEnd)
+        #expect(model.shelf.entries.map(\.id) == ["a", "b"])
+    }
+}
+#endif
+
+extension TopBarOrderTests {
+    @Test("the discovery page goes in front of the catalog")
+    func discoverTab() {
+        #expect(TopBarOrder.arrange(apps: AppTab.baseTabs, browse: BrowseTab.allCases, hasDiscover: true)
+                == [.home, .search, .browse(.library), .browse(.movies), .browse(.shows), .discover, .catalog, .settings])
+    }
+}

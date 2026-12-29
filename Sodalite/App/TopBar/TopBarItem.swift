@@ -16,6 +16,7 @@ struct TopBarItem: View {
     /// More tabs than fit with their titles: the others show their icon only, the way the bar always
     /// did before it had room for titles.
     var isCompact = false
+    @Environment(\.barHasDiscover) private var barHasDiscover
     @FocusState.Binding var focus: TopBarFocus?
     let onClick: () -> Void
 
@@ -31,7 +32,7 @@ struct TopBarItem: View {
             .stableTap(isFocused: isFocused) {
                 onClick()
             }
-            .accessibilityLabel(tab.title)
+            .accessibilityLabel(tab.title(besideDiscover: barHasDiscover))
             .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }
@@ -41,6 +42,7 @@ struct TopBarItemLabel: View {
     let tab: ShellTab
     let isSelected: Bool
     let isCompact: Bool
+    @Environment(\.barHasDiscover) private var barHasDiscover
 
     private var showsTitle: Bool {
         tab != .settings && (!isCompact || isSelected)
@@ -62,9 +64,10 @@ struct TopBarItemLabel: View {
             if showsTitle {
                 // Both weights keep their place and only cross-fade, so a tab is as wide selected as
                 // not and the bar never shifts under the droplet.
+                let title = tab.title(besideDiscover: barHasDiscover)
                 ZStack {
-                    tab.title.font(AppType.tabSelected).opacity(isSelected ? 1 : 0)
-                    tab.title.font(AppType.tab).opacity(isSelected ? 0 : 0.77)
+                    title.font(AppType.tabSelected).opacity(isSelected ? 1 : 0)
+                    title.font(AppType.tab).opacity(isSelected ? 0 : 0.77)
                 }
                 .lineLimit(1)
                 .fixedSize()

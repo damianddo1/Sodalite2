@@ -36,7 +36,10 @@ struct HomeBackdrop: View {
 
     private var request: Request {
         if let selection = stage.selection {
-            return Request(art: selection.source.item.flatMap(backdropURL), light: selection.light)
+            return Request(
+                art: selection.source.backdropURL ?? selection.source.item.flatMap(backdropURL),
+                light: selection.light
+            )
         }
         return Request(art: heroURL, light: nil)
     }

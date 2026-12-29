@@ -106,7 +106,7 @@ struct TabRootView: View {
         if appearance.navigationStyle != .sidebar {
             let pins = appearance.pinnedLibraryTabs.filter(pinIsReachable).map(ShellTab.library)
             return TabOrder.arrange(
-                TopBarOrder.arrange(apps: tabs, browse: BrowseTab.allCases, pins: pins),
+                TopBarOrder.arrange(apps: tabs, browse: BrowseTab.allCases, pins: pins, hasDiscover: hasDiscoverTab),
                 by: appearance.tabOrder
             )
         }
@@ -119,7 +119,16 @@ struct TabRootView: View {
             shellTabs.insert(contentsOf: libraries, at: shellTabs.firstIndex(of: .home).map { $0 + 1 } ?? 0)
         }
         #endif
+        #if os(tvOS)
+        if hasDiscoverTab {
+            shellTabs.insert(.discover, at: shellTabs.firstIndex(of: .catalog) ?? min(1, shellTabs.endIndex))
+        }
+        #endif
         return TabOrder.arrange(shellTabs, by: appearance.tabOrder)
+    }
+
+    private var hasDiscoverTab: Bool {
+        dependencies.discoveryStore.hasDiscoverTab(serverID: appState.activeServer?.id)
     }
 
     /// The iPad drops its pins where its bar turns into the iPhone's (Split View, Slide Over), the
@@ -214,6 +223,7 @@ struct TabRootView: View {
                 }
             }
         }
+        .environment(\.barHasDiscover, tabsOnScreen.contains(.discover))
         .background {
             AppBackgroundView(theme: appearanceTheme, mode: .automatic)
         }
@@ -522,6 +532,12 @@ struct TabRootView: View {
             case .browse(let browse):
                 #if os(tvOS)
                 BrowseTabPage(tab: browse)
+                #else
+                EmptyView()
+                #endif
+            case .discover:
+                #if os(tvOS)
+                DiscoverView()
                 #else
                 EmptyView()
                 #endif
