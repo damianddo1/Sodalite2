@@ -77,6 +77,8 @@ extension AppType {
     static let cardTitle = font(size: 25, weight: Weight.control)
     static let cardSubtitle = font(size: 22, weight: Weight.body)
 
+    static let wideCardTitle = font(size: 28, weight: Weight.heading)
+
     /// The carousel's title where a title has no logo. Set with `displayTracking`.
     static let display = font(size: 80, weight: Weight.display)
     static let displayTracking: CGFloat = 80 * -0.03
@@ -84,6 +86,23 @@ extension AppType {
 #endif
 
 extension View {
+    /// The two lines under a card.
+    func cardTitleStyle() -> some View {
+        #if os(tvOS)
+        font(AppType.cardTitle)
+        #else
+        font(.caption)
+        #endif
+    }
+
+    func cardSubtitleStyle() -> some View {
+        #if os(tvOS)
+        font(AppType.cardSubtitle)
+        #else
+        font(.caption2)
+        #endif
+    }
+
     /// A Home row's heading: Inter on Apple TV, the size every other platform already had.
     func rowTitleStyle() -> some View {
         #if os(tvOS)

@@ -69,8 +69,8 @@ struct SidebarMetricsTests {
     /// grows into when it takes focus. Measured against the widest tile a row can hold.
     @Test("what stays inside the scroll view covers the widest tile's focus overhang")
     func overhangCoversTheWidestTile() {
-        let scale = FocusResponse.card.scale
         let widest = LayoutMetrics.tv.landscapeSize.width * AppearancePreferences.largeCardScale
+        let scale = FocusResponse.card.lifted(width: widest).scale
         let lift = widest * (scale - 1) / 2
         let ring = MediaFocusRing<RoundedRectangle>.outset * scale
         #expect(SidebarMetrics.rowFocusOverhang >= lift + ring)

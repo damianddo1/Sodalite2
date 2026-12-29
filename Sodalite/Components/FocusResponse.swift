@@ -54,11 +54,36 @@ extension FocusResponse {
 
     /// Artwork that lifts off the page: grid poster, profile card, episode still, cast portrait,
     /// recording thumbnail.
+    ///
+    /// Apple TV wears the approved Sodalite2 lift (DESIGN.md, "Selected card"): further, on a light
+    /// spring, over a small shadow that no row can clip into a line. It is meant for a poster; a
+    /// wider card goes through ``lifted(width:)`` and rises the same distance.
+    #if os(tvOS)
+    static let card = FocusResponse(
+        scale: 1.10,
+        shadow: Shadow(opacity: 0.33, radius: 14, y: 6),
+        animation: .spring(response: 0.34, dampingFraction: 0.72)
+    )
+    #else
     static let card = FocusResponse(
         scale: 1.05,
         shadow: Shadow(opacity: 0.4, radius: 20, y: 10),
         animation: settle
     )
+    #endif
+
+    /// How far a selected card may rise on each side: a poster's 1.10, which makes a landscape
+    /// card's 1.06.
+    static let cardLift: CGFloat = 11
+
+    /// This response for a card of `width`. Unchanged outside Apple TV.
+    func lifted(width: CGFloat) -> FocusResponse {
+        #if os(tvOS)
+        capped(toLift: Self.cardLift, width: width)
+        #else
+        self
+        #endif
+    }
 
     /// A settings tile and everything shaped like one. The scale and shadow are
     /// `SettingsTileButtonStyle`'s, which 68 call sites already wear.
@@ -125,12 +150,37 @@ extension View {
     /// two scale modifiers would multiply into a shrunken focused control mid-click.
     func focusResponse(_ response: FocusResponse, isFocused: Bool,
                        isPressed: Bool = false, pressedScale: CGFloat = 1.0) -> some View {
-        scaleEffect(isFocused ? response.scale : (isPressed ? pressedScale : 1.0))
+        modifier(FocusResponseModifier(response: response, isFocused: isFocused,
+                                       isPressed: isPressed, pressedScale: pressedScale))
+    }
+}
+
+private struct FocusResponseModifier: ViewModifier {
+    let response: FocusResponse
+    let isFocused: Bool
+    let isPressed: Bool
+    let pressedScale: CGFloat
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    /// A spring overshoots, which is the part Reduce Motion asks to go without. The lift stays: it
+    /// is how the viewer finds the focus.
+    private var animation: Animation {
+        #if os(tvOS)
+        reduceMotion ? FocusResponse.settle : response.animation
+        #else
+        response.animation
+        #endif
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .scaleEffect(isFocused ? response.scale : (isPressed ? pressedScale : 1.0))
             .shadow(
                 color: .black.opacity(isFocused ? (response.shadow?.opacity ?? 0) : 0),
                 radius: response.shadow?.radius ?? 0,
                 y: response.shadow?.y ?? 0
             )
-            .animation(response.animation, value: isFocused)
+            .animation(animation, value: isFocused)
     }
 }

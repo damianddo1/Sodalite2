@@ -12,6 +12,8 @@ struct FocusableCard<Content: View>: View {
 
     @Environment(\.cardMenuWillOpen) private var cardMenuWillOpen
     @FocusState private var isFocused: Bool
+    /// For the lift, which is a distance: a wide card scales less than a poster.
+    @State private var width: CGFloat = 0
     @GestureState private var isPressed = false
 
     @ViewBuilder
@@ -30,7 +32,10 @@ struct FocusableCard<Content: View>: View {
             .focusableSurface()
             .focused($isFocused)
             .stableTap(isFocused: isFocused, longPressOpensMenu: opensMenuOnHold, onHold: opensMenuOnHold ? cardMenuWillOpen : nil) { action() }
-            .focusResponse(.card, isFocused: isHighlighted)
+            #if os(tvOS)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+            #endif
+            .focusResponse(.card.lifted(width: width), isFocused: isHighlighted)
     }
 
     @ViewBuilder

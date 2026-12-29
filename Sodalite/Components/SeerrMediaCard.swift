@@ -23,10 +23,12 @@ struct SeerrMediaCard: View {
         .frame(width: cardWidth)
     }
 
+    private var imageURL: URL? {
+        posterURL ?? SeerrImageURL.poster(path: media.posterPath, size: .covering(ImageWidth.card))
+    }
+
     private var posterImage: some View {
-        AsyncCachedImage(
-            url: posterURL ?? SeerrImageURL.poster(path: media.posterPath, size: .covering(ImageWidth.card))
-        ) { image in
+        AsyncCachedImage(url: imageURL) { image in
             image
                 .resizable()
                 .aspectRatio(contentMode: .fill)
@@ -57,17 +59,18 @@ struct SeerrMediaCard: View {
                 isFocused: isFocused
             )
         )
+        .artworkLight(ArtworkSource(imageURL), isFocused: isFocused)
     }
 
     private var itemInfo: some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(media.displayTitle)
-                .font(.caption)
+                .cardTitleStyle()
                 .lineLimit(1)
 
             if let year = media.displayYear {
                 Text(year)
-                    .font(.caption2)
+                    .cardSubtitleStyle()
                     .foregroundStyle(.secondary)
             }
         }

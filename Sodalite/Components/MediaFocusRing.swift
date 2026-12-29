@@ -19,19 +19,34 @@ struct MediaFocusRing<Shape: InsettableShape>: View {
     /// How far outside the content the ring sits. Also its stroke width, since `strokeBorder`
     /// strokes inward from the path: the stroke therefore spans exactly the gap it is padded into,
     /// and its inner edge lands on the content's own edge.
-    static var outset: CGFloat { 4 }
+    ///
+    /// Thin on Apple TV, where the glow behind the card does the announcing (DESIGN.md).
+    static var outset: CGFloat {
+        #if os(tvOS)
+        2
+        #else
+        4
+        #endif
+    }
 
+    #if os(tvOS)
+    @Environment(\.artworkLight) private var light
+    /// Mostly white, with about a third of the artwork's own colour.
+    private var color: Color { light.one.overWhite(0.35) }
+    #else
     @Environment(\.appearanceTheme) private var appearanceTheme
+    private var color: Color { appearanceTheme.palette.focus.color }
+    #endif
 
     var body: some View {
         shape
             .strokeBorder(
-                appearanceTheme.palette.focus.color,
+                color,
                 lineWidth: Self.outset
             )
             .padding(-Self.outset)
             .shadow(
-                color: appearanceTheme.palette.focus.color.opacity(isFocused ? 0.32 : 0),
+                color: color.opacity(isFocused ? 0.32 : 0),
                 radius: 9
             )
             .opacity(isFocused ? 1 : 0)

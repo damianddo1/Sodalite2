@@ -70,6 +70,7 @@ struct ArtworkTile<Fallback: View>: View {
                     isFocused: isFocused
                 )
             )
+            .artworkLight(ArtworkSource(artworkURL), isFocused: isFocused)
         }
     }
 }

@@ -35,11 +35,13 @@ struct ShowAllCard: View {
             .overlay(MediaFocusRing(cornerRadius: ArtworkCorner.radius, isFocused: isFocused))
 
             // Empty title and subtitle lines, the height a MediaCard's caption takes.
-            VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: " ").font(.caption)
-                Text(verbatim: " ").font(.caption2)
+            if !MediaCard.captionsInside(style) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(verbatim: " ").cardTitleStyle()
+                    Text(verbatim: " ").cardSubtitleStyle()
+                }
+                .accessibilityHidden(true)
             }
-            .accessibilityHidden(true)
         }
         .frame(width: cardSize.width)
         .accessibilityElement(children: .combine)

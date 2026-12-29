@@ -13,8 +13,7 @@ struct TagRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             (verbatimTitle.map { Text(verbatim: $0) } ?? Text(title))
-                .font(.title3)
-                .fontWeight(.semibold)
+                .rowTitleStyle()
                 .padding(.horizontal, metrics.rowInset)
 
             RowScrollView(leading: metrics.rowInset, trailing: metrics.rowInset,

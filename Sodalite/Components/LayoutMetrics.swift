@@ -96,7 +96,7 @@ struct LayoutMetrics: Equatable {
         squareSize: CGSize(width: 220, height: 220),
         listPosterSize: CGSize(width: 140, height: 210),
         listTitleFont: .title3, listOverviewFont: .footnote,
-        rowInset: 50, itemSpacing: 30, rowVerticalPadding: 20,
+        rowInset: 50, itemSpacing: 30, rowVerticalPadding: 28,
         gridMinimum: 220, gridSpacing: 40, gridInset: 60,
         screenHInset: 80, screenVInset: 60,
         profileCardSize: CGSize(width: 180, height: 180),
@@ -159,8 +159,15 @@ struct LayoutMetrics: Equatable {
 /// 12 rather than 16 because that is what the surfaces a viewer sees most already wear: every
 /// poster in every row and every grid, through `MediaCard`.
 ///
+/// 16 on Apple TV, where the approved Sodalite2 look rounds artwork a little further. Still one value
+/// for every surface on that screen, which is what the paragraph above is about.
+///
 /// Deliberately not part of `LayoutMetrics`: the radius follows neither the tier nor the size. It
 /// is also not the panel radius. A settings tile is chrome and rounds at 16; this is content.
 enum ArtworkCorner {
+    #if os(tvOS)
+    static let radius: CGFloat = 16
+    #else
     static let radius: CGFloat = 12
+    #endif
 }
