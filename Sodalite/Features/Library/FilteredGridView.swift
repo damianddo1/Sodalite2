@@ -389,6 +389,7 @@ struct FilteredGridView: View {
                 .hidesSystemScrollIndex(showsRail)
             }
             .scrollPosition($scrollPosition)
+            .reportsShellBarScroll(isTabRoot)
             .overlay(alignment: .trailing) {
                 if showsRail { rail }
             }

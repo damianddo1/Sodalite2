@@ -6,109 +6,165 @@ enum TopBarFocus: Hashable {
     case item(ShellTab)
 }
 
-/// One tab in the top bar: its icon always, its title only while it is the selected tab. The title
-/// opens and closes by width, the way the player's transport pills reveal theirs, so the bar breathes
-/// instead of jumping. Each item carries its own pill and fades it, the way the transport pills do.
+/// One tab in the top bar: its title always, its icon where the design gives it one (DESIGN.md, "Top
+/// bar"). The droplet behind the selected tab belongs to the bar, which slides one between items.
 struct TopBarItem: View {
     let tab: ShellTab
     let isSelected: Bool
-    /// The bar holds focus, so the active item is the white focus pill rather than the resting one.
+    /// The bar holds focus.
+    let barIsFocused: Bool
+    /// More tabs than fit with their titles: the others show their icon only, the way the bar always
+    /// did before it had room for titles.
+    var isCompact = false
+    @FocusState.Binding var focus: TopBarFocus?
+    let onClick: () -> Void
+
+    private var isFocused: Bool { focus == .item(tab) }
+
+    var body: some View {
+        TopBarItemLabel(tab: tab, isSelected: isSelected, isCompact: isCompact)
+            .contentShape(Capsule())
+            // Only the selected tab takes focus while the bar is cold, so an up-press from the content
+            // lands on it rather than on whichever tab happens to sit above (the sidebar's rule).
+            .focusableSurface(barIsFocused || isSelected)
+            .focused($focus, equals: .item(tab))
+            .stableTap(isFocused: isFocused) {
+                onClick()
+            }
+            .accessibilityLabel(tab.title)
+            .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+}
+
+/// What a tab draws, apart from its focus, so the bar can also measure a copy nobody can reach.
+struct TopBarItemLabel: View {
+    let tab: ShellTab
+    let isSelected: Bool
+    let isCompact: Bool
+
+    private var showsTitle: Bool {
+        tab != .settings && (!isCompact || isSelected)
+    }
+
+    private var showsIcon: Bool {
+        !showsTitle || tab == .home || tab == .search || tab == .browse(.library)
+    }
+
+    var body: some View {
+        HStack(spacing: TopBarMetrics.labelSpacing) {
+            if showsIcon {
+                // .monochrome: "tv" renders hierarchically and would otherwise ignore the colour.
+                Image(systemName: tab.systemImage)
+                    .symbolRenderingMode(.monochrome)
+                    .font(.system(size: 25, weight: isSelected ? .semibold : .medium))
+            }
+            if showsTitle {
+                // Both weights keep their place and only cross-fade, so a tab is as wide selected as
+                // not and the bar never shifts under the droplet.
+                ZStack {
+                    tab.title.font(AppType.tabSelected).opacity(isSelected ? 1 : 0)
+                    tab.title.font(AppType.tab).opacity(isSelected ? 0 : 1)
+                }
+                .lineLimit(1)
+                .fixedSize()
+            }
+        }
+        .foregroundStyle(.white.opacity(isSelected ? 1 : 0.77))
+        .padding(.horizontal, TopBarMetrics.itemHorizontalPadding)
+        .frame(height: TopBarMetrics.itemHeight)
+    }
+}
+
+/// The soft glass droplet on the selected tab. Drawn, not `glassEffect`: it lies on the bar's glass,
+/// and glass on glass is what the design rules out. Brighter while the bar holds focus, so the
+/// remote's place is plain from the couch.
+struct TopBarDroplet: View {
+    let light: ArtworkLight
+    let isFocused: Bool
+
+    var body: some View {
+        Capsule()
+            .fill(LinearGradient(
+                stops: [
+                    .init(color: .white.opacity(isFocused ? 0.42 : 0.19), location: 0),
+                    .init(color: .white.opacity(isFocused ? 0.22 : 0.08), location: 0.52),
+                    .init(color: .white.opacity(isFocused ? 0.32 : 0.14), location: 1),
+                ],
+                startPoint: .top, endPoint: .bottom
+            ))
+            .overlay {
+                // The artwork's colour, pooling along the lower edge.
+                Capsule().fill(EllipticalGradient(
+                    colors: [light.one.color.opacity(isFocused ? 0.62 : 0.42), light.one.color.opacity(0)],
+                    center: UnitPoint(x: 0.5, y: 1.25), startRadiusFraction: 0, endRadiusFraction: 0.75
+                ))
+            }
+            .overlay {
+                Capsule().strokeBorder(
+                    LinearGradient(
+                        stops: [
+                            .init(color: .white.opacity(isFocused ? 0.85 : 0.48), location: 0),
+                            .init(color: .white.opacity(isFocused ? 0.30 : 0.10), location: 0.38),
+                            .init(color: .white.opacity(isFocused ? 0.26 : 0.08), location: 0.62),
+                            .init(color: .white.opacity(isFocused ? 0.55 : 0.26), location: 1),
+                        ],
+                        startPoint: .top, endPoint: .bottom
+                    ),
+                    lineWidth: isFocused ? 2 : 1
+                )
+            }
+            .shadow(color: .black.opacity(0.23), radius: 8, y: 3)
+            .shadow(color: light.one.color.opacity(isFocused ? 0.45 : 0.16), radius: isFocused ? 16 : 11)
+    }
+}
+
+/// The time and who is watching, in the screen's corner without a container. The picture takes focus
+/// only where there is another profile to switch to.
+struct TopBarCorner: View {
+    /// The profile switcher's tab is in the bar's set.
+    let switchesProfiles: Bool
+    let isSelected: Bool
     let barIsFocused: Bool
     @FocusState.Binding var focus: TopBarFocus?
     let onClick: () -> Void
 
-    @Environment(\.appearanceTheme) private var appearanceTheme
     @Environment(\.appState) private var appState
 
-    /// Measured width of the full title, so the visible copy can animate from zero to it.
-    @State private var labelWidth: CGFloat = 0
-
-    private var isFocused: Bool { focus == .item(tab) }
-
-    private var state: SidebarItemState {
-        .resolve(isFocused: isFocused, isSelected: isSelected)
-    }
-
-    private var foreground: Color {
-        // `control`, the sidebar's colour: `navigation` is tuned for the system bar's LIGHT glass,
-        // and this bar sits on the same dark frosted panel as the rail.
-        state.usesAccentIcon ? appearanceTheme.palette.control.color : state.iconFallbackColor
-    }
+    private var isFocused: Bool { focus == .item(.profiles) }
 
     var body: some View {
-        HStack(spacing: 0) {
-            icon
-            title
-                .frame(width: isSelected ? (labelWidth > 0 ? labelWidth : nil) : 0, alignment: .leading)
-                .opacity(isSelected ? 1 : 0)
-                .clipped()
+        HStack(spacing: 18) {
+            TimelineView(.everyMinute) { context in
+                Text(context.date, format: .dateTime.hour().minute())
+                    .font(AppType.clock)
+                    .monospacedDigit()
+                    .foregroundStyle(.white.opacity(0.78))
+            }
+            .accessibilityHidden(true)
+            if let user = appState.activeUser {
+                let avatar = SidebarProfileAvatar(user: user)
+                    .frame(width: TopBarMetrics.avatarDiameter, height: TopBarMetrics.avatarDiameter)
+                if switchesProfiles {
+                    avatar
+                        .overlay {
+                            Circle().strokeBorder(.white, lineWidth: 3).padding(-6)
+                                .opacity(isFocused ? 1 : (isSelected ? 0.5 : 0))
+                        }
+                        .contentShape(Circle())
+                        .focusableSurface(barIsFocused || isSelected)
+                        .focused($focus, equals: .item(.profiles))
+                        .stableTap(isFocused: isFocused) { onClick() }
+                        .scaleEffect(isFocused ? 1.1 : 1)
+                        .animation(FocusResponse.card.animation, value: isFocused)
+                        .accessibilityLabel(Text(verbatim: user.name))
+                        .accessibilityAddTraits(isSelected ? .isSelected : [])
+                } else {
+                    avatar.accessibilityHidden(true)
+                }
+            }
         }
-        .padding(.horizontal, TopBarMetrics.itemHorizontalPadding)
-        .frame(height: TopBarMetrics.itemHeight)
-        .fixedSize(horizontal: true, vertical: false)
-        // A hidden full-size copy measures the title even while the visible one is closed.
-        .background(alignment: .leading) {
-            title
-                .hidden()
-                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { labelWidth = $0 }
-        }
-        // Always present and only recoloured: one pill handed between items by matched geometry
-        // jumped to the new item a frame early and dragged the title's position with it (measured).
-        .background(Capsule().fill(state.fill))
-        .contentShape(Capsule())
-        // Only the selected tab takes focus while the bar is cold, so an up-press from the content
-        // lands on it rather than on whichever icon happens to sit above (the sidebar's rule).
-        .focusableSurface(barIsFocused || isSelected)
-        .focused($focus, equals: .item(tab))
-        .stableTap(isFocused: isFocused) {
-            onClick()
-        }
-        .accessibilityLabel(accessibilityTitle)
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
-    }
-
-    @ViewBuilder
-    private var icon: some View {
-        if tab == .profiles, let user = appState.activeUser {
-            SidebarProfileAvatar(user: user, state: state)
-                .frame(width: TopBarMetrics.avatarDiameter, height: TopBarMetrics.avatarDiameter)
-        } else {
-            // .monochrome: "tv" renders hierarchically and would otherwise ignore the colour.
-            Image(systemName: tab.systemImage)
-                .symbolRenderingMode(.monochrome)
-                .font(.callout.weight(.semibold))
-                .foregroundStyle(foreground)
-        }
-    }
-
-    /// Both colours stand in place and only cross-fade. Recolouring one copy as focus arrived rebuilt
-    /// the text, and a rebuilt text lands at its END position at once while the item is still moving
-    /// there, so the title slid in from under the icon (measured with a slowed animation).
-    private var title: some View {
-        ZStack(alignment: .leading) {
-            titleText
-                .foregroundStyle(SidebarItemState.selected.labelColor)
-                .opacity(state == .focused ? 0 : 1)
-            titleText
-                .foregroundStyle(SidebarItemState.focused.labelColor)
-                .opacity(state == .focused ? 1 : 0)
-        }
-        .font(.callout.weight(.semibold))
-        .lineLimit(1)
-        .padding(.leading, TopBarMetrics.labelSpacing)
-        .fixedSize()
-    }
-
-    private var titleText: Text {
-        if tab == .profiles, let user = appState.activeUser {
-            Text(verbatim: user.name)
-        } else {
-            tab.title
-        }
-    }
-
-    private var accessibilityTitle: Text {
-        titleText
+        .shadow(color: .black.opacity(0.4), radius: 6)
+        .frame(height: TopBarMetrics.barHeight)
     }
 }
 #endif

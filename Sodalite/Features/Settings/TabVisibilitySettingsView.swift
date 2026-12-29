@@ -123,7 +123,13 @@ struct TabVisibilitySettingsView: View {
     private var arrangedTabs: (shown: [ShellTab], hidden: [ShellTab]) {
         let apps = AppTab.hideableCases
         let pins = libraryCandidates.map(ShellTab.library)
+        #if os(tvOS)
+        let shown = (draftNavigationStyle ?? appearance.navigationStyle) == .sidebar
+            ? pins.filter(isShown) + apps.map(ShellTab.app).filter(isShown)
+            : TopBarOrder.arrange(apps: apps, pins: pins).filter(isShown)
+        #else
         let shown = pins.filter(isShown) + apps.map(ShellTab.app).filter(isShown)
+        #endif
         let hidden = apps.map(ShellTab.app).filter { !isShown($0) } + pins.filter { !isShown($0) }
         return (TabOrder.arrange(shown, by: editedOrder), hidden)
     }
@@ -150,6 +156,8 @@ struct TabVisibilitySettingsView: View {
         switch tab {
         case .app(let app):
             return !editedTabs.contains(app)
+        case .browse:
+            return true
         case .library(let pin):
             #if os(tvOS) || os(iOS)
             return editedPins.contains(pin.originKey)
@@ -196,6 +204,8 @@ struct TabVisibilitySettingsView: View {
                 var next = editedTabs
                 if show { next.remove(app) } else { next.insert(app) }
                 draft = next
+            case .browse:
+                break
             case .library(let pin):
                 #if os(tvOS) || os(iOS)
                 var next = editedPins
@@ -402,7 +412,7 @@ struct TabVisibilitySettingsView: View {
 
     private func subtitleKey(for tab: ShellTab) -> LocalizedStringKey {
         switch tab {
-        case .library: "settings.tabs.library.opensGrid"
+        case .library, .browse: "settings.tabs.library.opensGrid"
         case .app(let app):
             switch app {
             case .liveTV: "settings.tabs.liveTV.subtitle"

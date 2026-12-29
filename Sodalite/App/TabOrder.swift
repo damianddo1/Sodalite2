@@ -12,6 +12,8 @@ enum TabOrder {
         switch tab {
         case .app(let app): key(for: app)
         case .library(let pin): "library:\(pin.originKey)"
+        // Fixed, like Home: the bar's own tabs keep their place.
+        case .browse: nil
         }
     }
 

@@ -6,6 +6,8 @@ import SwiftUI
 enum ShellTab: Hashable, Sendable {
     case app(AppTab)
     case library(PinnedLibraryTab)
+    /// Everything the server has, in one grid: the Apple TV top bar's Library, Movies and Shows.
+    case browse(BrowseTab)
 
     // So the shells and their policies keep writing `.home` and `.settings`.
     static let home = ShellTab.app(.home)
@@ -37,6 +39,7 @@ enum ShellTab: Hashable, Sendable {
         switch self {
         case .app(let tab): tab.systemImage
         case .library(let library): library.systemImage
+        case .browse(let browse): browse.systemImage
         }
     }
 
@@ -44,7 +47,66 @@ enum ShellTab: Hashable, Sendable {
         switch self {
         case .app(let tab): Text(tab.labelKey)
         case .library(let library): Text(verbatim: library.name)
+        case .browse(let browse): Text(verbatim: browse.title)
         }
+    }
+}
+
+/// The Apple TV top bar's own browse tabs. Not `AppTab`s: that set is what every platform offers
+/// and what the settings and the profile sync store, and these are one bar's way into the grid the
+/// app already had.
+enum BrowseTab: String, Hashable, Sendable, CaseIterable {
+    case library
+    case movies
+    case shows
+
+    /// Movies and Shows already had their word in every language.
+    var title: String {
+        switch self {
+        case .library: String(localized: "tab.library")
+        case .movies: String(localized: "detail.collection.filter.movies")
+        case .shows: String(localized: "detail.collection.filter.shows")
+        }
+    }
+
+    var systemImage: String {
+        switch self {
+        case .library: "books.vertical"
+        case .movies: "film"
+        case .shows: "play.tv"
+        }
+    }
+
+    var itemTypes: [ItemType] {
+        switch self {
+        case .library: [.movie, .series]
+        case .movies: [.movie]
+        case .shows: [.series]
+        }
+    }
+
+    /// Movies and Shows ask exactly what Home's "All Movies" and "All Series" grids ask, so they
+    /// share those grids' cache slot and remembered sort.
+    var rowKey: String {
+        switch self {
+        case .library: "allTitles"
+        case .movies: HomeRowType.allMovies.rawValue
+        case .shows: HomeRowType.allSeries.rawValue
+        }
+    }
+}
+
+/// The order of the Apple TV top bar (DESIGN.md): Home, Search, Library, Movies, Shows, the
+/// viewer's pinned libraries, Discover, then what only some servers have, and Settings last. One
+/// place, because the bar and the settings list that reorders it have to start from the same order.
+enum TopBarOrder {
+    static func arrange(apps: [AppTab], browse: [BrowseTab] = [], pins: [ShellTab] = []) -> [ShellTab] {
+        let leading: [AppTab] = [.home, .search]
+        let trailing: [AppTab] = [.catalog, .liveTV, .music, .downloads, .settings, .profiles]
+        return leading.filter(apps.contains).map(ShellTab.app)
+            + browse.map(ShellTab.browse)
+            + pins
+            + trailing.filter(apps.contains).map(ShellTab.app)
     }
 }
 

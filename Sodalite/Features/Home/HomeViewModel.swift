@@ -69,6 +69,12 @@ final class HomeViewModel {
     var nextAiringLookup: (@Sendable (Int) async throws -> SeerrEpisode?)?
     /// Answers from `nextAiringLookup`, so a refetch of Home does not ask Seerr about every show again.
     var nextAiringCache: [Int: HomeUpcoming.CachedAiring] = [:]
+    /// `feedIdentity` for a screen that has the servers but not this model.
+    static func feedIdentity(sources: [HomeSource], active: CacheIdentity?) -> CacheIdentity? {
+        guard let active else { return nil }
+        return sources.count > 1 ? combinedIdentity(for: sources, userID: active.userID) : active
+    }
+
     /// The home feed's cache slot: the profile's own with one source, a combined one otherwise.
     var feedIdentity: CacheIdentity {
         sources.count > 1 ? Self.combinedIdentity(for: sources, userID: userID) : cacheIdentity

@@ -102,6 +102,15 @@ struct TabRootView: View {
         // The Mac keeps Settings in its own window (Cmd-,), see MacSettingsWindowContent.
         tabs = tabs.filter { $0 != .settings }
         #endif
+        #if os(tvOS)
+        if appearance.navigationStyle != .sidebar {
+            let pins = appearance.pinnedLibraryTabs.filter(pinIsReachable).map(ShellTab.library)
+            return TabOrder.arrange(
+                TopBarOrder.arrange(apps: tabs, browse: BrowseTab.allCases, pins: pins),
+                by: appearance.tabOrder
+            )
+        }
+        #endif
         var shellTabs = tabs.map(ShellTab.app)
         #if os(tvOS) || os(iOS)
         if showsLibraryTabs {
@@ -510,6 +519,12 @@ struct TabRootView: View {
                 #endif
             case .app(let appTab):
                 appTabContent(appTab)
+            case .browse(let browse):
+                #if os(tvOS)
+                browseTabContent(browse)
+                #else
+                EmptyView()
+                #endif
             }
         }
         // Every tab's screens hold the profile they were built for (Live TV captures its user id
@@ -623,6 +638,33 @@ struct TabRootView: View {
             )
         }
         .environment(\.serverSession, session.isActive ? nil : session)
+    }
+    #endif
+
+    #if os(tvOS)
+    /// Library, Movies and Shows: the grid behind Home's "Show All" cards, as a tab of its own, over
+    /// every combined server the way that grid is.
+    private func browseTabContent(_ tab: BrowseTab) -> some View {
+        let userID = appState.activeUser?.id ?? ""
+        let sources = dependencies.homeSources(activeUserID: userID)
+        return ThemeNavigationStack {
+            FilteredGridView(
+                title: tab.title,
+                query: ItemQuery(
+                    includeItemTypes: tab.itemTypes,
+                    sortBy: "SortName",
+                    sortOrder: "Ascending",
+                    limit: 50,
+                    fields: JellyfinEndpoint.homeRowFields
+                ),
+                cacheScope: HomeViewModel.feedIdentity(sources: sources, active: appState.cacheIdentity).map {
+                    FilterCacheScope(key: FilterCacheKey.Home.row(tab.rowKey), identity: $0)
+                },
+                sortScope: appState.profileKey.map { LibrarySortScope.homeRow(tab.rowKey, scope: $0.storageScope) },
+                sources: sources.count > 1 ? sources : nil,
+                isTabRoot: true
+            )
+        }
     }
     #endif
 

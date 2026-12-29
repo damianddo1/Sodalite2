@@ -6,8 +6,9 @@ import CoreGraphics
 /// was built against.
 ///
 /// The system bar did not fit: its glass pill is capped at 1252pt, and six German tabs need about
-/// 1310, so the last one was cut off (project_tabbar_truncation_accepted). Here only the selected
-/// tab carries its title, the others show their icon, which is what makes room for seven.
+/// 1310, so the last one was cut off (project_tabbar_truncation_accepted). Here every
+/// tab carries its title for as long as they fit beside the clock (`widestCapsule`); past that only
+/// the selected one does and the others show their icon.
 enum TopBarMetrics {
     static let barTop: CGFloat = 46
     static let barHeight: CGFloat = 68
@@ -18,16 +19,19 @@ enum TopBarMetrics {
     /// What the bar adds to the safe area of a tab's root page.
     static var contentInset: CGFloat { contentTop - systemSafeTop }
 
-    /// How far the bar has to travel to be fully off screen, for the scroll that carries it away.
+    /// How far the bar has to travel to be fully off screen, for a page that hides it.
     static var travel: CGFloat { barTop + barHeight }
 
     static let panelPadding: CGFloat = 6
     static let itemSpacing: CGFloat = 4
-    static let itemHorizontalPadding: CGFloat = 22
+    static let itemHorizontalPadding: CGFloat = 20
     static var itemHeight: CGFloat { barHeight - panelPadding * 2 }
-    /// Same diameter the sidebar gives its profile avatar, so the two shells show one picture.
-    static let avatarDiameter: CGFloat = 36
-    static let labelSpacing: CGFloat = 12
+    static let avatarDiameter: CGFloat = 48
+    static let labelSpacing: CGFloat = 11
+    /// The clock and the profile picture end where the rows' own margin does.
+    static let cornerInset: CGFloat = 50
+    /// The widest the centred capsule may be and still clear them.
+    static let widestCapsule: CGFloat = 1240
     /// How far a page slides while it fades on a tab switch, towards the side its tab sits on.
     static let pageSlide: CGFloat = 60
 }
