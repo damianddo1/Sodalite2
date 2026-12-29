@@ -73,6 +73,7 @@ struct BrowsePage: View {
         .detailCover(item: $list) { DiscoveryGridView(list: $0) }
         .detailCover(item: $genre) { BrowsePage(kind: .genre(type, $0.name)) }
         .detailCover(item: $grid) { LibraryGridPage(ref: $0) }
+        .fullScreenCover(isPresented: $isPicking) { HelpMePickView() }
         .modifier(DiscoveryPageUpkeep(kind: kind, isCovered: isCovered))
         .onChange(of: pageIsShown) { _, isShown in
             if isShown { keepsLocal = false }
@@ -108,6 +109,10 @@ struct BrowsePage: View {
             HStack(spacing: 28) {
                 PageEntryTile(title: "home.showAll", detail: Text(tab.showAllDetail), systemImage: "square.grid.3x3") {
                     grid = LibraryGridRef(tab: tab, genre: kind.genre)
+                }
+                // Only where the service is answering, and not again inside a genre.
+                if kind.genre == nil, page != nil, !store.hasFailed(kind) {
+                    HelpMePickTile { isPicking = true }
                 }
             }
         }

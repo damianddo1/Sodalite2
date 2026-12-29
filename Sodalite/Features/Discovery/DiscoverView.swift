@@ -6,6 +6,9 @@ struct DiscoverView: View {
     @Environment(\.dependencies) private var dependencies
     @State private var selected: DiscoveryEntry?
     @State private var list: DiscoveryListRef?
+    @State private var isPicking = false
+    @Environment(\.horizontalSizeClass) private var hSizeClass
+    @Environment(\.shellPaysLeadingInset) private var shellPaysLeading
 
     private var store: DiscoveryStore { dependencies.discoveryStore }
 
@@ -24,13 +27,24 @@ struct DiscoverView: View {
             .detailCover(item: $selected) { DiscoveryDestination(entry: $0) }
             .detailCover(item: $list) { DiscoveryGridView(list: $0) }
         }
-        .modifier(DiscoveryPageUpkeep(kind: .discover, isCovered: selected != nil || list != nil))
+        .modifier(DiscoveryPageUpkeep(kind: .discover, isCovered: selected != nil || list != nil || isPicking))
     }
 
     @ViewBuilder
     private func content(_ page: DiscoveryScreenPage) -> some View {
         #if os(tvOS)
-        RowsPage { rows(page) }
+        RowsPage {
+            if !store.hasFailed(.discover) {
+                HelpMePickTile { isPicking = true }
+                    .padding(.leading, LayoutMetrics.current(hSizeClass).rowLeading(shellPaysLeading: shellPaysLeading))
+                    .padding(.vertical, 14)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .focusSection()
+                    .titlePageSection(.hero)
+            }
+            rows(page)
+        }
+        .fullScreenCover(isPresented: $isPicking) { HelpMePickView() }
         #else
         ScrollView(.vertical, showsIndicators: false) {
             LazyVStack(alignment: .leading, spacing: 40) { rows(page) }
