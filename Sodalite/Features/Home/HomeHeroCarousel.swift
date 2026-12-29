@@ -81,7 +81,7 @@ struct HomeHeroCarousel: View {
     #endif
     /// The sidebar shell's rail slot, which the art reaches back under so it fills the screen.
     @Environment(\.shellLeadingSlot) private var leadingSlot
-    @Environment(\.shellPageIsShown) private var pageIsShown
+    @ShellPageIsShown private var pageIsShown
     /// Off while the banner is out of the hierarchy (scrolled away, under the UIKit player).
     @State private var isOnScreen = false
 

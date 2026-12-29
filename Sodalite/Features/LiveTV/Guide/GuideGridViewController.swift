@@ -790,7 +790,7 @@ struct GuideGridContainer: UIViewControllerRepresentable {
 
     @Environment(\.dependencies) private var dependencies
     @Environment(\.appearanceTheme) private var appearanceTheme
-    @Environment(\.shellPageIsShown) private var pageIsShown
+    @ShellPageIsShown private var pageIsShown
 
     func makeUIViewController(context: Context) -> GuideGridViewController {
         let controller = GuideGridViewController(

@@ -42,12 +42,12 @@ extension View {
 private struct ReturnsToTopOnMenu: ViewModifier {
     @Binding var position: ScrollPosition
     let isRoot: Bool
-    @Environment(\.shellBarScrollToTop) private var request
+    @Environment(\.shellPage) private var page
     @Environment(\.shellBarScroll) private var shellBarScroll
     @State private var returning: Task<Void, Never>?
 
     func body(content: Content) -> some View {
-        content.onChange(of: request) {
+        content.onChange(of: page?.toTopRequests) {
             guard isRoot else { return }
             returning?.cancel()
             returning = Task {

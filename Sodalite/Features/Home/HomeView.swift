@@ -70,7 +70,7 @@ struct HomeView: View {
         dependencies.discoveryStore.screenPage(.home, for: appState.cacheIdentity)
     }
 
-    @Environment(\.shellPageIsShown) private var pageIsShown
+    @ShellPageIsShown private var pageIsShown
 
     /// Home is not the screen: covered, playing from a card, or (tvOS) another tab page on top.
     /// Every reload gate and the banner read this one value (audit BRW-201, BRW-R205).

@@ -23,7 +23,7 @@ struct ChannelListView: View {
     /// False while another Live TV segment is on top of this page (the list stays mounted).
     var isActive: Bool = true
 
-    @Environment(\.shellPageIsShown) private var pageIsShown
+    @ShellPageIsShown private var pageIsShown
     @State private var searchText = ""
     @State private var channelSelection: ChannelSelection?
     @State private var isPickingGenre = false

@@ -12,8 +12,12 @@ import SwiftUI
 /// - a tab's page is built the first time it is selected and kept from then on, so walking the bar
 ///   does not rebuild what it passes, and a page keeps its scroll and its stack;
 /// - Menu leaves the content for the bar, then the bar for Home, then the app (`SidebarExitPolicy`).
+///
+/// Walking the bar must cost the pages nothing: the bar's own tab is `barTab`, and `selectedTab`, which
+/// the whole app listens to, follows once the viewer stops.
 struct TopBarShell<Content: View>: View {
     let tabs: [ShellTab]
+    /// The page on screen.
     @Binding var selectedTab: ShellTab
     @ViewBuilder let content: (ShellTab) -> Content
 
@@ -32,34 +36,27 @@ struct TopBarShell<Content: View>: View {
     @State private var chromeHidden: [ShellTab: Bool] = [:]
     /// Not `@State` values: pages write here as they scroll, and only the bar may redraw for it.
     @State private var ride = ShellBarRide()
-    /// Bumped per tab when Menu brings the viewer up to the bar, which the page answers by
-    /// scrolling to its top (see `drivesShellBar`).
-    @State private var scrollToTopRequests: [ShellTab: Int] = [:]
-    /// Bumped per tab when a click on the bar hands focus to the page (see `shellPageFocusRequest`).
-    @State private var pageFocusRequests: [ShellTab: Int] = [:]
-    /// The page on screen. It trails `selectedTab`: while the viewer walks the bar only the droplet
-    /// moves, and the page follows once they stop. Every tab passed used to build and cross-fade its
-    /// whole page, which is what made quick clicks along the bar stutter.
-    @State private var shownTab: ShellTab?
+    /// What each page is told. Not observed here, so telling a page something redraws only that page.
+    @State private var pages = ShellPages()
+    /// The tab the droplet stands on. The page trails it: every tab passed used to build and cross-fade
+    /// its whole page, which is what made quick clicks along the bar stutter.
+    @State private var barTab: ShellTab?
     @State private var pageTask: Task<Void, Never>?
-    /// Longer than the gap between two quick clicks.
-    private var pageRest: Duration { .milliseconds(280) }
-    /// Where the arriving page comes from, see `ShellPageSwitch`.
-    @State private var switchDirection: CGFloat = 0
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var lastFocusMove = Date.now
+
+    private var pickedTab: ShellTab { barTab ?? selectedTab }
 
     private var selectedHidesChrome: Bool { chromeHidden[selectedTab] ?? false }
 
     private var exitOutcome: SidebarExitPolicy.Outcome {
-        SidebarExitPolicy.next(focusIsInRail: focusIsInBar, selectedTab: selectedTab)
+        SidebarExitPolicy.next(focusIsInRail: focusIsInBar, selectedTab: pickedTab)
     }
 
     var body: some View {
-        ZStack(alignment: .top) {
-            ForEach(tabs.filter { builtTabs.contains($0) }, id: \.self) { tab in
-                page(for: tab)
-            }
-        }
+        TopBarPages(
+            tabs: tabs, builtTabs: builtTabs, shownTab: selectedTab, pages: pages, ride: ride,
+            chromeHidden: $chromeHidden, shellFocus: shellFocus, content: content
+        )
         .focusSectionCompat()
         .overlay(alignment: .top) {
             TopBarEdgeFade(ride: ride, tab: selectedTab)
@@ -79,30 +76,31 @@ struct TopBarShell<Content: View>: View {
         }
         .onAppear {
             builtTabs.insert(selectedTab)
-            shownTab = selectedTab
+            pages.show(selectedTab)
+            barTab = selectedTab
         }
+        // Set from outside the bar: a deep link, a tab that went away.
         .onChange(of: selectedTab) { _, tab in
-            pageTask?.cancel()
-            guard focus == .item(tab) else { return show(tab) }
-            pageTask = Task {
-                try? await Task.sleep(for: pageRest)
-                guard !Task.isCancelled else { return }
-                show(tab)
-            }
+            guard !pages[tab].isShown else { return }
+            barTab = tab
+            show(tab)
+        }
+        .task { await preparePages() }
+        .onReceive(NotificationCenter.default.publisher(for: UIFocusSystem.didUpdateNotification)) { _ in
+            lastFocusMove = .now
         }
         .onChange(of: tabs) { _, now in
             builtTabs.formIntersection(now)
         }
         .onChange(of: focus) { _, newValue in
             ride.barHasFocus = newValue != nil
-            focusIsInBar = newValue != nil
+            if focusIsInBar != (newValue != nil) { focusIsInBar = newValue != nil }
+            pages[selectedTab].isEntered = newValue == nil
             // Focus selects, as it did in the system bar.
-            if case .item(let tab) = newValue, tab != selectedTab {
-                selectedTab = tab
-            }
+            if case .item(let tab) = newValue { pick(tab) }
             if newValue == nil, MenuReturn.takesFocusBack(sinceMenu: menuPressed.map { Date.now.timeIntervalSince($0) }) {
                 // One turn later: set inside the engine's own move, it is dropped.
-                Task { focus = .item(selectedTab) }
+                Task { focus = .item(pickedTab) }
             }
         }
         // Menu is ours only while the bar is on screen and there is a step left in the chain; on the
@@ -112,11 +110,11 @@ struct TopBarShell<Content: View>: View {
             case .focusRail:
                 // The system bar scrolled the page back to its top here. Left where it was, the bar
                 // came down over a page still scrolled deep into its rows.
-                scrollToTopRequests[selectedTab, default: 0] += 1
+                pages.requestTop(selectedTab)
                 menuPressed = .now
                 focus = .item(selectedTab)
             case .selectHome:
-                selectedTab = .home
+                pick(.home)
                 focus = .item(.home)
             case .leaveApp:
                 break
@@ -125,47 +123,38 @@ struct TopBarShell<Content: View>: View {
         .focusScope(shellFocus)
     }
 
-    private func show(_ tab: ShellTab) {
+    /// The bar moves at once, the page once the viewer has stopped there.
+    private func pick(_ tab: ShellTab) {
+        guard tab != pickedTab else { return }
+        barTab = tab
         pageTask?.cancel()
-        guard shownTab != tab else { return }
-        switchDirection = shownTab.map { ShellPageSwitch.direction(from: $0, to: tab, in: tabs) } ?? 0
-        withAnimation(ShellPageSwitch.fadeIn) {
-            builtTabs.insert(tab)
-            shownTab = tab
+        pageTask = Task {
+            try? await Task.sleep(for: TopBarMetrics.pageRest)
+            guard !Task.isCancelled else { return }
+            show(tab)
         }
     }
 
-    private func page(for tab: ShellTab) -> some View {
-        let isSelected = tab == selectedTab
-        let isShown = tab == shownTab
-        return content(tab)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            // The room the bar takes, which the page's ROOT claims (see `reservesShellBar`).
-            .environment(\.shellBarInset, TopBarMetrics.contentInset)
-            .environment(\.shellBarScroll, ShellBarScroll(ride: ride, tab: tab))
-            .environment(\.shellBarScrollToTop, scrollToTopRequests[tab] ?? 0)
-            .environment(\.shellPageFocusRequest, pageFocusRequests[tab] ?? 0)
-            .environment(\.shellPageIsShown, isShown)
-            .onPreferenceChange(ShellChromeHiddenKey.self) { hidden in
-                chromeHidden[tab] = hidden
-            }
-            // A kept page stays mounted but leaves the screen and the focus engine. It fades out
-            // towards the side it lies on, and the arriving one fades in from the other.
-            .opacity(isShown ? 1 : 0)
-            .offset(x: slideDistance * ShellPageSwitch.restingSide(of: tab, shown: shownTab, in: tabs))
-            .transition(
-                AnyTransition.opacity.combined(with: .offset(x: slideDistance * switchDirection))
-                    .animation(ShellPageSwitch.fadeIn)
-            )
-            .animation(ShellPageSwitch.animation(isShown: isShown), value: isShown)
-            .allowsHitTesting(isSelected)
-            .accessibilityHidden(!isSelected)
-            // The shell opens on the content, as it did under the system bar.
-            .prefersDefaultFocus(isSelected, in: shellFocus)
+    private func show(_ tab: ShellTab) {
+        pageTask?.cancel()
+        builtTabs.insert(tab)
+        pages.show(tab)
+        pages[tab].isEntered = !focusIsInBar
+        if selectedTab != tab { selectedTab = tab }
     }
 
-    private var slideDistance: CGFloat {
-        reduceMotion ? 0 : TopBarMetrics.pageSlide
+    /// Builds the main pages one by one while the viewer rests, see `ShellPagePreparation`.
+    private func preparePages() async {
+        try? await Task.sleep(for: ShellPagePreparation.firstWait)
+        while !Task.isCancelled {
+            if Date.now.timeIntervalSince(lastFocusMove) > ShellPagePreparation.quiet,
+               !(chromeHidden[selectedTab] ?? false), UIApplication.shared.applicationState == .active {
+                guard let tab = ShellPagePreparation.next(tabs: tabs, built: builtTabs) else { return }
+                pages.prepare(tab)
+                builtTabs.insert(tab)
+            }
+            try? await Task.sleep(for: ShellPagePreparation.wait)
+        }
     }
 
     private var barTabs: [ShellTab] { tabs.filter { $0 != .profiles } }
@@ -173,11 +162,11 @@ struct TopBarShell<Content: View>: View {
     private var bar: some View {
         ZStack {
             TopBarCapsule(
-                tabs: barTabs, selectedTab: selectedTab, barIsFocused: focusIsInBar, ride: ride,
+                tabs: barTabs, selectedTab: pickedTab, barIsFocused: focusIsInBar, ride: ride,
                 focus: $focus, onClick: handFocusToPage
             )
             TopBarCorner(
-                switchesProfiles: tabs.contains(.profiles), isSelected: selectedTab == .profiles,
+                switchesProfiles: tabs.contains(.profiles), isSelected: pickedTab == .profiles,
                 barIsFocused: focusIsInBar, focus: $focus, onClick: { handFocusToPage(.profiles) }
             )
             .frame(maxWidth: .infinity, alignment: .trailing)
@@ -194,11 +183,11 @@ struct TopBarShell<Content: View>: View {
     /// yet, so the press used to be lost. The page comes at once and takes focus when it is there. On
     /// a page already standing the press has moved focus by itself, and this does nothing.
     private func enterArrivingPage() {
-        let tab = selectedTab
+        let tab = pickedTab
         show(tab)
         Task {
             try? await Task.sleep(for: .milliseconds(300))
-            guard focusIsInBar, selectedTab == tab else { return }
+            guard focusIsInBar, pickedTab == tab else { return }
             handFocusToPage(tab)
         }
     }
@@ -209,8 +198,54 @@ struct TopBarShell<Content: View>: View {
     private func handFocusToPage(_ tab: ShellTab) {
         show(tab)
         resetFocus(in: shellFocus)
-        pageFocusRequests[tab, default: 0] += 1
+        pages.requestFocus(tab)
     }
+}
+
+/// Every page built so far, one shown. A view of its own, so the bar's focus and droplet do not reach it.
+private struct TopBarPages<Content: View>: View {
+    let tabs: [ShellTab]
+    let builtTabs: Set<ShellTab>
+    let shownTab: ShellTab
+    let pages: ShellPages
+    let ride: ShellBarRide
+    @Binding var chromeHidden: [ShellTab: Bool]
+    let shellFocus: Namespace.ID
+    let content: (ShellTab) -> Content
+
+    var body: some View {
+        ZStack(alignment: .top) {
+            ForEach(tabs.filter { builtTabs.contains($0) }, id: \.self) { tab in
+                let isShown = tab == shownTab
+                TopBarPageContent(tab: tab, content: content)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    // The room the bar takes, which the page's ROOT claims (see `reservesShellBar`).
+                    .environment(\.shellBarInset, TopBarMetrics.contentInset)
+                    .environment(\.shellBarScroll, ShellBarScroll(ride: ride, tab: tab))
+                    .environment(\.shellPage, pages[tab])
+                    .onPreferenceChange(ShellChromeHiddenKey.self) { hidden in
+                        if chromeHidden[tab] != hidden { chromeHidden[tab] = hidden }
+                    }
+                    // A kept page stays mounted but leaves the screen and the focus engine. It only
+                    // fades: a page that slides works out the place of every card on it again, every frame.
+                    .opacity(isShown ? 1 : 0)
+                    .animation(isShown ? TopBarMetrics.pageFadeIn : TopBarMetrics.pageFadeOut, value: isShown)
+                    .transition(.opacity.animation(TopBarMetrics.pageFadeIn))
+                    .allowsHitTesting(isShown)
+                    .accessibilityHidden(!isShown)
+                    // The shell opens on the content, as it did under the system bar.
+                    .prefersDefaultFocus(isShown, in: shellFocus)
+            }
+        }
+    }
+}
+
+/// Keeps a page from being put together again when another one is shown.
+private struct TopBarPageContent<Content: View>: View {
+    let tab: ShellTab
+    let content: (ShellTab) -> Content
+
+    var body: some View { content(tab) }
 }
 
 /// The capsule: one piece of glass, the tabs on it, and the droplet that slides between them. Split
@@ -383,20 +418,10 @@ extension EnvironmentValues {
     @Entry var shellBarScroll: ShellBarScroll?
     /// How Home's banner says which backdrop the page should wear.
     @Entry var showsHeroBackdrop: (URL?) -> Void = { _ in }
-    /// Changes when the top bar asks the page under it to scroll back to its top.
-    @Entry var shellBarScrollToTop = 0
-    /// Changes when a click on the top bar hands focus to the page. The shell's focus reset only
-    /// reaches SwiftUI views, so a page whose first stop is UIKit (the search keyboard) takes it here.
-    @Entry var shellPageFocusRequest = 0
     /// The room the top bar takes above a tab's root page, zero everywhere else. Claimed once, by
     /// the page's root, and zeroed for everything inside it, so a pushed screen, a sheet or a cover
     /// never inherits it.
     @Entry var shellBarInset: CGFloat = 0
-    /// False while a kept tab page sits hidden behind the one on screen. Kept pages stay mounted,
-    /// so anything that animates on a clock (the Home banner's dwell line) has to stop by itself:
-    /// it otherwise drew every frame under the other tabs, about 7% of the main thread while idle
-    /// on Settings in a tvOS simulator trace.
-    @Entry var shellPageIsShown = true
 }
 
 extension View {

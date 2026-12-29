@@ -1,4 +1,4 @@
-import CoreGraphics
+import SwiftUI
 
 /// The tvOS top bar Sodalite draws itself. Its place on screen is the system bar's, measured in the
 /// tvOS 26 simulator with XCUITest (2026-10-21): the bar's frame at y=46, 68pt tall, and a tab's
@@ -32,6 +32,9 @@ enum TopBarMetrics {
     static let cornerInset: CGFloat = 50
     /// The widest the centred capsule may be and still clear them.
     static let widestCapsule: CGFloat = 1240
-    /// How far a page slides while it fades on a tab switch, towards the side its tab sits on.
-    static let pageSlide: CGFloat = 60
+    /// How long the droplet has to stand on a tab before its page comes. Quick clicks pass it.
+    static let pageRest: Duration = .milliseconds(150)
+    /// The leaving page is nearly gone before the arriving one shows, or the two stand over each other.
+    static let pageFadeOut = Animation.easeOut(duration: 0.1)
+    static let pageFadeIn = Animation.easeOut(duration: 0.18).delay(0.05)
 }

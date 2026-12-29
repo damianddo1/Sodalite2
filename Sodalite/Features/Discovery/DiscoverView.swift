@@ -109,7 +109,8 @@ struct DiscoveryPageUpkeep: ViewModifier {
     @Environment(\.appState) private var appState
     @Environment(\.dependencies) private var dependencies
     @Environment(\.scenePhase) private var scenePhase
-    @Environment(\.shellPageIsShown) private var pageIsShown
+    @ShellPageIsShown private var pageIsShown
+    @Environment(\.shellPage) private var page
     @State private var hasChanges = false
 
     private var store: DiscoveryStore { dependencies.discoveryStore }
@@ -118,8 +119,8 @@ struct DiscoveryPageUpkeep: ViewModifier {
     func body(content: Content) -> some View {
         content
             .onAppear {
-                // Every tab page is built once and kept, so this is a first showing or none at all.
-                guard pageIsShown else { return }
+                // Every tab page is built once and kept, so this is a first showing, or getting ready for it.
+                guard pageIsShown || page?.isPrepared == true else { return }
                 store.pageAppears(kind, for: appState.cacheIdentity)
             }
             .onChange(of: appState.cacheIdentity) { _, identity in

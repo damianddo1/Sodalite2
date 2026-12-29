@@ -54,6 +54,9 @@ extension View {
     /// Draws a row's cards only near the screen. The row itself is always there, for the focus: a held
     /// Down or Up stops for good where it finds no next row, and in a lazy stack that was after three
     /// or four. Drawn in full, the rows of one page took over 200 MB more and opened slower.
+    ///
+    /// On a page behind the one on screen only the drawn rows stay: every focus move costs time for each
+    /// card there is, seen or not.
     func drawnNearScreen() -> some View { modifier(DrawnNearScreen()) }
 }
 
@@ -66,6 +69,9 @@ private struct DrawnNearScreen: ViewModifier {
     @State private var height = usualHeight
     /// Between this row and the screen.
     @State private var rowsAway: Int?
+    @ShellPageReady private var page
+    /// It has stood here before.
+    @State private var opened = false
 
     func body(content: Content) -> some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -85,11 +91,18 @@ private struct DrawnNearScreen: ViewModifier {
             if rowsAway == 0 { isThere = true }
             if isThere { draw() }
         }
-        .task {
-            // One after the other once the page stands, so that opening it stays smooth.
-            guard !isThere else { return }
-            try? await Task.sleep(for: .milliseconds(300 + (rowsAway ?? 0) * 60))
+        .task(id: page) {
+            if page == .behind {
+                try? await Task.sleep(for: ShellPageReadiness.letsGoAfter)
+                if !Task.isCancelled, !isDrawn { isThere = false }
+                return
+            }
+            guard page == .entered, !isThere else { return }
+            // One after the other, the nearest first, so that opening and entering it stay smooth.
+            try? await Task.sleep(for: .milliseconds((opened ? 0 : 300) + (rowsAway ?? 0) * 60))
+            guard !Task.isCancelled else { return }
             isThere = true
+            opened = true
             draw()
         }
     }

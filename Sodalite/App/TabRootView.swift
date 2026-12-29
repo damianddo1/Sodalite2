@@ -415,12 +415,14 @@ struct TabRootView: View {
                     "[ProfileSettings] the shell changed after the switch from \(origin.fingerprint), landing on Home")
             }
         }
-        .onChange(of: selectedTab) { _, _ in
-            // The viewer moved, so the switch is over: a later tab change is theirs, not its.
-            switchOrigin = nil
-            // A profile forgotten on the profile tab changes no identity, so the count is re-read
-            // on the way out, and the tab goes once only one profile is left.
-            refreshRememberedProfileCount()
+        .background {
+            TabSelectionWatcher(selection: $selectedTab) {
+                // The viewer moved, so the switch is over: a later tab change is theirs, not its.
+                switchOrigin = nil
+                // A profile forgotten on the profile tab changes no identity, so the count is re-read
+                // on the way out, and the tab goes once only one profile is left.
+                refreshRememberedProfileCount()
+            }
         }
         .onChange(of: appState.profileKey) { old, new in
             if ProfileShellLayout.switchResetsSettings(
@@ -600,7 +602,7 @@ struct TabRootView: View {
                     .reservesShellChrome()
             }
             #else
-            LiveTVTabView(isTabSelected: selectedTab == .liveTV, capableServerIDs: liveTVServerIDs)
+            LiveTVShellPage(capableServerIDs: liveTVServerIDs)
                 .reservesShellBar()
             #endif
         case .catalog:
@@ -691,3 +693,28 @@ struct TabRootView: View {
     }
     #endif
 }
+
+/// Tells of a new tab without `TabRootView` reading the selection itself: it would then be put together
+/// again, with every page it holds, at each tab switch.
+private struct TabSelectionWatcher: View {
+    @Binding var selection: ShellTab
+    let onChange: () -> Void
+
+    var body: some View {
+        Color.clear
+            .accessibilityHidden(true)
+            .onChange(of: selection) { _, _ in onChange() }
+    }
+}
+
+#if os(tvOS)
+/// Live TV with its clocks running only while it is the page on screen (#96).
+private struct LiveTVShellPage: View {
+    let capableServerIDs: [String]
+    @ShellPageIsShown private var isShown
+
+    var body: some View {
+        LiveTVTabView(isTabSelected: isShown, capableServerIDs: capableServerIDs)
+    }
+}
+#endif

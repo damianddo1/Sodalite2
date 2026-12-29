@@ -18,7 +18,7 @@ struct BrowsePage: View {
 
     @Environment(\.appState) private var appState
     @Environment(\.dependencies) private var dependencies
-    @Environment(\.shellPageIsShown) private var pageIsShown
+    @ShellPageIsShown private var pageIsShown
     @Environment(\.horizontalSizeClass) private var hSizeClass
     @Environment(\.shellPaysLeadingInset) private var shellPaysLeading
 

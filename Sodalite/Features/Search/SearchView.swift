@@ -6,7 +6,7 @@ struct SearchView: View {
     @Environment(\.horizontalSizeClass) private var hSizeClass
     @Environment(\.shellPaysLeadingInset) private var shellPaysLeading
     @Environment(\.shellBarInset) private var shellBarInset
-    @Environment(\.shellPageFocusRequest) private var pageFocusRequest
+    @Environment(\.shellPage) private var shellPage
     private var metrics: LayoutMetrics { LayoutMetrics.current(hSizeClass) }
     /// The edge the section headings and their rows share with every other tab (Sodalite#140).
     private var leadingInset: CGFloat { metrics.rowLeading(shellPaysLeading: shellPaysLeading) }
@@ -307,7 +307,7 @@ struct SearchView: View {
             isScrolled = scrolled
         }
         .drivesShellBar()
-        .background(SearchKeyboardFocuser(request: pageFocusRequest))
+        .background(SearchKeyboardFocuser(request: shellPage?.focusRequests ?? 0))
         #else
         if isEmpty {
             emptyState(vm: vm)
