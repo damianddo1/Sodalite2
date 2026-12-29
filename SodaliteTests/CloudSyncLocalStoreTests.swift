@@ -214,7 +214,7 @@ struct CloudSyncLocalStoreTests {
             background: "futureBackground"
         ) { container, defaults in
             let appearance = container.appearancePreferences
-            #expect(appearance.accentChoice == .systemBlue)
+            #expect(appearance.accentChoice == .nexusOrange)
             #expect(appearance.backgroundStyle == .graphiteGlass)
             #expect(appearance.resolvedTheme(isSupporter: true) == .default)
 

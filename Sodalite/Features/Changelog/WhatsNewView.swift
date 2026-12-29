@@ -144,9 +144,9 @@ private struct HighlightRow: View {
     private var tintForKind: Color {
         // Fixed status colours, not the user's accent: these are status indicators, not brand surfaces.
         switch highlight.kind {
-        case .new: return .blue
+        case .new: return Color.Theme.nexusOrange
         case .improve: return .green
-        case .fix: return .orange
+        case .fix: return Color.Theme.nexusAmber
         }
     }
 }

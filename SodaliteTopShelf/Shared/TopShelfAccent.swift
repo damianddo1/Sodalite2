@@ -10,9 +10,9 @@ import Foundation
 enum TopShelfAccent {
     nonisolated static let defaultsKey = "topshelf.accentHex"
 
-    /// systemBlue, matching AccentPreset.systemBlue's control colour. Used before the app has
+    /// Nexus Orange, the control colour of the app's default accent. Used before the app has
     /// ever written a value, which is every install that predates this feature.
-    nonisolated static let fallback: UInt32 = 0x007AFF
+    nonisolated static let fallback: UInt32 = NexusPalette.orange
 
     nonisolated static func read() -> UInt32 {
         guard let defaults = UserDefaults(suiteName: TopShelfCachePolicy.appGroup),

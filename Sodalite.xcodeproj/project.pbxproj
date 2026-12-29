@@ -1323,6 +1323,7 @@
 		7F7AE47B62943C8742F065E5 /* ServerSwitchResumeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7F32B40C7469D099A08AE6FD /* ServerSwitchResumeTests.swift */; };
 		7F8116A89049983C4CA1F718 /* HomeViewModel+Precompute.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A86E2E8EDE527526ABF2C0E /* HomeViewModel+Precompute.swift */; };
 		7F8D69272E4B31AB180A4175 /* AccentHexTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0AA7C1151582396C5358E6 /* AccentHexTests.swift */; };
+		C5F1499045D718F80B0D9D9A /* NexusAccentMigrationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A23FC34A006EF2F2A0A890E6 /* NexusAccentMigrationTests.swift */; };
 		841421B45F152CF8E0313536 /* NexusLoaderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 88D84217BA9EC256D0A2FD78 /* NexusLoaderTests.swift */; };
 		7FD848A2EF7366D2AD517E46 /* PlayerPiPController.swift in Sources */ = {isa = PBXBuildFile; fileRef = C06A68BD50E0DF719FEB9553 /* PlayerPiPController.swift */; };
 		7FD8E4305A33C735D6C86FB7 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 96DEE022060CA00DACCEFDD6 /* Assets.xcassets */; };
@@ -3537,6 +3538,7 @@
 		A95BAA514256C1B35106C5D5 /* MacSettingsWindow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacSettingsWindow.swift; sourceTree = "<group>"; };
 		A9D6CE6B4D4210D71EF5097F /* DetailSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DetailSession.swift; sourceTree = "<group>"; };
 		AA0AA7C1151582396C5358E6 /* AccentHexTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccentHexTests.swift; sourceTree = "<group>"; };
+		A23FC34A006EF2F2A0A890E6 /* NexusAccentMigrationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NexusAccentMigrationTests.swift; sourceTree = "<group>"; };
 		88D84217BA9EC256D0A2FD78 /* NexusLoaderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NexusLoaderTests.swift; sourceTree = "<group>"; };
 		AA46CA9FFF62E14F69958428 /* CloudSyncRecoveryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CloudSyncRecoveryTests.swift; sourceTree = "<group>"; };
 		AAE600317E4CE08B98B64D44 /* MultiviewHostController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MultiviewHostController.swift; sourceTree = "<group>"; };
@@ -4289,6 +4291,7 @@
 				98AD611609B558446EBE5DF6 /* AccentButtonContrastTests.swift */,
 				DF24283A4B70A470FDB40EBC /* AccentChipLiftTests.swift */,
 				AA0AA7C1151582396C5358E6 /* AccentHexTests.swift */,
+				A23FC34A006EF2F2A0A890E6 /* NexusAccentMigrationTests.swift */,
 				88D84217BA9EC256D0A2FD78 /* NexusLoaderTests.swift */,
 				25E45C5B4B6301A984B2A308 /* ActiveProfileRemovalTests.swift */,
 				50E687D18AF11372EF4F514D /* AlbumHeaderCenteringTests.swift */,
@@ -7455,6 +7458,7 @@
 				9FF25C07B11EDB08912D8631 /* AccentButtonContrastTests.swift in Sources */,
 				5AC69A653711AF54C14B2644 /* AccentChipLiftTests.swift in Sources */,
 				7F8D69272E4B31AB180A4175 /* AccentHexTests.swift in Sources */,
+				C5F1499045D718F80B0D9D9A /* NexusAccentMigrationTests.swift in Sources */,
 				841421B45F152CF8E0313536 /* NexusLoaderTests.swift in Sources */,
 				0B435D1509690C19B48B628C /* ActiveProfileRemovalTests.swift in Sources */,
 				E86A99F73AD1632A8319B642 /* AlbumHeaderCenteringTests.swift in Sources */,

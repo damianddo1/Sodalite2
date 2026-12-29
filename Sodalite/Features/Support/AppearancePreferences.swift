@@ -121,6 +121,8 @@ final class AppearancePreferences {
 
     private enum Keys {
         static let accentChoice = "appearance.accentChoice"
+        /// Set once System Blue has been read as the old default and turned into Nexus Orange here.
+        static let nexusOrangeAdopted = "appearance.nexusOrangeAdopted"
         static let backgroundStyle = "appearance.backgroundStyle"
         static let showContentLogos = "appearance.showContentLogos"
         static let continueWatchingImage = "appearance.continueWatchingImage"
@@ -390,8 +392,8 @@ final class AppearancePreferences {
     init(keyspace store: PreferenceKeyspace, device: DevicePreferences) {
         self.store = store
         self.device = device
-        let rawAccent = store.string(forKey: Keys.accentChoice) ?? AccentPreset.systemBlue.rawValue
-        self.accentChoice = AccentPreset(rawValue: rawAccent) ?? .systemBlue
+        Self.adoptNexusOrangeOnce(in: store)
+        self.accentChoice = store.string(forKey: Keys.accentChoice).flatMap(AccentPreset.init(rawValue:)) ?? .nexusOrange
         let rawBackground = store.string(forKey: Keys.backgroundStyle)
         self.backgroundStyle = rawBackground.flatMap(BackgroundStyle.init(rawValue:))
             ?? .graphiteGlass
@@ -432,6 +434,16 @@ final class AppearancePreferences {
             store.defaults.set(unknown.isEmpty ? nil : unknown, forKey: store.fullKey(Keys.hiddenTabsFromNewerBuilds))
             store.defaults.set(hiddenTabs.map(\.rawValue).sorted(), forKey: store.fullKey(Keys.hiddenTabs))
         }
+    }
+
+    /// System Blue was the default before Nexus Orange, so a stored one may never have been a choice.
+    /// It is turned once per profile; whoever picks blue again after that keeps it. Written past
+    /// `onWrite`: it is not an edit by the viewer.
+    private static func adoptNexusOrangeOnce(in store: PreferenceKeyspace) {
+        guard store.object(forKey: Keys.nexusOrangeAdopted) == nil else { return }
+        store.defaults.set(true, forKey: store.fullKey(Keys.nexusOrangeAdopted))
+        guard store.string(forKey: Keys.accentChoice) == AccentPreset.systemBlue.rawValue else { return }
+        store.defaults.set(AccentPreset.nexusOrange.rawValue, forKey: store.fullKey(Keys.accentChoice))
     }
 
     /// `scope` nil is the unprefixed legacy space. Without a `device`, one is built over the same

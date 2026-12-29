@@ -8,7 +8,7 @@ struct SeerrStatusBadge: View {
         if compact {
             Image(systemName: status.systemImage)
                 .font(.caption)
-                .foregroundStyle(.white)
+                .foregroundStyle(status.labelColor)
                 .padding(6)
                 .background(status.color, in: Circle())
         } else {
@@ -20,7 +20,7 @@ struct SeerrStatusBadge: View {
                 Image(systemName: status.systemImage)
                     .font(.caption)
             }
-            .foregroundStyle(.white)
+            .foregroundStyle(status.labelColor)
             .padding(.horizontal, 10)
             .padding(.vertical, 4)
             .background(status.color, in: Capsule())
@@ -41,7 +41,7 @@ struct SeerrEffectiveRequestBadge: View {
             Image(systemName: icon)
                 .font(.caption)
         }
-        .foregroundStyle(.white)
+        .foregroundStyle(labelColor)
         .padding(.horizontal, 10)
         .padding(.vertical, 4)
         .background(color, in: Capsule())
@@ -108,14 +108,19 @@ struct SeerrEffectiveRequestBadge: View {
 
     private var color: Color {
         switch effective {
-        case .pending: return .orange
-        case .declined: return .red
-        case .failed: return .red
-        case .approved: return .green
-        case .processing: return .blue
-        case .partiallyAvailable: return .teal
+        // Asked for or on the way: one colour, told apart by the word and the icon.
+        case .pending, .approved, .processing: return Color.Theme.nexusOrange
+        case .partiallyAvailable: return Color.Theme.nexusAmber
         case .available: return .green
+        case .declined, .failed: return .red
         case .removed: return .gray
+        }
+    }
+
+    private var labelColor: Color {
+        switch effective {
+        case .pending, .approved, .processing, .partiallyAvailable: return Color.Theme.nexusInk
+        case .available, .declined, .failed, .removed: return .white
         }
     }
 }

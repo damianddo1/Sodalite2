@@ -7,7 +7,7 @@ import SwiftUI
 struct CatalogSeasonTab: View {
     let season: SeerrSeason
     let isViewed: Bool
-    /// Pipeline status, `nil` when no request exists. Kept distinct (available=green check, processing=blue, pending=orange clock) so "ready to play" reads differently from "waiting for admin approval".
+    /// Pipeline status, `nil` when no request exists. Kept distinct (available=green check, processing=orange arrows, pending=orange clock) so "ready to play" reads differently from "waiting for admin approval".
     let availabilityStatus: SeerrMediaStatus?
     let action: () -> Void
 

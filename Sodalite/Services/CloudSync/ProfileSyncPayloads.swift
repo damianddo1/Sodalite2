@@ -279,6 +279,9 @@ struct ProfileAppearancePayload: Codable, Equatable {
     var tabOrder: [String]? = nil
     /// nil from a build without the Continue Watching size, unapplied for the same reason.
     var continueWatchingSize: String? = nil
+    /// Set by every build that has Nexus Orange. Without it, System Blue may only be the old default
+    /// of the sender, and is read as the default of today.
+    var knowsNexusOrange: Bool? = nil
 }
 
 extension ProfileAppearancePayload {
@@ -311,13 +314,16 @@ extension ProfileAppearancePayload {
             uprightArtwork: a.uprightArtwork.rawValue,
             showPosterRating: a.showPosterRating,
             tabOrder: a.tabOrder,
-            continueWatchingSize: a.continueWatchingSize.rawValue
+            continueWatchingSize: a.continueWatchingSize.rawValue,
+            knowsNexusOrange: true
         )
     }
 
     @MainActor
     func apply(to a: AppearancePreferences) {
-        if let accent = AppearancePreferences.AccentChoice(rawValue: accentChoice) { a.accentChoice = accent }
+        if let accent = AppearancePreferences.AccentChoice(rawValue: accentChoice) {
+            a.accentChoice = accent == .systemBlue && knowsNexusOrange != true ? .nexusOrange : accent
+        }
         if let background = BackgroundStyle(rawValue: backgroundStyle) { a.backgroundStyle = background }
         a.showContentLogos = showContentLogos
         a.continueWatchingImage = AppearancePreferences.ContinueWatchingImage(rawValue: continueWatchingImage) ?? a.continueWatchingImage

@@ -89,6 +89,14 @@ extension Color {
         /// higher (0.92 / 0.95) and keep their own literal.
         static let scrimHeavy = Color.black.opacity(0.85)
 
+        // MARK: Nexus
+
+        /// The main accent, for labels that keep their colour whatever accent is chosen.
+        static let nexusOrange = RGBColor(hex: NexusPalette.orange).color
+        static let nexusAmber = RGBColor(hex: NexusPalette.amber).color
+        /// Text and glyphs on solid orange or amber.
+        static let nexusInk = RGBColor(hex: NexusPalette.ink).color
+
         // MARK: Status
         //
         // Error TEXT keeps plain `.red`: that is SwiftUI's own semantic for it and a token adds a

@@ -32,7 +32,9 @@ struct ProfileSyncPayloadsTests {
 
     @Test func everyProfileAppearanceSettingIsInItsPayload() {
         let store = AppearancePreferences(store: scratch("ap"))
-        #expect(storedSettingNames(of: store) == fields(ProfileAppearancePayload(collecting: store, stamp: .distantPast)))
+        // `knowsNexusOrange` is no setting: it tells a chosen System Blue from the old default.
+        #expect(storedSettingNames(of: store)
+            == fields(ProfileAppearancePayload(collecting: store, stamp: .distantPast)).subtracting(["knowsNexusOrange"]))
     }
 
     @Test func aProfilePayloadRoundTripsIntoAnotherProfile() throws {

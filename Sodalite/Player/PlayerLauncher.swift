@@ -40,7 +40,7 @@ struct PlayerLauncher: UIViewControllerRepresentable {
     var downloadStore: DownloadStore?
     /// Read here, on the SwiftUI side, because a UIHostingController inside the UIKit modal starts
     /// from a BLANK environment: every `\.appearanceTheme` read below it silently falls back to
-    /// `ResolvedAppearanceTheme.default`, which is system blue.
+    /// `ResolvedAppearanceTheme.default`, which is Nexus Orange.
     @Environment(\.appearanceTheme) private var appearanceTheme
 
     /// Read here for the same reason as the theme above: below the UIKit modal there is no

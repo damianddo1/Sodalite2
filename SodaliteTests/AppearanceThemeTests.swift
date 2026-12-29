@@ -4,11 +4,11 @@ import Testing
 
 @Suite("Appearance theme")
 struct AppearanceThemeTests {
-    @Test("catalog has three free and twenty supporter accents")
+    @Test("catalog has five free and twenty supporter accents")
     func catalogMembership() {
-        #expect(AccentPreset.allCases.filter { $0.tier == .free }.count == 4)
+        #expect(AccentPreset.allCases.filter { $0.tier == .free }.count == 5)
         #expect(AccentPreset.allCases.filter { $0.tier == .supporter }.count == 20)
-        #expect(Set(AccentPreset.allCases.map(\.rawValue)).count == 24)
+        #expect(Set(AccentPreset.allCases.map(\.rawValue)).count == 25)
         for preset in AccentPreset.allCases {
             #expect(preset.category.presets.contains(preset))
         }
@@ -25,6 +25,7 @@ struct AppearanceThemeTests {
 
     @Test("legacy raw identifiers resolve to approved presets", arguments: [
         ("system", AccentPreset.systemBlue),
+        ("nexus", .nexusOrange),
         ("gold", .champagne),
         ("sunset", .apricot),
         ("rose", .blush),
@@ -122,7 +123,7 @@ struct AppearanceThemeTests {
             storedBackground: .oledBlack,
             isSupporter: false
         )
-        #expect(premiumAccent.accent == .systemBlue)
+        #expect(premiumAccent.accent == .nexusOrange)
         #expect(premiumAccent.background == .oledBlack)
 
         let premiumBackground = AppearanceThemeResolver.resolve(
@@ -180,6 +181,7 @@ struct AppearanceThemeTests {
             String(localized: "appearance.category.cinematic", defaultValue: "Cinematic")
         ])
         #expect(AccentPreset.allCases.map(\.title) == [
+            String(localized: "appearance.accent.nexusOrange", defaultValue: "Nexus Orange"),
             String(localized: "appearance.accent.system", defaultValue: "System Blue"),
             String(localized: "appearance.accent.orange", defaultValue: "Orange"),
             String(localized: "appearance.accent.violet", defaultValue: "Violet"),

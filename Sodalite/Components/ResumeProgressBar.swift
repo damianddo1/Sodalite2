@@ -168,7 +168,7 @@ struct ResumeProgressBar: View {
                 GeometryReader { geo in
                     Capsule()
                         // .tint reads the WindowGroup tint and follows supporter state. Never
-                        // Color.accentColor, which is the static asset (hard-coded blue).
+                        // Color.accentColor, which is the static asset (always the default accent).
                         .fill(.tint)
                         .frame(width: geo.size.width * min(max(fraction, 0), 1))
                 }
