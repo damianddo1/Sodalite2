@@ -71,11 +71,13 @@ struct FilteredGridView: View {
     @State private var jumpTask: Task<Void, Never>?
     @State private var gridLetter: String?
     @State private var rejectedLetter: (letter: String, attempt: Int)?
-    /// A committed jump's slot. Leaving the rail to the left also moves focus geometrically, and
-    /// that move lands after ours, so for half a second any other arrival is sent back here.
-    @State private var pendingFocusSlot: Int?
-    /// The same redirect for the in-memory grids, keyed by item.
-    @State private var pendingFocusKey: String?
+    #if os(tvOS)
+    /// A committed jump's title, which the grid takes the focus to.
+    @State private var focusRequest: GridFocusRequest?
+    /// Neither is read while drawing, so writing them redraws nothing.
+    @State private var focusedPosition: Int?
+    @State private var letterSlots: [String: Int]?
+    #endif
     /// A letter resolved before the server total, landed once it arrives (Sodalite#203).
     @State private var heldLanding: (raw: Int, letter: String, commit: Bool)?
     @State private var scrollPosition = ScrollPosition()
@@ -288,43 +290,7 @@ struct FilteredGridView: View {
                         .frame(maxWidth: .infinity, minHeight: 400)
                     } else {
                         let style = cardStyle
-                        LazyVGrid(columns: [
-                            GridItem(
-                                .adaptive(minimum: columnMinimum),
-                                spacing: columnSpacing
-                            )
-                        ], spacing: metrics.gridSpacing) {
-                            if usesSparseGrid {
-                                ForEach(store.visibleIndices, id: \.self) { index in
-                                    sparseCell(index, style: style)
-                                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
-                                            if gridGeometry.cellHeight != height { gridGeometry.cellHeight = height }
-                                        }
-                                        .onAppear { store.slotAppeared(index) }
-                                        .onDisappear { store.slotDisappeared(index) }
-                                }
-                            } else {
-                            ForEach(items, id: \.originKey) { item in
-                                Button {
-                                    open(item)
-                                } label: {
-                                    MediaCard(
-                                        item: item,
-                                        imageURL: gridImageURL(for: item, style: style),
-                                        style: style,
-                                        isFocused: focusedItemID == item.originKey
-                                    )
-                                }
-                                .buttonStyle(GridCardButtonStyle())
-                                .focused($focusedItemID, equals: item.originKey)
-                                .mediaContextMenu(for: item) { open($0) }
-                                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
-                                    if gridGeometry.cellHeight != height { gridGeometry.cellHeight = height }
-                                }
-                                .onAppear { loadMoreIfNeeded(after: item) }
-                            }
-                            }
-                        }
+                        titleGrid(style: style)
                         .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.gridSpace)) } action: { frame in
                             gridGeometry.gridTop = frame.minY
                             gridGeometry.gridWidth = frame.width
@@ -465,6 +431,7 @@ struct FilteredGridView: View {
         }
         #if os(tvOS)
         .task(id: letterKey) { await findLetters() }
+        .onChange(of: store.loadedRevision) { showLetter() }
         .task {
             // Ready before its menu is opened: a list that grows under the focus is hard to use.
             if usesFilterBar, facets == nil, !facetsLoading { await loadFacets() }
@@ -482,8 +449,6 @@ struct FilteredGridView: View {
             jumpTask?.cancel()
             gridLetter = nil
             rejectedLetter = nil
-            pendingFocusSlot = nil
-            pendingFocusKey = nil
             heldLanding = nil
         }
         .onChange(of: store.knowsTotal) { _, knows in
@@ -492,22 +457,10 @@ struct FilteredGridView: View {
             land(on: held.raw, letter: held.letter, commit: held.commit)
         }
         .onChange(of: focusedSlot) { _, slot in
-            if let target = pendingFocusSlot, let slot {
-                if slot != target {
-                    // Set inside the engine's own transition the assignment is dropped; one turn
-                    // of the main actor later it sticks.
-                    Task { focusedSlot = target }
-                    return
-                }
-            }
             guard let slot, let item = store.item(at: slot) else { return }
             gridLetter = AlphabetIndex.letter(for: item.sortName ?? item.name)
         }
         .onChange(of: focusedItemID) { _, key in
-            if let target = pendingFocusKey, let key, key != target {
-                Task { focusedItemID = target }
-                return
-            }
             guard let key, let item = items.first(where: { $0.originKey == key }) else { return }
             gridLetter = AlphabetIndex.letter(for: item.sortName ?? item.name)
         }
@@ -639,6 +592,110 @@ struct FilteredGridView: View {
         AlphabetIndex.showsRail(sortKey: sort.key, total: usesSparseGrid ? store.slots.count : items.count)
     }
 
+    #if os(tvOS)
+    private func titleGrid(style: MediaCardStyle) -> some View {
+        let positions = usesSparseGrid ? store.visibleIndices : []
+        let size = metrics.size(for: style)
+        let scale = dependencies.appearancePreferences.cardScale
+        return PosterGrid(
+            count: usesSparseGrid ? positions.count : items.count,
+            columns: max(1, GridScrollGeometry.columns(
+                width: gridGeometry.gridWidth, minimum: columnMinimum, spacing: columnSpacing)),
+            columnSpacing: columnSpacing, rowSpacing: metrics.gridSpacing,
+            cellHeight: gridGeometry.cellHeight, cardWidth: size.width * scale,
+            request: focusRequest,
+            item: { usesSparseGrid ? store.item(at: positions[$0]) : items[$0] },
+            onDrawn: { drawn($0, positions: positions) },
+            onFocus: { position in
+                focusedPosition = position
+                showLetter()
+            },
+            onSelect: open
+        ) { item, isFocused, isPassing in
+            if let item, !isPassing {
+                MediaCard(item: item, imageURL: gridImageURL(for: item, style: style), style: style, isFocused: isFocused)
+            } else {
+                PlaceholderCard(style: style, isFocused: isFocused, title: item?.name)
+            }
+        }
+        // One card, never shown, says how tall they all are.
+        .background(alignment: .topLeading) {
+            PlaceholderCard(style: style, isFocused: false)
+                .hidden()
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { gridGeometry.cellHeight = $0 }
+        }
+    }
+
+    /// The strip follows the focus, also over titles that are still on their way.
+    private func showLetter() {
+        guard let position = focusedPosition else { return }
+        if let item = item(atPosition: position) {
+            gridLetter = AlphabetIndex.letter(for: item.sortName ?? item.name)
+        } else if let letterSlots, store.visibleIndices.indices.contains(position),
+                  let letter = AlphabetIndex.letter(
+                    atSlot: store.visibleIndices[position], in: letterSlots, descending: sort.descending) {
+            gridLetter = letter
+        }
+    }
+
+    private func item(atPosition position: Int) -> JellyfinItem? {
+        guard usesSparseGrid else { return items.indices.contains(position) ? items[position] : nil }
+        return store.visibleIndices.indices.contains(position) ? store.item(at: store.visibleIndices[position]) : nil
+    }
+
+    private func drawn(_ now: Range<Int>, positions: [Int]) {
+        guard usesSparseGrid else {
+            if let last = now.last, items.indices.contains(last) { loadMoreIfNeeded(after: items[last]) }
+            return
+        }
+        store.show(now.compactMap { positions.indices.contains($0) ? positions[$0] : nil })
+    }
+
+    private func focusTitle(at position: Int) {
+        focusRequest = GridFocusRequest(index: position, number: (focusRequest?.number ?? 0) + 1)
+    }
+    #else
+    private func titleGrid(style: MediaCardStyle) -> some View {
+            LazyVGrid(columns: [
+                GridItem(
+                    .adaptive(minimum: columnMinimum),
+                    spacing: columnSpacing
+                )
+            ], spacing: metrics.gridSpacing) {
+                if usesSparseGrid {
+                    ForEach(store.visibleIndices, id: \.self) { index in
+                        sparseCell(index, style: style)
+                            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
+                                if gridGeometry.cellHeight != height { gridGeometry.cellHeight = height }
+                            }
+                            .onAppear { store.slotAppeared(index) }
+                            .onDisappear { store.slotDisappeared(index) }
+                    }
+                } else {
+                ForEach(items, id: \.originKey) { item in
+                    Button {
+                        open(item)
+                    } label: {
+                        MediaCard(
+                            item: item,
+                            imageURL: gridImageURL(for: item, style: style),
+                            style: style,
+                            isFocused: focusedItemID == item.originKey
+                        )
+                    }
+                    .buttonStyle(GridCardButtonStyle())
+                    .focused($focusedItemID, equals: item.originKey)
+                    .mediaContextMenu(for: item) { open($0) }
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
+                        if gridGeometry.cellHeight != height { gridGeometry.cellHeight = height }
+                    }
+                    .onAppear { loadMoreIfNeeded(after: item) }
+                }
+                }
+            }
+    }
+    #endif
+
     /// Measured against the grid's own width, which already excludes the rail's clearance, so the
     /// rail never costs a column.
     private var columnMinimum: CGFloat {
@@ -749,15 +806,11 @@ struct FilteredGridView: View {
                 scrollPosition.scrollTo(y: max(0, rowTop - Self.jumpTopMargin))
             }
             guard commit else { return }
-            let key = items[position].originKey
             #if os(tvOS)
-            pendingFocusKey = key
-            Task {
-                try? await Task.sleep(for: .milliseconds(500))
-                if pendingFocusKey == key { pendingFocusKey = nil }
-            }
+            focusTitle(at: position)
+            #else
+            focusedItemID = items[position].originKey
             #endif
-            focusedItemID = key
         }
     }
 
@@ -781,13 +834,10 @@ struct FilteredGridView: View {
         }
         guard commit else { return }
         #if os(tvOS)
-        pendingFocusSlot = slot
-        Task {
-            try? await Task.sleep(for: .milliseconds(500))
-            if pendingFocusSlot == slot { pendingFocusSlot = nil }
-        }
-        #endif
+        if let position = store.visibleIndices.firstIndex(of: slot) { focusTitle(at: position) }
+        #else
         focusedSlot = slot
+        #endif
     }
 
     #if os(tvOS)
@@ -830,6 +880,7 @@ struct FilteredGridView: View {
     /// Which letters the strip dims, once the grid itself has what it needs.
     private func findLetters() async {
         lettersInUse = nil
+        letterSlots = nil
         guard showsRail, usesSparseGrid, store.knowsTotal else { return }
         let loaded = store.loadedItems
         if loaded.count >= store.visibleIndices.count {
@@ -840,6 +891,7 @@ struct FilteredGridView: View {
         try? await Task.sleep(for: .milliseconds(600))
         guard !Task.isCancelled, let resolver, let base = railBaseQuery,
               let slots = await resolver.slots(base: base, descending: sort.descending), !Task.isCancelled else { return }
+        letterSlots = slots
         lettersInUse = AlphabetIndex.lettersInUse(slots: slots, total: store.slots.count, descending: sort.descending)
     }
 
@@ -875,6 +927,7 @@ struct FilteredGridView: View {
         }
     }
 
+    #if !os(tvOS)
     /// A slot's card, or its placeholder until the page lands. Both focusable under the slot index,
     /// so focus survives the swap and a jump can land before the page has.
     @ViewBuilder
@@ -897,6 +950,7 @@ struct FilteredGridView: View {
                 .focused($focusedSlot, equals: index)
         }
     }
+    #endif
 
     /// Re-probe before re-fetching, else the reload runs against the same stale verdict and paints
     /// this screen straight back.

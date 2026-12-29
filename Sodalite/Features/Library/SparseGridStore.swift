@@ -116,6 +116,17 @@ final class SparseGridStore {
         if remaining <= 0 { queue.removeAll { $0 == page } }
     }
 
+    /// Everything on screen at once, in place of `slotAppeared` and `slotDisappeared`. Pages flown past
+    /// are dropped from the queue; the ones either side of the screen are read when nothing on it waits.
+    func show(_ indices: [Int]) {
+        let pages = Dictionary(grouping: indices) { $0 / pageSize }.mapValues(\.count)
+        visibleSlotsPerPage = pages
+        guard let first = pages.keys.min(), let last = pages.keys.max() else { return }
+        let beside = [first - 1, last + 1].filter { $0 >= 0 && $0 * pageSize < slots.count }
+        queue = (beside + pages.keys.sorted(by: >)).filter { !loadedPages.contains($0) && inFlight[$0] == nil }
+        pump()
+    }
+
     /// A reappear (back from a detail screen): every page goes stale but stays on screen, and the
     /// first page plus the visible ones refetch, so a title just watched picks up its new state.
     func revalidate() {

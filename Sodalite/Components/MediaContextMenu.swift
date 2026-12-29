@@ -47,6 +47,17 @@ extension View {
         contextMenu { MediaContextMenu(item: item, open: open) }
             .modifier(PlayButtonStartsPlayback(item: item))
     }
+
+    #if os(tvOS)
+    /// The same for a card whose title may still be on its way. The card stays one view when it
+    /// arrives, so it keeps the focus.
+    func mediaContextMenu(forArriving item: JellyfinItem?, open: @escaping (JellyfinItem) -> Void) -> some View {
+        contextMenu {
+            if let item { MediaContextMenu(item: item, open: open) }
+        }
+        .modifier(PlayButtonStartsArrivedPlayback(item: item))
+    }
+    #endif
 }
 
 extension PlayMediaItemAction {
@@ -80,6 +91,27 @@ private struct PlayButtonStartsPlayback: ViewModifier {
         }
     }
 }
+
+#if os(tvOS)
+private struct PlayButtonStartsArrivedPlayback: ViewModifier {
+    let item: JellyfinItem?
+
+    @Environment(\.dependencies) private var dependencies
+    @Environment(\.playMediaItem) private var playMediaItem
+
+    func body(content: Content) -> some View {
+        content.onPlayPauseCommand(perform: action)
+    }
+
+    private var action: (() -> Void)? {
+        guard let item, let playMediaItem, PlayMediaItemAction.plays(item) else { return nil }
+        return {
+            let music = dependencies.musicPlaybackCoordinator
+            if music.currentItem != nil { music.togglePlayPause() } else { playMediaItem(item) }
+        }
+    }
+}
+#endif
 
 private struct MediaContextMenu: View {
     let item: JellyfinItem

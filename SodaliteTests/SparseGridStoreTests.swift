@@ -97,6 +97,19 @@ struct SparseGridStoreTests {
         #expect(server.requests == [0, 60, 30])
     }
 
+    @Test func aFastRunReadsWhereItStopsAndNotWhatItPassed() async {
+        let server = Server(count: 2200)
+        let store = SparseGridStore(pageSize: 10, maxInFlight: 1)
+        store.start(fetch: { try await server.fetch($0, $1) }, isHidden: { _ in false }, seed: [])
+        await store.waitForIdle()
+        for row in stride(from: 0, through: 1400, by: 70) { store.show(Array(row..<row + 7)) }
+        await store.waitForIdle()
+        // The page under way when the run began, the one it stopped on, then its neighbours.
+        #expect(Array(server.requests.prefix(3)) == [0, 10, 1400])
+        #expect(Set(server.requests.dropFirst(3)) == [1390, 1410])
+        #expect(store.item(at: 1406) != nil)
+    }
+
     @Test func prioritizedSlotLoadsWithoutAppearing() async {
         let server = Server(count: 200)
         let store = await started(server)

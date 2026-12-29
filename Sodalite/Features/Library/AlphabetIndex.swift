@@ -64,6 +64,11 @@ enum AlphabetIndex {
         return inUse
     }
 
+    /// The letter a slot falls under, where its title has not been read yet.
+    static func letter(atSlot slot: Int, in slots: [String: Int], descending: Bool) -> String? {
+        railLetters(descending: descending).last { slots[$0].map { $0 <= slot } ?? false }
+    }
+
     /// The same for titles in memory. With more to come, nothing is known about the letters behind the
     /// last one loaded, so they count as used.
     static func lettersInUse(sortNames: [String], hasMore: Bool, descending: Bool) -> Set<String> {
