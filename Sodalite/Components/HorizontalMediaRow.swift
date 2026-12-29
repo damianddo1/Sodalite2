@@ -19,6 +19,8 @@ struct HorizontalMediaRow: View {
     var onShowAll: (() -> Void)? = nil
     /// Overrides the tier's row inset so the row can line up with a host screen that insets differently.
     var inset: CGFloat? = nil
+    /// See `MediaCard.fixedSize`.
+    var cardSize: CGSize? = nil
 
     @Environment(\.horizontalSizeClass) private var hSizeClass
     @Environment(\.shellPaysLeadingInset) private var shellPaysLeading
@@ -59,14 +61,15 @@ struct HorizontalMediaRow: View {
                                 style: cardStyle,
                                 isFocused: isFocused,
                                 showsSeriesArtwork: showsSeriesArtwork,
-                                serverLabel: itemLabel?(item)
+                                serverLabel: itemLabel?(item),
+                                fixedSize: cardSize
                             )
                         }
                         .mediaContextMenu(for: item) { onItemSelected?($0) }
                     }
                     if let onShowAll {
                         FocusableCard(action: onShowAll, exposesButtonSemantics: true) { isFocused in
-                            ShowAllCard(style: cardStyle, isFocused: isFocused)
+                            ShowAllCard(style: cardStyle, isFocused: isFocused, fixedSize: cardSize)
                         }
                     }
                 }

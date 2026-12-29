@@ -491,6 +491,19 @@ struct HomeView: View {
         )
     }
 
+    /// The size chosen for Continue Watching and Next Up on Apple TV; nil for every other row.
+    private func continueWatchingSize(_ type: HomeRowType) -> AppearancePreferences.ContinueWatchingSize? {
+        #if os(tvOS)
+        type == .continueWatching || type == .nextUp ? dependencies.appearancePreferences.continueWatchingSize : nil
+        #else
+        nil
+        #endif
+    }
+
+    private func wideCardPixels(_ type: HomeRowType) -> Int {
+        continueWatchingSize(type)?.imageWidth ?? ImageWidth.wideCard
+    }
+
     /// Hand the head of each row's artwork to `ImageCache.prefetch` so first focus doesn't pay round-trip + decode. Only the head, and only up to half the cache: the whole page was several times the budget and evicted the cards on screen (Sodalite#212, see `HomePrefetchPlan`). Reuses `vm.imageURL` so prefetched URLs match exactly what the cards request.
     private func prefetchHomePosters(_ vm: HomeViewModel) {
         var rows: [[URL]] = vm.rows.map { row in
@@ -500,7 +513,8 @@ struct HomeView: View {
             return row.items.prefix(HomePrefetchPlan.headPerRow).compactMap { item in
                 let spoilerSafe = needsSpoilerSafeArtwork(item, cwImage: cwImage)
                 return vm.imageURL(
-                    for: item, rowType: row.type, cwImage: cwImage, spoilerSafe: spoilerSafe
+                    for: item, rowType: row.type, cwImage: cwImage, spoilerSafe: spoilerSafe,
+                    width: wideCardPixels(row.type)
                 )
             }
         }
@@ -631,7 +645,8 @@ struct HomeView: View {
                                     for: $0,
                                     rowType: row.type,
                                     cwImage: cwImage,
-                                    spoilerSafe: needsSpoilerSafeArtwork($0, cwImage: cwImage)
+                                    spoilerSafe: needsSpoilerSafeArtwork($0, cwImage: cwImage),
+                                    width: wideCardPixels(row.type)
                                 )
                             },
                             fallbackURLProvider: cwImage == .thumb
@@ -639,7 +654,8 @@ struct HomeView: View {
                                     vm.fallbackImageURL(
                                         for: $0,
                                         cwImage: cwImage,
-                                        spoilerSafe: needsSpoilerSafeArtwork($0, cwImage: cwImage)
+                                        spoilerSafe: needsSpoilerSafeArtwork($0, cwImage: cwImage),
+                                        width: wideCardPixels(row.type)
                                     )
                                 }
                                 : nil,
@@ -647,7 +663,8 @@ struct HomeView: View {
                             cardStyle: rowStyle,
                             showsSeriesArtwork: cwImage != .still,
                             itemLabel: { vm.serverLabel(forItem: $0, in: row) },
-                            onShowAll: showAllFilter(for: row).map { filter in { selectedFilter = filter } }
+                            onShowAll: showAllFilter(for: row).map { filter in { selectedFilter = filter } },
+                            cardSize: rowStyle == .landscape ? continueWatchingSize(row.type)?.cardSize : nil
                         )
                         .environment(\.dropSeries, row.type == .continueWatching || row.type == .nextUp
                             ? DropSeriesAction { item in

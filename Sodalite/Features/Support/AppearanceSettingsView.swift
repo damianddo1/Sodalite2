@@ -87,6 +87,18 @@ struct AppearanceSettingsView: View {
                 label: { $0.title }
             )
 
+            #if os(tvOS)
+            ValuePickerRow(
+                icon: "arrow.up.left.and.arrow.down.right",
+                title: "settings.appearance.cwSize",
+                subtitle: "settings.appearance.cwSize.subtitle",
+                options: AppearancePreferences.ContinueWatchingSize.allCases,
+                selection: Binding(get: { appearance.continueWatchingSize },
+                                   set: { appearance.continueWatchingSize = $0 }),
+                label: { $0.title }
+            )
+            #endif
+
             #if os(iOS)
             if UIDevice.current.userInterfaceIdiom == .phone {
                 ValuePickerRow(

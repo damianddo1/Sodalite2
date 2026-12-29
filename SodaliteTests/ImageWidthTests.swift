@@ -45,6 +45,16 @@ struct ImageWidthTests {
         #expect(ImageWidth.wideCard >= required(LayoutMetrics.tv.landscapeSize.width, .tv))
     }
 
+    /// Continue Watching and Next Up have a size of their own, which the larger-cards switch does not
+    /// multiply, but the selected card is drawn lifted.
+    @Test(arguments: AppearancePreferences.ContinueWatchingSize.allCases)
+    func continueWatchingAsksForWhatItDraws(size: AppearancePreferences.ContinueWatchingSize) {
+        let drawn = size.cardSize.width * LayoutMetrics.tv.screenScale * 1.1
+        #expect(CGFloat(size.imageWidth) >= drawn)
+        #expect(size.imageWidth <= ImageWidth.fullBleed)
+        #expect(abs(size.cardSize.width / size.cardSize.height - 16.0 / 9) < 0.01)
+    }
+
     /// List rows take `listPosterSize` straight, without `cardScale`.
     @Test func thumbnailCoversListRows() {
         for m in tiers {

@@ -649,7 +649,8 @@ final class HomeViewModel {
         for item: JellyfinItem,
         rowType: HomeRowType,
         cwImage: AppearancePreferences.ContinueWatchingImage = .still,
-        spoilerSafe: Bool = false
+        spoilerSafe: Bool = false,
+        width: Int = ImageWidth.wideCard
     ) -> URL? {
         if rowType == .upcoming {
             if item.type == .movie {
@@ -670,28 +671,28 @@ final class HomeViewModel {
         switch cwImage {
         case .still:
             if item.type == .episode {
-                return imageService.episodeThumbnailURL(for: item)
+                return imageService.episodeThumbnailURL(for: item, maxWidth: width)
             }
-            return imageService.backdropURL(for: item, maxWidth: ImageWidth.wideCard)
-                ?? imageService.posterURL(for: item, maxWidth: ImageWidth.wideCard)
+            return imageService.backdropURL(for: item, maxWidth: width)
+                ?? imageService.posterURL(for: item, maxWidth: width)
         case .backdrop:
             if spoilerSafe {
-                return imageService.seriesArtworkURL(for: item)
+                return imageService.seriesArtworkURL(for: item, maxWidth: width)
             }
-            return imageService.backdropURL(for: item, maxWidth: ImageWidth.wideCard)
-                ?? imageService.episodeThumbnailURL(for: item)
-                ?? imageService.posterURL(for: item, maxWidth: ImageWidth.wideCard)
+            return imageService.backdropURL(for: item, maxWidth: width)
+                ?? imageService.episodeThumbnailURL(for: item, maxWidth: width)
+                ?? imageService.posterURL(for: item, maxWidth: width)
         case .thumb:
             // Series Thumb by series id (tagless); paired with fallbackImageURL so a Thumb-less show degrades.
             let seriesID = item.type == .episode ? item.seriesId : nil
             if spoilerSafe {
                 // Without a series id the item's own Thumb is the still again, so show art only.
-                guard let seriesID else { return imageService.seriesArtworkURL(for: item) }
+                guard let seriesID else { return imageService.seriesArtworkURL(for: item, maxWidth: width) }
                 return imageService.imageURL(
-                    itemID: seriesID, serverID: item.serverID, imageType: .thumb, maxWidth: ImageWidth.wideCard)
+                    itemID: seriesID, serverID: item.serverID, imageType: .thumb, maxWidth: width)
             }
             return imageService.imageURL(
-                itemID: seriesID ?? item.id, serverID: item.serverID, imageType: .thumb, maxWidth: ImageWidth.wideCard)
+                itemID: seriesID ?? item.id, serverID: item.serverID, imageType: .thumb, maxWidth: width)
         }
     }
 
@@ -699,15 +700,16 @@ final class HomeViewModel {
     func fallbackImageURL(
         for item: JellyfinItem,
         cwImage: AppearancePreferences.ContinueWatchingImage,
-        spoilerSafe: Bool = false
+        spoilerSafe: Bool = false,
+        width: Int = ImageWidth.wideCard
     ) -> URL? {
         guard cwImage == .thumb else { return nil }
         if spoilerSafe {
-            return imageService.seriesArtworkURL(for: item)
+            return imageService.seriesArtworkURL(for: item, maxWidth: width)
         }
-        return imageService.backdropURL(for: item, maxWidth: ImageWidth.wideCard)
-            ?? imageService.episodeThumbnailURL(for: item)
-            ?? imageService.posterURL(for: item, maxWidth: ImageWidth.wideCard)
+        return imageService.backdropURL(for: item, maxWidth: width)
+            ?? imageService.episodeThumbnailURL(for: item, maxWidth: width)
+            ?? imageService.posterURL(for: item, maxWidth: width)
     }
 
     /// The heading the user gave a row in Customize Home; `id` is the row's config id.

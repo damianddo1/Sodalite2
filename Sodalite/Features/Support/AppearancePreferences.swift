@@ -31,6 +31,47 @@ final class AppearancePreferences {
         }
     }
 
+    // MARK: - Continue Watching size
+
+    /// How wide the Continue Watching and Next Up cards are on Apple TV. A size of its own, so the
+    /// larger-cards switch leaves these two rows alone.
+    enum ContinueWatchingSize: String, CaseIterable, Identifiable, Sendable {
+        case small
+        case medium
+        case large
+
+        var id: String { rawValue }
+
+        var cardSize: CGSize {
+            switch self {
+            case .small: LayoutMetrics.tv.landscapeSize
+            case .medium: CGSize(width: 460, height: 259)
+            case .large: CGSize(width: 540, height: 304)
+            }
+        }
+
+        /// Pixels to ask the server for: two per point, and the lift of the selected card on top.
+        var imageWidth: Int {
+            switch self {
+            case .small: ImageWidth.wideCard
+            case .medium: ImageWidth.wideCardMedium
+            case .large: ImageWidth.wideCardLarge
+            }
+        }
+
+        /// Literal keys/defaults so `String(localized:defaultValue:)` compile-time-literal requirement holds.
+        var title: String {
+            switch self {
+            case .small:
+                String(localized: "settings.playback.subtitle.size.small", defaultValue: "Small")
+            case .medium:
+                String(localized: "settings.playback.subtitle.size.medium", defaultValue: "Medium")
+            case .large:
+                String(localized: "settings.playback.subtitle.size.large", defaultValue: "Large")
+            }
+        }
+    }
+
     // MARK: - Upright artwork
 
     /// What the 4:5 hero on an upright iPhone shows (Home's banner, the detail pages). The backdrop
@@ -83,6 +124,7 @@ final class AppearancePreferences {
         static let backgroundStyle = "appearance.backgroundStyle"
         static let showContentLogos = "appearance.showContentLogos"
         static let continueWatchingImage = "appearance.continueWatchingImage"
+        static let continueWatchingSize = "appearance.continueWatchingSize"
         static let uprightArtwork = "appearance.uprightArtwork"
         static let largeCards = "appearance.largeCards"
         static let nowPlayingUsesSeriesPoster = "appearance.nowPlayingUsesSeriesPoster"
@@ -125,6 +167,10 @@ final class AppearancePreferences {
 
     var continueWatchingImage: ContinueWatchingImage {
         didSet { store.set(continueWatchingImage.rawValue, forKey: Keys.continueWatchingImage) }
+    }
+
+    var continueWatchingSize: ContinueWatchingSize {
+        didSet { store.set(continueWatchingSize.rawValue, forKey: Keys.continueWatchingSize) }
     }
 
     var uprightArtwork: UprightArtwork {
@@ -326,6 +372,8 @@ final class AppearancePreferences {
         self.showContentLogos = store.object(forKey: Keys.showContentLogos) as? Bool ?? true
         self.continueWatchingImage = store.string(forKey: Keys.continueWatchingImage)
             .flatMap(ContinueWatchingImage.init(rawValue:)) ?? .still
+        self.continueWatchingSize = store.string(forKey: Keys.continueWatchingSize)
+            .flatMap(ContinueWatchingSize.init(rawValue:)) ?? .medium
         self.uprightArtwork = store.string(forKey: Keys.uprightArtwork)
             .flatMap(UprightArtwork.init(rawValue:)) ?? .backdrop
         self.largeCards = store.object(forKey: Keys.largeCards) as? Bool ?? false

@@ -277,6 +277,8 @@ struct ProfileAppearancePayload: Codable, Equatable {
     var showPosterRating: Bool? = nil
     /// nil from a build without tab reordering (Sodalite#235), unapplied for the same reason.
     var tabOrder: [String]? = nil
+    /// nil from a build without the Continue Watching size, unapplied for the same reason.
+    var continueWatchingSize: String? = nil
 }
 
 extension ProfileAppearancePayload {
@@ -308,7 +310,8 @@ extension ProfileAppearancePayload {
             pinnedLibraryTabs: a.pinnedLibraryTabs,
             uprightArtwork: a.uprightArtwork.rawValue,
             showPosterRating: a.showPosterRating,
-            tabOrder: a.tabOrder
+            tabOrder: a.tabOrder,
+            continueWatchingSize: a.continueWatchingSize.rawValue
         )
     }
 
@@ -339,6 +342,9 @@ extension ProfileAppearancePayload {
         }
         if let showPosterRating { a.showPosterRating = showPosterRating }
         if let tabOrder { a.setTabOrder(tabOrder) }
+        if let size = continueWatchingSize.flatMap(AppearancePreferences.ContinueWatchingSize.init(rawValue:)) {
+            a.continueWatchingSize = size
+        }
     }
 }
 

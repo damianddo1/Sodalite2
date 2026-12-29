@@ -5,11 +5,14 @@ import SwiftUI
 struct ShowAllCard: View {
     let style: MediaCardStyle
     let isFocused: Bool
+    /// See `MediaCard.fixedSize`.
+    var fixedSize: CGSize? = nil
 
     @Environment(\.dependencies) private var dependencies
     @Environment(\.horizontalSizeClass) private var hSizeClass
 
     private var cardSize: CGSize {
+        if let fixedSize { return fixedSize }
         let base = LayoutMetrics.current(hSizeClass).size(for: style)
         let scale = dependencies.appearancePreferences.cardScale
         return CGSize(width: base.width * scale, height: base.height * scale)

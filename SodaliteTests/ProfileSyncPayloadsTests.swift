@@ -47,6 +47,7 @@ struct ProfileSyncPayloadsTests {
         look.navigationStyle = .sidebar
         look.uprightArtwork = .poster
         look.showPosterRating = true
+        look.continueWatchingSize = .large
 
         let data = try ProfileSyncPayload.playback(ProfilePlaybackPayload(collecting: source, stamp: .now)).encoded()
         let lookData = try ProfileSyncPayload.appearance(ProfileAppearancePayload(collecting: look, stamp: .now)).encoded()
@@ -65,6 +66,11 @@ struct ProfileSyncPayloadsTests {
         #expect(targetLook.navigationStyle == .sidebar)
         #expect(targetLook.uprightArtwork == .poster)
         #expect(targetLook.showPosterRating)
+        #expect(targetLook.continueWatchingSize == .large)
+    }
+
+    @Test func continueWatchingIsMediumUntilSomebodyChooses() {
+        #expect(AppearancePreferences(store: scratch("cwSizeDefault")).continueWatchingSize == .medium)
     }
 
     @Test func theUprightArtworkDefaultsToTheBackdrop() {

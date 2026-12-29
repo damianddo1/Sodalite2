@@ -24,15 +24,18 @@ struct MediaCard: View {
     let serverLabel: String?
     /// See `ArtworkSource.backdropURL`.
     let backdropURL: URL?
+    /// A size the row chose for itself, in place of the tier's and of the larger-cards factor.
+    let fixedSize: CGSize?
 
     @Environment(\.dependencies) private var dependencies
     @Environment(\.appState) private var appState
     @Environment(\.horizontalSizeClass) private var hSizeClass
 
     /// Enlarge factor from Appearance settings (1.0 normal), applied to every style so rows stay proportional.
-    private var scale: CGFloat { dependencies.appearancePreferences.cardScale }
+    private var scale: CGFloat { fixedSize == nil ? dependencies.appearancePreferences.cardScale : 1 }
 
     private var cardSize: CGSize {
+        if let fixedSize { return fixedSize }
         let base = LayoutMetrics.current(hSizeClass).size(for: style)
         return CGSize(width: base.width * scale, height: base.height * scale)
     }
@@ -55,7 +58,8 @@ struct MediaCard: View {
         isFocused: Bool = false,
         showsSeriesArtwork: Bool = false,
         serverLabel: String? = nil,
-        backdropURL: URL? = nil
+        backdropURL: URL? = nil,
+        fixedSize: CGSize? = nil
     ) {
         self.item = item
         self.imageURL = imageURL
@@ -65,6 +69,7 @@ struct MediaCard: View {
         self.showsSeriesArtwork = showsSeriesArtwork
         self.serverLabel = serverLabel
         self.backdropURL = backdropURL
+        self.fixedSize = fixedSize
     }
 
     var body: some View {
