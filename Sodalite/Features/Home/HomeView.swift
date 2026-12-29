@@ -22,6 +22,16 @@ struct HomeView: View {
         )
     }
 
+    #if os(tvOS)
+    /// The selected title's light on this page: glow, backdrop and the bar above it.
+    @State private var stage = ArtworkStage()
+    /// The banner's page on screen, which lends the backdrop its art while no card is selected.
+    @State private var heroBackdropURL: URL?
+    /// Scrolled down into the rows, where the art steps back behind the posters.
+    @State private var isDeep = false
+    @Environment(\.shellBarScroll) private var shellBarScroll
+    #endif
+
     /// Which content row holds focus; nil when focus leaves the rows (Up from the top row to the tab bar). Drives auto-scroll-to-top so the tab bar isn't clipped on arrival from below.
     @FocusState private var focusedRowIndex: Int?
 
@@ -650,6 +660,7 @@ struct HomeView: View {
                 }
                 }
                 .padding(.vertical, 40)
+                .artworkGlowLayer()
             }
             .drivesShellBar()
             .scrollsUnderShellChrome()
@@ -657,6 +668,23 @@ struct HomeView: View {
             // The banner's art reaches past the scroll view's left edge, under the sidebar rail. The
             // rows clip themselves, so nothing else spills.
             .scrollClipDisabled()
+            .environment(\.artworkStage, stage)
+            .environment(\.showsHeroBackdrop) { heroBackdropURL = $0 }
+            .onScrollGeometryChange(for: Bool.self) { geometry in
+                geometry.contentOffset.y + geometry.contentInsets.top > 240
+            } action: { _, deep in
+                isDeep = deep
+            }
+            .background {
+                HomeBackdrop(
+                    stage: stage,
+                    heroURL: heroBackdropURL,
+                    isDeep: isDeep,
+                    backdropURL: { stageBackdropURL(for: $0) },
+                    onLight: { shellBarScroll?.report($0) }
+                )
+                .padding(.leading, -shellLeadingSlot)
+            }
             // tvOS only: the move it answers is the focus engine handing Up to the tab bar. On the Mac
             // the hero rebuilds its buttons on every page, focus left the first row each time, and
             // the page jumped back to the top while someone was scrolling it.
@@ -683,6 +711,18 @@ struct HomeView: View {
             #endif
         }
     }
+
+    #if os(tvOS)
+    /// The backdrop behind a selected card. Smaller than the banner's, since the page dims it to a
+    /// hint, and never the episode's own picture where the viewer hides spoilers.
+    private func stageBackdropURL(for item: JellyfinItem) -> URL? {
+        let images = dependencies.jellyfinImageService
+        let isVeiled = SpoilerReveal.isHidden(item, dependencies: dependencies, appState: appState, surface: .artwork)
+        return isVeiled
+            ? images.parentBackdropURL(for: item, maxWidth: 960)
+            : images.backdropURL(for: item, maxWidth: 960)
+    }
+    #endif
 
     /// Pairs a tile key with the session; nil before a user is resolved, which leaves the grid uncached rather than caching under a guess.
     private func cacheScope(_ key: String) -> FilterCacheScope? {

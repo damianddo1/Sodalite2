@@ -64,9 +64,12 @@ struct HomeHeroCarousel: View {
     /// The pointer is over the banner, or on tvOS focus is on its buttons; either way it holds still.
     @State private var isHovering = false
     #if os(tvOS)
-    private enum HeroFocus: Hashable { case play, info, page(Int) }
+    private enum HeroFocus: Hashable { case play, info, favorite, page(Int) }
     @FocusState private var focus: HeroFocus?
     @State private var claimedOpeningFocus = false
+    /// Favourites changed here, until a refreshed list carries them itself.
+    @State private var favorites: [String: Bool] = [:]
+    @Environment(\.showsHeroBackdrop) private var showsHeroBackdrop
     /// The info button opened the cover on screen. It stays reachable until focus is back in the
     /// banner: closing the detail page restores focus to it, and a suppressed button sent that
     /// restore into the tab bar instead (measured on the Apple TV, 2026-11-14).
@@ -89,7 +92,11 @@ struct HomeHeroCarousel: View {
     @State private var topExtension: CGFloat = 0
 
     /// Long enough to read an overview, short enough that the banner visibly moves.
+    #if os(tvOS)
+    private static let dwell: TimeInterval = 9
+    #else
     private static let dwell: TimeInterval = 8
+    #endif
     /// The dwell already spent on this page before a pause, so a pause holds the timing line where it
     /// is instead of starting it over.
     @State private var dwellSpent: TimeInterval = 0
@@ -157,8 +164,13 @@ struct HomeHeroCarousel: View {
         // on a tab return already has them and leaves focus where the system puts it.
         .onChange(of: items.isEmpty) { _, isEmpty in
             guard !isEmpty, !claimedOpeningFocus else { return }
-            claimedOpeningFocus = true
-            Task { @MainActor in focus = .play }
+            claimOpeningFocus()
+        }
+        // The titles can also be there from the first frame, off the disk cache. The page was still
+        // loading when the system looked for a first focus, so it settled on the bar.
+        .onAppear {
+            guard !items.isEmpty, !Self.hasOpened else { return }
+            claimOpeningFocus()
         }
         #endif
     }
@@ -170,6 +182,11 @@ struct HomeHeroCarousel: View {
             // the art, the text and the pager all agree on one height. Built the other way round, the
             // filled backdrop picked the size and the clip cut the buttons and the dots off the bottom.
             bannerBox
+                #if os(tvOS)
+                // The page itself wears the art on Apple TV (see `HomeBackdrop`), so it stays behind
+                // the rows as they scroll up over it.
+                .onChange(of: backdropURL(current), initial: true) { _, url in showsHeroBackdrop(url) }
+                #else
                 // Up under the transparent toolbar, the way the TV app's banner reaches the window's
                 // top edge. Pinned to the bottom: `ignoresSafeArea` inside a scroll view let the art
                 // hang below the banner as well.
@@ -206,6 +223,7 @@ struct HomeHeroCarousel: View {
                 .onGeometryChange(for: CGFloat.self) { max(0, $0.frame(in: .global).minY) } action: {
                     topExtension = $0
                 }
+                #endif
                 .overlay(alignment: isPortrait ? .bottom : .bottomLeading) {
                     Group {
                         if isPortrait {
@@ -216,10 +234,15 @@ struct HomeHeroCarousel: View {
                             details(for: current)
                                 // Lined up with the rows' titles below it.
                                 .padding(.leading, LayoutMetrics.current(hSizeClass).rowInset)
+                                #if os(tvOS)
+                                .padding(.trailing, LayoutMetrics.current(hSizeClass).rowInset)
+                                .padding(.bottom, 12)
+                                #else
                                 .padding(.trailing, isCompact ? LayoutMetrics.current(hSizeClass).rowInset : 160)
                                 // Lower by part of the art's shift, so the text keeps its place
                                 // on the picture rather than floating up into it.
                                 .padding(.bottom, 52 - artShift * 0.375)
+                                #endif
                         }
                     }
                     #if !os(tvOS)
@@ -340,7 +363,11 @@ struct HomeHeroCarousel: View {
         } else {
             Color.clear
                 .containerRelativeFrame(.vertical) { height, _ in
+                    #if os(tvOS)
+                    height * 0.74
+                    #else
                     isCompact ? max(320, height * 0.5) : max(440, height * 0.66)
+                    #endif
                 }
                 .frame(maxWidth: .infinity)
         }
@@ -365,9 +392,14 @@ struct HomeHeroCarousel: View {
     private func prepare(_ item: JellyfinItem) async {
         let key = item.originKey
         guard held[key] == nil, let image = await loadArt(for: item) else { return }
+        #if !os(tvOS)
         withAnimation(.easeIn(duration: 0.3)) {
             held[key] = image
         }
+        #else
+        // The page draws it from the cache (see `HomeBackdrop`); nothing to hold here.
+        _ = (key, image)
+        #endif
     }
 
     /// The page's art from `ImageCache`, fetched (three tries, the way `AsyncCachedImage` retries)
@@ -383,6 +415,9 @@ struct HomeHeroCarousel: View {
             image = ImageCache.shared.image(for: url)
         }
         guard let image else { return nil }
+        #if os(tvOS)
+        return image
+        #else
         let key = item.originKey
         if palettes[key] == nil {
             let palette = await Task.detached(priority: .userInitiated) {
@@ -394,6 +429,7 @@ struct HomeHeroCarousel: View {
             }
         }
         return image
+        #endif
     }
 
     /// Keeps the page on screen, its neighbours and the page fading out, and lets the rest go back
@@ -528,7 +564,7 @@ struct HomeHeroCarousel: View {
                 #endif
             #if os(tvOS)
             tvButtons(for: item)
-                .padding(.top, 8)
+                .padding(.top, 18)
             #else
             pager
                 .padding(.leading, 8)
@@ -551,23 +587,19 @@ struct HomeHeroCarousel: View {
                 logo: .from(imageTags: item.imageTags, hasFullDetail: true)
             ) {
                 Text(item.name)
+                    #if os(tvOS)
+                    .font(AppType.display)
+                    .tracking(AppType.displayTracking)
+                    #else
                     .font(.system(size: titleSize, weight: .bold))
+                    #endif
                     .lineLimit(2)
             }
             .frame(maxWidth: Self.logoColumn.width, maxHeight: Self.logoColumn.height, alignment: .bottomLeading)
 
             #if os(tvOS)
-            // The facts alone on tvOS (Sodalite#205): two lines of overview were cut off on almost
-            // every title, and the detail page is one click away.
-            if let facts = facts(for: item) {
-                Text(verbatim: facts)
-                    .font(.callout.weight(.medium))
-                    .foregroundStyle(.white.opacity(0.85))
-                    .lineLimit(1)
-                    .padding(.horizontal, 24)
-                    .padding(.vertical, 14)
-                    .background(RoundedRectangle(cornerRadius: 20).fill(.ultraThinMaterial))
-            }
+            HomeHeroSummary(item: item)
+                .frame(maxWidth: 940, alignment: .leading)
             #else
             // The detail page's glass panel (MovieDetailView.glassPanel): the facts and the overview
             // carry their own material, so the art needs no shade of its own to keep them legible.
@@ -592,35 +624,64 @@ struct HomeHeroCarousel: View {
     }
 
     #if os(tvOS)
-    /// The detail page's own buttons (GlassActionButton), so the banner's Play reads like every other
-    /// Play in the app, and under them the page dots, which take focus: Left and Right on them page
-    /// through the banner. They sit under the buttons rather than centred at the bottom, or Down from
-    /// Play would aim past them into the rows.
+    /// Play, Details and the favourite, with the page dots at the far end of the same line. The dots
+    /// take focus: Left and Right on them page through the banner.
     private func tvButtons(for item: JellyfinItem) -> some View {
-        VStack(alignment: .leading, spacing: 28) {
-            HStack(spacing: 20) {
-                GlassActionButton(title: "detail.play", systemImage: "play.fill", isProminent: true) {
-                    onPlay(item)
-                }
+        HStack(spacing: 22) {
+            Button { onPlay(item) } label: { Label("detail.play", systemImage: "play.fill") }
+                .buttonStyle(HomeHeroButtonStyle(isPrimary: true))
                 .focused($focus, equals: .play)
-                GlassActionButton(title: "detail.episode.showDetails", systemImage: "info") {
+            Group {
+                Button {
                     infoOpenedCover = true
                     onOpen(item)
+                } label: {
+                    Label("home.hero.details", systemImage: "info.circle")
                 }
+                .buttonStyle(HomeHeroButtonStyle())
                 .focused($focus, equals: .info)
-                // The detail page's trick (Sodalite#53): out of reach until focus is in the banner, so
-                // coming in from outside the engine lands on Play (from below on the dots), rather than on the
-                // nearer info button and being corrected afterwards, which twitched.
-                .focusSuppressed(focus == nil && !infoOpenedCover)
+                Button { toggleFavorite(item) } label: {
+                    Image(systemName: isFavorite(item) ? "heart.fill" : "heart")
+                        .contentTransition(.symbolEffect(.replace))
+                }
+                .buttonStyle(HomeHeroButtonStyle(isCircle: true))
+                .focused($focus, equals: .favorite)
+                .accessibilityLabel(Text(isFavorite(item) ? "contextMenu.unfavorite" : "contextMenu.favorite"))
             }
-            .collapsesActionButtonLabel(true)
+            // The detail page's trick (Sodalite#53): out of reach until focus is in the banner, so
+            // coming in from outside the engine lands on Play rather than on the nearer button and
+            // being corrected afterwards, which twitched.
+            .focusSuppressed(focus == nil && !infoOpenedCover)
+            Spacer(minLength: 40)
             pager
-                .padding(.leading, 8)
-                // The one reachable dot moves right with every page, and with few titles the pill
-                // ends left of the info button, so Down from it fell into the rows (Sodalite#205).
-                // A section the banner's width is under every button and over every card.
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .focusSection()
+        }
+    }
+
+    /// Once per run of the app for a banner that opens with titles.
+    private static var hasOpened = false
+
+    private func claimOpeningFocus() {
+        claimedOpeningFocus = true
+        Self.hasOpened = true
+        Task { @MainActor in focus = .play }
+    }
+
+    private func isFavorite(_ item: JellyfinItem) -> Bool {
+        favorites[item.originKey] ?? (item.userData?.isFavorite == true)
+    }
+
+    /// Shown at once and taken back if the server refuses.
+    private func toggleFavorite(_ item: JellyfinItem) {
+        let was = isFavorite(item)
+        favorites[item.originKey] = !was
+        let session = dependencies.sessionRegistry.session(for: item)
+        Task {
+            do {
+                try await session.itemService.setFavorite(userID: session.userID, itemID: item.id, isFavorite: !was)
+                NotificationCenter.default.post(name: .homeFavoritesDidChange, object: nil)
+            } catch {
+                favorites[item.originKey] = was
+            }
         }
     }
 
@@ -664,6 +725,15 @@ struct HomeHeroCarousel: View {
             // the dots the whole pill lifts, brighter and a little larger: the dot under focus is
             // always the page on screen, so a ring around that one dot only collided with its
             // neighbours.
+            #if os(tvOS)
+            // No pill of their own (DESIGN.md): the dots stand on the page, and brighten and grow
+            // together while the remote is on them.
+            .padding(.vertical, 22)
+            .padding(.leading, 30)
+            .opacity(pagerFocused ? 1 : 0.85)
+            .shadow(color: .black.opacity(0.45), radius: 5)
+            .scaleEffect(pagerFocused ? 1.35 : 1, anchor: .trailing)
+            #else
             .padding(.horizontal, Self.dot * 1.4)
             .padding(.vertical, Self.dot)
             .background(
@@ -675,7 +745,6 @@ struct HomeHeroCarousel: View {
             // above it wear the accent, so it reads as selected from across the room.
             .overlay(Capsule().strokeBorder(.tint, lineWidth: 3).opacity(pagerFocused ? 1 : 0))
             .scaleEffect(pagerFocused ? 1.15 : 1)
-            #if !os(tvOS)
             // Only the dots hold the banner for the pointer, as they do for the remote. Held for the
             // pointer anywhere over it, a banner filling most of a Mac window never moved, and even
             // the text and buttons were too much of it.
@@ -702,17 +771,25 @@ struct HomeHeroCarousel: View {
         #endif
     }
 
+    private static var currentDot: CGFloat {
+        #if os(tvOS)
+        dot * 34 / 7
+        #else
+        dot * 26 / 7
+        #endif
+    }
+
     /// A dot, or for the page on screen a short track that fills until the banner moves on.
     private func pagerMark(isCurrent: Bool) -> some View {
         Capsule()
             .fill(.white.opacity(0.4))
-            .frame(width: isCurrent ? Self.dot * 26 / 7 : Self.dot, height: Self.dot)
+            .frame(width: isCurrent ? Self.currentDot : Self.dot, height: Self.dot)
             .overlay(alignment: .leading) {
                 if isCurrent {
                     TimelineView(.animation(paused: dwellRunningSince == nil)) { context in
                         Capsule()
                             .fill(.white)
-                            .frame(width: max(Self.dot, Self.dot * 26 / 7 * dwellProgress(at: context.date)))
+                            .frame(width: max(Self.dot, Self.currentDot * dwellProgress(at: context.date)))
                     }
                 }
             }
@@ -773,7 +850,7 @@ struct HomeHeroCarousel: View {
 
     private static var logoColumn: CGSize {
         #if os(tvOS)
-        CGSize(width: 680, height: 170)
+        CGSize(width: 1240, height: 190)
         #else
         CGSize(width: 420, height: 130)
         #endif
