@@ -13,6 +13,13 @@ struct SearchView: View {
     @State private var viewModel: SearchViewModel?
     @State private var prefetchTask: Task<Void, Never>?
     @State private var destination: Destination?
+    @State private var recent: RecentSearches?
+    #if os(tvOS)
+    @State private var stage = ArtworkStage()
+    @State private var isScrolled = false
+    @Environment(\.shellBarScroll) private var shellBarScroll
+    @Environment(\.shellLeadingSlot) private var shellLeadingSlot
+    #endif
     /// Drives the iOS bar's Cancel button: the keyboard covers the tab bar, so without it Return was
     /// the only way out of the field (Sodalite#208).
     @State private var isSearchFieldEditing = false
@@ -32,6 +39,8 @@ struct SearchView: View {
         case play(JellyfinItem, fromBeginning: Bool)
         case catalog(SeerrMedia)
         case person(PersonRoute)
+        case discovery(DiscoveryEntry)
+        case list(DiscoveryListRef)
 
         var id: String {
             switch self {
@@ -39,6 +48,8 @@ struct SearchView: View {
             case .play(let item, let fromBeginning): "play-\(item.id)-\(fromBeginning)"
             case .catalog(let media): "catalog-\(media.stableKey)"
             case .person(let route): "person-\(route.id)"
+            case .discovery(let entry): "discovery-\(entry.id)"
+            case .list(let list): "list-\(list.id)"
             }
         }
     }
@@ -81,6 +92,9 @@ struct SearchView: View {
                 #endif
             }
             .reservesShellChrome()
+            #if os(tvOS)
+            .environment(\.artworkStage, stage)
+            #endif
             // Below the cover, so a detail page's own rows do not ask this host for a second one.
             .environment(\.playMediaItem, PlayMediaItemAction { item, fromBeginning in
                 destination = .play(item, fromBeginning: fromBeginning)
@@ -101,6 +115,10 @@ struct SearchView: View {
                         personName: route.name,
                         opensCatalog: true
                     )
+                case .discovery(let entry):
+                    DiscoveryDestination(entry: entry)
+                case .list(let list):
+                    DiscoveryGridView(list: list)
                 }
             }
         }
@@ -110,6 +128,27 @@ struct SearchView: View {
         // would only push the results down, so it is zeroed here.
         .environment(\.shellBarInset, 0)
         .padding(.top, shellBarInset)
+        // UIKit cuts the results off in a straight line where the bar's room ends. Only once they are
+        // scrolled: at rest the search field stands right there.
+        .mask {
+            VStack(spacing: 0) {
+                Color.clear.frame(height: shellBarInset)
+                LinearGradient(colors: [.black.opacity(isScrolled ? 0 : 1), .black], startPoint: .top, endPoint: .bottom)
+                    .frame(height: 90)
+                Color.black
+            }
+            .padding(.leading, -shellLeadingSlot)
+            .ignoresSafeArea(edges: [.horizontal, .bottom])
+            .animation(.easeOut(duration: 0.25), value: isScrolled)
+        }
+        .background {
+            HomeBackdrop(
+                stage: stage, heroURL: nil, isDeep: true,
+                backdropURL: { dependencies.jellyfinImageService.backdropURL(for: $0, maxWidth: 960) },
+                onLight: { shellBarScroll?.report($0) }
+            )
+            .padding(.leading, -shellLeadingSlot)
+        }
         #endif
         .onAppear(perform: bootstrap)
         #if os(iOS)
@@ -131,6 +170,7 @@ struct SearchView: View {
         .onChange(of: appState.activeUser?.id) { _, newValue in
             // Profile switch: drop the VM so .onAppear rebuilds for the new user (mirrors HomeView); keeping it pins the old userID into /Users/{id}/Items searches, 403ing the new token.
             viewModel = nil
+            recent = nil
             guard newValue != nil else { return }
             bootstrap()
         }
@@ -144,31 +184,28 @@ struct SearchView: View {
 
     private var searchPosterKey: [String] {
         guard let vm = viewModel else { return [] }
-        return vm.jellyfinResults.map(\.originKey) + vm.seerrResults.map(\.stableKey) + vm.peopleResults.map { "p\($0.id)" }
+        let results = vm.results
+        return results.library.map(\.originKey) + results.people.map(\.id) + results.about.map(\.id) + results.outside.map(\.id)
     }
 
     /// Hand current result poster URLs to `ImageCache.prefetch`; cached URLs are skipped, so only new posters pay network on each results-change.
     private func prefetchSearchPosters() {
         guard let vm = viewModel else { return }
         var urls: [URL] = []
-        for item in vm.jellyfinResults {
+        for item in vm.results.library {
             if let url = dependencies.jellyfinImageService.posterURL(for: item) {
                 urls.append(url)
             }
         }
-        for media in vm.seerrResults {
-            if let url = SeerrImageURL.poster(
-                path: media.posterPath, size: .covering(ImageWidth.card)
-            ) {
-                urls.append(url)
-            }
-        }
-        for person in vm.peopleResults {
-            if let url = SeerrImageURL.profile(
-                path: person.profilePath,
-                size: .covering(metrics.castImageWidth)
-            ) {
-                urls.append(url)
+        urls += vm.results.people.compactMap(portrait)
+        let artwork = DiscoveryArtwork(images: dependencies.jellyfinImageService)
+        urls += vm.results.about.compactMap(artwork.poster)
+        for title in vm.results.outside {
+            switch title {
+            case .discovery(let entry):
+                if let url = artwork.poster(entry) { urls.append(url) }
+            case .catalog(let media):
+                if let url = SeerrImageURL.poster(path: media.posterPath, size: .covering(ImageWidth.card)) { urls.append(url) }
             }
         }
         guard !urls.isEmpty else { return }
@@ -244,7 +281,7 @@ struct SearchView: View {
 
     @ViewBuilder
     private func resultsArea(vm: SearchViewModel) -> some View {
-        let isEmpty = vm.jellyfinResults.isEmpty && vm.seerrResults.isEmpty && vm.peopleResults.isEmpty
+        let isEmpty = vm.results.isEmpty
         #if os(tvOS)
         // One scroll view for hits and empty states alike. Once the results host shows a scroll view,
         // UISearchController moves the field and keys into a container that scrolls with it, and when
@@ -252,14 +289,23 @@ struct SearchView: View {
         // the safe area: the field slid behind the top bar and the line above the keys (measured on an
         // Apple TV: field at y=0 instead of 157 after the hits gave way to an empty state).
         ScrollView(.vertical, showsIndicators: false) {
-            if isEmpty {
+            if !isEmpty {
+                resultsStack(vm: vm)
+            } else if isBeforeTyping(vm), hasStartPage {
+                SearchStartPage(
+                    recent: recent, moods: moods, leadingInset: leadingInset,
+                    onPick: { vm.query = $0 },
+                    onOpenList: { destination = .list($0) }
+                )
+            } else {
                 emptyState(vm: vm)
                     .containerRelativeFrame(.vertical)
-            } else {
-                resultsStack(vm: vm)
             }
         }
         .scrollDismissesKeyboard(.immediately)
+        .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > 20 } action: { _, scrolled in
+            isScrolled = scrolled
+        }
         .drivesShellBar()
         .background(SearchKeyboardFocuser(request: pageFocusRequest))
         #else
@@ -284,16 +330,18 @@ struct SearchView: View {
 
     private func resultsStack(vm: SearchViewModel) -> some View {
         LazyVStack(alignment: .leading, spacing: 40) {
-            if !vm.jellyfinResults.isEmpty {
-                librarySection(items: vm.jellyfinResults)
+            // People sit between the title rows: what the library already owns stays on top.
+            if !vm.results.library.isEmpty {
+                librarySection(items: vm.results.library).modifier(GroupFocus(group: .library, viewModel: vm))
             }
-            // People sit between the two title rows: what the library already owns stays on top,
-            // and the person leads into the catalog titles they belong to.
-            if !vm.peopleResults.isEmpty {
-                peopleSection(people: vm.peopleResults)
+            if !vm.results.people.isEmpty {
+                peopleSection(people: vm.results.people).modifier(GroupFocus(group: .people, viewModel: vm))
             }
-            if !vm.seerrResults.isEmpty {
-                catalogSection(items: vm.seerrResults)
+            if !vm.results.about.isEmpty {
+                aboutSection(entries: vm.results.about).modifier(GroupFocus(group: .about, viewModel: vm))
+            }
+            if !vm.results.outside.isEmpty {
+                outsideSection(titles: vm.results.outside).modifier(GroupFocus(group: .outside, viewModel: vm))
             }
             if vm.isSearching {
                 HStack {
@@ -307,17 +355,27 @@ struct SearchView: View {
         .padding(.vertical, 20)
     }
 
+    private func isBeforeTyping(_ vm: SearchViewModel) -> Bool {
+        vm.query.trimmingCharacters(in: .whitespaces).count < 2
+    }
+
+    /// Opening a result is what makes a search worth keeping.
+    private func open(_ destination: Destination) {
+        if let vm = viewModel { recent?.add(vm.query) }
+        self.destination = destination
+    }
+
     private func librarySection(items: [JellyfinItem]) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             sectionHeader(icon: "house.fill", title: "search.section.library", tint: .accentColor)
                 .padding(.leading, leadingInset)
                 .padding(.trailing, 50)
 
-            RowScrollView(leading: leadingInset, trailing: 50, vertical: 20) {
+            RowScrollView(leading: leadingInset, trailing: 50, vertical: metrics.rowVerticalPadding) {
                 LazyHStack(spacing: 30) {
                     ForEach(items) { item in
                         FocusableCard(opensMenuOnHold: true) {
-                            destination = .library(item)
+                            open(.library(item))
                         } content: { isFocused in
                             MediaCard(
                                 item: item,
@@ -332,7 +390,7 @@ struct SearchView: View {
                                 isFocused: isFocused
                             )
                         }
-                        .mediaContextMenu(for: item) { destination = .library($0) }
+                        .mediaContextMenu(for: item) { open(.library($0)) }
                     }
                 }
                 .enrichesPosterBadges(items)
@@ -344,18 +402,15 @@ struct SearchView: View {
 
     /// Reuses the cast strip, so the portraits, focus ring and tier sizing are the ones the detail
     /// pages already ship; only the heading is drawn here to match the neighbouring sections.
-    private func peopleSection(people: [SeerrPersonSearchResult]) -> some View {
+    private func peopleSection(people: [SearchPerson]) -> some View {
         let members = people.map { person in
             CastMember(
                 id: "person-\(person.id)",
                 name: person.name,
-                role: person.knownForSummary,
-                imageURL: SeerrImageURL.profile(
-                    path: person.profilePath,
-                    size: .covering(metrics.castImageWidth)
-                ),
-                personID: person.id,
-                jellyfinPersonID: nil
+                role: person.role,
+                imageURL: portrait(person),
+                personID: person.tmdbID,
+                jellyfinPersonID: person.jellyfinID
             )
         }
 
@@ -365,29 +420,61 @@ struct SearchView: View {
                 .padding(.trailing, 50)
 
             MediaCastRow(title: nil, members: members, inset: leadingInset) { member in
-                guard let tmdbID = member.personID else { return }
-                destination = .person(PersonRoute(tmdbID: tmdbID, name: member.name))
+                open(.person(PersonRoute(
+                    tmdbID: member.personID, jellyfinPersonID: member.jellyfinPersonID, name: member.name)))
             }
         }
         .focusSectionCompat()
     }
 
-    private func catalogSection(items: [SeerrMedia]) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            sectionHeader(icon: "tray.and.arrow.down", title: "search.section.catalog", tint: .orange)
+    private func portrait(_ person: SearchPerson) -> URL? {
+        if let id = person.jellyfinID, let tag = person.imageTag {
+            return dependencies.jellyfinImageService.personImageURL(personID: id, tag: tag, serverID: person.serverID)
+        }
+        return SeerrImageURL.profile(path: person.profilePath, size: .covering(metrics.castImageWidth))
+    }
+
+    /// Titles in the library that are about what was typed, whatever they are called.
+    private func aboutSection(entries: [DiscoveryEntry]) -> some View {
+        let artwork = DiscoveryArtwork(images: dependencies.jellyfinImageService)
+        return VStack(alignment: .leading, spacing: 12) {
+            sectionHeader(icon: "sparkles", title: "search.section.about", tint: .accentColor)
                 .padding(.leading, leadingInset)
                 .padding(.trailing, 50)
 
-            RowScrollView(leading: leadingInset, trailing: 50, vertical: 20) {
+            RowScrollView(leading: leadingInset, trailing: 50, vertical: metrics.rowVerticalPadding) {
                 LazyHStack(spacing: 30) {
-                    // stableKey not id: Seerr's multi-search mixes movies and shows, and the bare
-                    // TMDB id collides across the two namespaces (Audit 2026-09-25 BROWSE-8), the
-                    // same reason PersonDetailView's filmography row keys on it.
-                    ForEach(items, id: \.stableKey) { media in
-                        FocusableCard {
-                            destination = .catalog(media)
-                        } content: { isFocused in
-                            SeerrMediaCard(media: media, isFocused: isFocused)
+                    ForEach(entries) { entry in
+                        DiscoveryCardButton(entry: entry, artwork: artwork) { open(.discovery($0)) }
+                    }
+                }
+                .enrichesPosterBadges(entries.map(\.card))
+            }
+            .focusSectionCompat()
+        }
+    }
+
+    private func outsideSection(titles: [SearchOutsideTitle]) -> some View {
+        let artwork = DiscoveryArtwork(images: dependencies.jellyfinImageService)
+        return VStack(alignment: .leading, spacing: 12) {
+            sectionHeader(icon: "tray.and.arrow.down", title: Self.outsideTitle, tint: .orange, isQuiet: true)
+                .padding(.leading, leadingInset)
+                .padding(.trailing, 50)
+
+            RowScrollView(leading: leadingInset, trailing: 50, vertical: metrics.rowVerticalPadding) {
+                LazyHStack(spacing: 30) {
+                    // Keyed by kind and number: a film and a show can share a TMDB number
+                    // (Audit 2026-09-25 BROWSE-8).
+                    ForEach(titles) { title in
+                        switch title {
+                        case .discovery(let entry):
+                            DiscoveryCardButton(entry: entry, artwork: artwork) { open(.discovery($0)) }
+                        case .catalog(let media):
+                            FocusableCard {
+                                open(.catalog(media))
+                            } content: { isFocused in
+                                SeerrMediaCard(media: media, isFocused: isFocused)
+                            }
                         }
                     }
                 }
@@ -396,7 +483,19 @@ struct SearchView: View {
         }
     }
 
-    private func sectionHeader(icon: String, title: LocalizedStringKey, tint: Color) -> some View {
+    #if os(tvOS)
+    private static let outsideTitle: LocalizedStringKey = "discovery.mark.notInLibrary"
+    #else
+    private static let outsideTitle: LocalizedStringKey = "search.section.catalog"
+    #endif
+
+    @ViewBuilder
+    private func sectionHeader(
+        icon: String, title: LocalizedStringKey, tint: Color, isQuiet: Bool = false
+    ) -> some View {
+        #if os(tvOS)
+        Text(title).rowTitleStyle().opacity(isQuiet ? 0.6 : 1)
+        #else
         HStack(spacing: 10) {
             Image(systemName: icon)
                 .font(.headline)
@@ -405,6 +504,7 @@ struct SearchView: View {
                 .font(.title3)
                 .fontWeight(.semibold)
         }
+        #endif
     }
 
     @ViewBuilder
@@ -455,14 +555,61 @@ struct SearchView: View {
         }
     }
 
+    #if os(tvOS)
+    /// Discover's mood tiles, the same shelf that page shows.
+    private var moods: DiscoveryShelf? {
+        dependencies.discoveryStore.screenPage(.discover, for: appState.cacheIdentity)?.rows
+            .first { $0.row?.tiles.contains { $0.rowId != nil } == true }
+    }
+
+    private var hasStartPage: Bool { moods != nil || recent?.terms.isEmpty == false }
+    #endif
+
     private func bootstrap() {
-        guard viewModel == nil, let userID = appState.activeUser?.id else { return }
-        viewModel = SearchViewModel(
+        guard let userID = appState.activeUser?.id else { return }
+        #if os(tvOS)
+        let store = dependencies.discoveryStore
+        if store.screenPage(.discover, for: appState.cacheIdentity) == nil {
+            store.pageAppears(.discover, for: appState.cacheIdentity)
+        }
+        #endif
+        guard viewModel == nil else { return }
+        let vm = SearchViewModel(
             itemService: dependencies.jellyfinItemService,
             seerrSearchService: seerrBrowsingEnabled ? dependencies.seerrSearchService : nil,
             userID: userID,
             sources: dependencies.searchSources(activeUserID: userID)
         )
+        if let identity = appState.cacheIdentity {
+            recent = RecentSearches(profile: ProfileKey(serverID: identity.serverID, userID: identity.userID))
+            #if os(tvOS)
+            vm.discovery = SearchViewModel.Discovery(
+                serverID: identity.serverID,
+                search: { await store.search($0, for: identity) },
+                copies: { await store.libraryCopies(of: $0, for: identity) }
+            )
+            #endif
+        }
+        viewModel = vm
+    }
+}
+
+/// Tells the search which group focus is in, so late answers leave it in peace.
+private struct GroupFocus: ViewModifier {
+    let group: SearchGroup
+    let viewModel: SearchViewModel
+    #if os(tvOS)
+    @FocusState private var isInside: Bool
+    #endif
+
+    func body(content: Content) -> some View {
+        #if os(tvOS)
+        content
+            .focused($isInside)
+            .onChange(of: isInside) { _, isInside in viewModel.focusChanged(group, isInside: isInside) }
+        #else
+        content
+        #endif
     }
 }
 

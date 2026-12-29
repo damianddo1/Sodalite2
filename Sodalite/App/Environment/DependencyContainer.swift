@@ -944,6 +944,7 @@ final class DependencyContainer {
         // Every profile on the box, not just the active one: the whole server is going.
         FilterCache.shared.evict(serverID: serverID)
         discoveryStore.forgetServer(serverID)
+        RecentSearches.forgetServer(serverID)
         profileSettings.forgetProfiles(onServer: serverID)
 
         let servers = listKnownServers().filter { $0.id != serverID }
@@ -1080,6 +1081,7 @@ final class DependencyContainer {
         clearOwnPIN(for: ProfileRef(serverID: serverID, userID: id))
         // And the rows saved for it, which say what this person may see and has watched.
         discoveryStore.forget(CacheIdentity(serverID: serverID, userID: id))
+        RecentSearches.forget(ProfileKey(serverID: serverID, userID: id))
     }
 
     /// The default-server pin. Rides the server record (Sodalite#45), so both the newly pinned server

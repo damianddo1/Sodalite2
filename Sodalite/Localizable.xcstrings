@@ -179567,6 +179567,28 @@
         }
       }
     },
+    "search.recent" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recent Searches"
+          }
+        }
+      }
+    },
+    "search.section.about" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "About This"
+          }
+        }
+      }
+    },
     "search.section.catalog" : {
       "comment" : "Heading for Seerr catalog search results (items the user could request)",
       "extractionState" : "manual",
@@ -179760,7 +179782,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "In your Library"
+            "value" : "In Your Library"
           }
         },
         "es" : {

@@ -282,6 +282,10 @@ final class DiscoveryStore {
         }
     }
 
+    func libraryCopies(of ids: [String], for identity: CacheIdentity) async -> [JellyfinItem]? {
+        await library(identity, ids)
+    }
+
     func fillIn(_ shelf: DiscoveryShelf) async {
         guard let identity else { return }
         await shelf.fillIn(revision: libraryRevision) { ids in await library(identity, ids) }
