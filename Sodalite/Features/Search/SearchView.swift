@@ -98,7 +98,8 @@ struct SearchView: View {
                     PersonDetailView(
                         personID: route.tmdbID,
                         jellyfinPersonID: route.jellyfinPersonID,
-                        personName: route.name
+                        personName: route.name,
+                        opensCatalog: true
                     )
                 }
             }

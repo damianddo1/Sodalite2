@@ -13,8 +13,11 @@ struct PersonDetailView: View {
     /// TMDB id of the title the tap came from. Only used to tell two same-named TMDB people apart
     /// when the person has to be resolved by name (Sodalite#143).
     let sourceTMDBID: Int?
+    /// Opened from the Catalog, where a title the library lacks opens the page that can ask for it.
+    let opensCatalog: Bool
 
-    init(personID: Int?, jellyfinPersonID: String? = nil, personName: String, sourceTMDBID: Int? = nil) {
+    init(personID: Int?, jellyfinPersonID: String? = nil, personName: String, sourceTMDBID: Int? = nil, opensCatalog: Bool = false) {
+        self.opensCatalog = opensCatalog
         self.personID = personID
         self.jellyfinPersonID = jellyfinPersonID
         self.personName = personName
@@ -34,9 +37,22 @@ struct PersonDetailView: View {
 
     @State private var navigateToJellyfinItem: JellyfinItem?
     @State private var navigateToSeerrMedia: SeerrMedia?
+    #if os(tvOS)
+    /// The discovery service's answer. Without one the page is made from Jellyfin and Seerr.
+    @State private var person: DiscoveryPerson?
+    @State private var mine: DiscoveryShelf?
+    @State private var others: DiscoveryShelf?
+    @State private var navigateToDiscovery: DiscoveryEntry?
+    #endif
 
     private var metrics: LayoutMetrics { LayoutMetrics.current(hSizeClass) }
-    private var contentInset: CGFloat { hSizeClass == .compact ? metrics.gridInset : 80 }
+    private var contentInset: CGFloat {
+        #if os(tvOS)
+        metrics.rowInset
+        #else
+        hSizeClass == .compact ? metrics.gridInset : 80
+        #endif
+    }
 
     /// Adaptive on every tier, the same definition the catalog grid uses: five fixed 220pt columns
     /// left a third of a 4K row empty, adaptive fills it (six 233pt columns on tvOS, measured), and
@@ -50,6 +66,19 @@ struct PersonDetailView: View {
     }
 
     var body: some View {
+        #if os(tvOS)
+        page
+            .ignoresSafeArea()
+            .navigationDestination(item: $navigateToDiscovery) { entry in
+                DiscoveryDestination(entry: entry)
+                    .detailCoverPush()
+            }
+        #else
+        page
+        #endif
+    }
+
+    private var page: some View {
         content
             .themedStaticBackground()
             .hidesShellTabBar()
@@ -66,11 +95,28 @@ struct PersonDetailView: View {
 
     @ViewBuilder
     private var content: some View {
+        #if os(tvOS)
+        if let person {
+            discoveryContent(person)
+        } else {
+            ownContent
+        }
+        #else
+        ownContent
+        #endif
+    }
+
+    @ViewBuilder
+    private var ownContent: some View {
         if let viewModel, !viewModel.isLoading {
             if let errorMessage = viewModel.errorMessage {
                 errorState(message: errorMessage)
             } else {
+                #if os(tvOS)
+                fallbackContent(viewModel)
+                #else
                 loadedContent(viewModel)
+                #endif
             }
         } else {
             // The name is all this view knows before the fetches land, and showing it makes the
@@ -86,6 +132,79 @@ struct PersonDetailView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
+
+    #if os(tvOS)
+    private func discoveryContent(_ person: DiscoveryPerson) -> some View {
+        var facts = PersonFacts(name: personName, person: person)
+        // The library's own picture stands behind the public one, or in for it.
+        // Nobody has asked Jellyfin which picture it has, so the tag is only a name for the cache.
+        if let jellyfinPersonID, let url = dependencies.jellyfinImageService.imageURL(
+            itemID: jellyfinPersonID, serverID: session.server?.id, imageType: .primary, tag: "person", maxWidth: Self.photoWidth
+        ) {
+            facts.photos.append(url)
+        }
+        return PersonPage(facts: facts, needsBackButton: mine == nil && others == nil) {
+            if let mine {
+                TitleSimilarRow(title: "person.inLibrary", shelf: mine, roles: Self.roles(person.inLibrary), onSelect: open)
+            }
+            if let others {
+                TitleSimilarRow(title: "person.alsoKnownFor", shelf: others, roles: Self.roles(person.elsewhere), onSelect: open)
+            }
+        }
+    }
+
+    private static func roles(_ works: [DiscoveryPerson.Work]) -> [String: String] {
+        Dictionary(works.compactMap { work in work.role.map { (work.item.key, $0) } }, uniquingKeysWith: { first, _ in first })
+    }
+
+    private func open(_ entry: DiscoveryEntry) {
+        if opensCatalog, appState.isSeerrConnected, !entry.item.isInLibrary, let id = entry.item.tmdbID {
+            navigateToSeerrMedia = .stub(tmdbID: id, mediaType: entry.item.type == .movie ? .movie : .tv)
+        } else {
+            navigateToDiscovery = entry
+        }
+    }
+
+    /// The same page from Jellyfin, and from Seerr where it is connected.
+    private func fallbackContent(_ viewModel: PersonDetailViewModel) -> some View {
+        let hasTitles = !viewModel.library.isEmpty || !viewModel.filmography.isEmpty
+        return PersonPage(
+            facts: PersonFacts(name: personName, profile: viewModel.profile, photo: photoURL(viewModel.profile)),
+            needsBackButton: !hasTitles
+        ) {
+            librarySections(viewModel.library)
+            if case .loaded = viewModel.filmographyState, !viewModel.filmography.isEmpty {
+                filmographySection(viewModel.filmography)
+                    .padding(.horizontal, contentInset)
+            }
+        }
+    }
+
+    /// The service first, for as long as somebody would wait without wondering. After that the page
+    /// is made from what is here, and stays that way: a late answer would move the row in use.
+    private func askService(_ vm: PersonDetailViewModel) async {
+        let answer = Task { () -> DiscoveryPerson? in
+            guard let id = await vm.personTMDBID(
+                tmdbID: personID, jellyfinPersonID: jellyfinPersonID, name: personName, sourceTMDBID: sourceTMDBID
+            ) else { return nil }
+            return await dependencies.discoveryStore.person(id, for: appState.cacheIdentity)
+        }
+        let limit = Task {
+            try? await Task.sleep(for: .seconds(4))
+            answer.cancel()
+        }
+        let found = await answer.value
+        limit.cancel()
+        guard let found, let serverID = appState.cacheIdentity?.serverID else { return }
+        if !found.inLibrary.isEmpty {
+            mine = DiscoveryShelf(id: "person-mine", items: found.inLibrary.map(\.item), serverID: serverID)
+        }
+        if !found.elsewhere.isEmpty {
+            others = DiscoveryShelf(id: "person-others", items: found.elsewhere.map(\.item), serverID: serverID)
+        }
+        withAnimation(.easeOut(duration: 0.25)) { person = found }
+    }
+    #endif
 
     private func loadedContent(_ viewModel: PersonDetailViewModel) -> some View {
         ScrollView {
@@ -307,8 +426,16 @@ struct PersonDetailView: View {
         }
         guard let id = profile?.jellyfinPersonID else { return nil }
         return dependencies.jellyfinImageService.personImageURL(
-            personID: id, tag: profile?.jellyfinImageTag, maxWidth: ImageWidth.avatar, serverID: session.server?.id
+            personID: id, tag: profile?.jellyfinImageTag, maxWidth: Self.photoWidth, serverID: session.server?.id
         )
+    }
+
+    private static var photoWidth: Int {
+        #if os(tvOS)
+        760
+        #else
+        ImageWidth.avatar
+        #endif
     }
 
     private func initials(_ profile: PersonProfile?) -> String { displayName(profile).profileInitials }
@@ -326,7 +453,15 @@ struct PersonDetailView: View {
             userID: sessionUserID
         )
         viewModel = vm
+        #if os(tvOS)
+        // On its own, since the view that asks is rebuilt while the page opens.
+        await Task {
+            await askService(vm)
+            if person == nil { await reload() }
+        }.value
+        #else
         await reload()
+        #endif
     }
 
     private func reload() async {

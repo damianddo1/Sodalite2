@@ -63,6 +63,8 @@ struct MovieDetailView: View {
     /// complete without them.
     @State private var extras = TitleExtras()
     @State private var isDeep = false
+    /// Play has had the focus once.
+    @State private var hasOpened = false
     @State private var light = ArtworkLight.neutral
     @State private var navigateToDiscovery: DiscoveryEntry?
     #endif
@@ -303,7 +305,13 @@ struct MovieDetailView: View {
         // It also explains why the defect came and went. A push racing the first focus evaluation is
         // either redundant or a move, depending on which lands first, and that is decided by how fast
         // the detail fetch returns.
+        #if os(tvOS)
+        // Only while the page opens. Coming back to it, focus belongs where it was left.
+        .defaultFocus($focusedAction, hasOpened ? nil : .play)
+        .onChange(of: focusedAction) { _, action in if action != nil { hasOpened = true } }
+        #else
         .defaultFocus($playButtonFocused, true)
+        #endif
         .navigationDestination(item: $navigateToSeerrRequest) { media in
             CatalogDetailView(media: media)
                 .detailCoverPush()
@@ -446,9 +454,6 @@ struct MovieDetailView: View {
         }
         .loadsTitleExtras(
             extras, key: DiscoveryKey.make(for: vm.item), isDeep: isDeep, isInPeople: focusedCastID != nil)
-        .onChange(of: focusedCastID) { _, newID in
-            aimFirstCastEntry(at: newID, first: groups.first?.people.first?.id)
-        }
     }
 
     private func titleHero(vm: DetailViewModel, groups: [CreditGroup]) -> some View {

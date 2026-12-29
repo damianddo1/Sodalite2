@@ -37,12 +37,15 @@ struct DiscoveryCard: View {
     let entry: DiscoveryEntry
     let artwork: DiscoveryArtwork
     let isFocused: Bool
+    /// Under the title in place of the year.
+    var caption: String?
 
     var body: some View {
         MediaCard(
             item: entry.card,
             imageURL: artwork.poster(entry),
             isFocused: isFocused,
+            serverLabel: caption,
             backdropURL: artwork.backdrop(entry, width: 960)
         )
         .overlay(alignment: .topTrailing) {
@@ -64,6 +67,7 @@ struct DiscoveryCard: View {
 struct DiscoveryCardButton: View {
     let entry: DiscoveryEntry
     let artwork: DiscoveryArtwork
+    var caption: String?
     let onSelect: (DiscoveryEntry) -> Void
 
     var body: some View {
@@ -71,7 +75,7 @@ struct DiscoveryCardButton: View {
         let card = FocusableCard(opensMenuOnHold: isInLibrary) {
             onSelect(entry)
         } content: { isFocused in
-            DiscoveryCard(entry: entry, artwork: artwork, isFocused: isFocused)
+            DiscoveryCard(entry: entry, artwork: artwork, isFocused: isFocused, caption: caption)
         }
         if isInLibrary {
             card.mediaContextMenu(for: entry.card) { _ in onSelect(entry) }

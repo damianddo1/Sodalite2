@@ -85,7 +85,12 @@ struct TextOverlay: View {
 
     var body: some View {
         ZStack {
+            #if os(tvOS)
+            // Dark enough that the page's own large text does not show between the lines.
+            Color.black.opacity(0.95).ignoresSafeArea()
+            #else
             Color.Theme.scrimHeavy.ignoresSafeArea()
+            #endif
 
             #if os(tvOS)
             // A focusable ScrollView does not scroll on the remote; focus moving between its

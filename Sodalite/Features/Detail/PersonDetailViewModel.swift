@@ -172,7 +172,7 @@ final class PersonDetailViewModel {
     /// provider id at all, and those used to end the page at the library rows with no filmography
     /// and no reason given, which is what Sodalite#143 reported; a name search on Seerr is the
     /// second chance. Both run inside `load()` so the spinner covers them.
-    private func personTMDBID(
+    func personTMDBID(
         tmdbID: Int?,
         jellyfinPersonID: String?,
         name: String,
@@ -186,6 +186,7 @@ final class PersonDetailViewModel {
             resolvedTMDBID = id
             return id
         }
+        guard isSeerrConnected else { return nil }
         resolvedTMDBID = await searchedTMDBID(name: name, sourceTMDBID: sourceTMDBID)
         return resolvedTMDBID
     }

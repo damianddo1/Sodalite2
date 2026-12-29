@@ -11,9 +11,12 @@ struct CastCrewRow<Logo: View>: View {
     let onSelect: (CreditPerson) -> Void
     @ViewBuilder let logo: () -> Logo
 
+    /// Where focus was in the row, so coming back up from the rows below finds it again.
+    @State private var lastID: String?
     private var metrics: LayoutMetrics { .tv }
 
     var body: some View {
+        let first = groups.first?.people.first?.id
         VStack(spacing: 0) {
             logo()
                 .frame(width: 460)
@@ -35,6 +38,9 @@ struct CastCrewRow<Logo: View>: View {
                 }
             }
             .focusSectionCompat()
+            // The system would pick whoever stands nearest under the button that was left.
+            .defaultFocus(focusedID, lastID ?? first, priority: .userInitiated)
+            .onChange(of: focusedID.wrappedValue) { _, id in if let id { lastID = id } }
         }
         .titlePageSection(.people)
     }

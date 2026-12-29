@@ -92,7 +92,7 @@ struct CatalogDetailView: View {
                 .detailCoverPush()
         }
         .navigationDestination(item: $selectedCastMember) { member in
-            PersonDetailView(personID: member.personID, personName: member.name)
+            PersonDetailView(personID: member.personID, personName: member.name, opensCatalog: true)
                 .detailCoverPush()
         }
         .navigationDestination(item: $navigateToCollection) { collection in

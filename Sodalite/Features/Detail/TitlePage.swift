@@ -4,12 +4,17 @@ import SwiftUI
 /// The places a title page comes to rest at.
 enum TitlePageRest: Hashable {
     case hero, episodes, people
+    /// A row of titles, by its name.
+    case titles(String)
 }
 
 /// Where on the page each of them begins. Only read when focus changes, so nothing redraws for it.
 @MainActor final class TitlePageAnchors {
+    /// A row that knows for itself when focus is in it.
+    fileprivate var onFocus: (TitlePageRest, Bool) -> Void = { _, _ in }
     fileprivate var frames: [TitlePageRest: CGRect] = [:]
     fileprivate var pageHeight: CGFloat = 0
+    fileprivate var contentHeight: CGFloat = 0
     fileprivate var offset: CGFloat = 0
 
     /// The seasons and their episodes stand at the foot of the screen, where moving between the two
@@ -17,6 +22,7 @@ enum TitlePageRest: Hashable {
     fileprivate func offset(for rest: TitlePageRest) -> CGFloat? {
         if rest == .hero { return 0 }
         guard let section = frames[rest] else { return nil }
+        if case .titles = rest { return min(section.minY - 36, max(0, contentHeight - pageHeight)) }
         let top = section.minY - 44
         return max(0, rest == .episodes ? min(top, section.maxY + 30 - pageHeight) : top)
     }
@@ -28,17 +34,21 @@ extension EnvironmentValues {
 
 extension View {
     /// Marks the section the page scrolls to when focus enters it.
-    func titlePageSection(_ rest: TitlePageRest) -> some View { modifier(TitlePageSection(rest: rest)) }
+    func titlePageSection(_ rest: TitlePageRest, isFocused: Bool = false) -> some View {
+        modifier(TitlePageSection(rest: rest, isFocused: isFocused))
+    }
 }
 
 private struct TitlePageSection: ViewModifier {
     let rest: TitlePageRest
+    let isFocused: Bool
     @Environment(\.titlePageAnchors) private var anchors
 
     func body(content: Content) -> some View {
         content.onGeometryChange(for: CGRect.self) { $0.frame(in: ArtworkStage.space) } action: {
             anchors?.frames[rest] = $0
         }
+        .onChange(of: isFocused) { _, isFocused in anchors?.onFocus(rest, isFocused) }
     }
 }
 
@@ -63,6 +73,7 @@ struct TitlePage<Hero: View, Rows: View>: View {
     @State private var isScrolled = false
     @State private var position = ScrollPosition()
     @State private var anchors = TitlePageAnchors()
+    @State private var focusedRow: TitlePageRest?
     @State private var rowsHeight: CGFloat = 0
     @State private var hasSettled = false
 
@@ -96,8 +107,11 @@ struct TitlePage<Hero: View, Rows: View>: View {
         .environment(\.artworkStage, stage)
         .environment(\.titlePageAnchors, anchors)
         .scrollPosition($position)
-        .onScrollGeometryChange(for: CGFloat.self) { $0.containerSize.height } action: { _, height in
-            anchors.pageHeight = height
+        .onScrollGeometryChange(for: CGSize.self) {
+            CGSize(width: $0.containerSize.height, height: $0.contentSize.height)
+        } action: { _, heights in
+            anchors.pageHeight = heights.width
+            anchors.contentHeight = heights.height
         }
         .onScrollGeometryChange(for: CGFloat.self) { geometry in
             geometry.contentOffset.y + geometry.contentInsets.top
@@ -111,20 +125,28 @@ struct TitlePage<Hero: View, Rows: View>: View {
         // The system parks a selected button well above the lower edge and a selected photo wherever
         // it fits. This page has two places of its own: all of the first screen, and the people with
         // the logo over them.
-        .task(id: RestKey(rest: rest, isScrolled: isScrolled)) {
-            guard let rest, isScrolled || rest != .hero else { return }
+        .onAppear {
+            anchors.onFocus = { row, isFocused in
+                if isFocused { focusedRow = row } else if focusedRow == row { focusedRow = nil }
+            }
+        }
+        .task(id: RestKey(rest: rest ?? focusedRow, isScrolled: isScrolled)) {
+            guard let rest = rest ?? focusedRow, isScrolled || rest != .hero else { return }
             let opening = !hasSettled
             // A focus write rides on the same turn; this lets the system's own scroll start first.
             // The season bar centers its tab a little later than that, and takes the page along.
             if !opening { try? await Task.sleep(for: .milliseconds(rest == .episodes ? 120 : 40)) }
             guard !Task.isCancelled else { return }
             scroll(to: rest, animated: !opening)
-            // The system can still be following the focus at that point and win. Look once more.
+            // The system can still be following the focus at that point and win. Look again, twice.
             guard !opening else { return }
-            try? await Task.sleep(for: .milliseconds(420))
-            guard !Task.isCancelled, let target = anchors.offset(for: rest),
-                  abs(target - anchors.offset) > 8 else { return }
-            scroll(to: rest, animated: true)
+            for _ in 0..<2 {
+                try? await Task.sleep(for: .milliseconds(420))
+                guard !Task.isCancelled else { return }
+                if let target = anchors.offset(for: rest), abs(target - anchors.offset) > 8 {
+                    scroll(to: rest, animated: true)
+                }
+            }
         }
         .background { TitleBackdrop(url: backdropURL, posterURL: posterURL, isDeep: isDeep, onLight: onLight) }
         .task {
@@ -332,9 +354,10 @@ struct TitleCreditLine: Identifiable, Equatable {
 }
 
 /// A few lines of the story. Selected, it opens in full.
-private struct TitleStory: View {
+struct TitleStory: View {
     let text: String
     let spoilerItem: JellyfinItem?
+    var lines = 3
     let action: () -> Void
 
     @Environment(\.dependencies) private var dependencies
@@ -349,7 +372,7 @@ private struct TitleStory: View {
                 .font(AppType.body)
                 .foregroundStyle(.white.opacity(0.90))
                 .lineSpacing(4)
-                .lineLimit(3)
+                .lineLimit(lines)
                 .multilineTextAlignment(.leading)
                 .shadow(color: .black.opacity(0.5), radius: 8, y: 1)
                 .spoilerVeil(isHidden: isHidden, style: .text)
@@ -420,30 +443,40 @@ struct TitleDetailsLine: View {
     }
 }
 
-/// More Like This from the discovery service: what the library has and what it does not in one row.
+/// Titles from the discovery service, what the library has and what it does not in one row. On a
+/// person's page each carries what that person did in it.
 struct TitleSimilarRow: View {
+    var title: LocalizedStringKey = "detail.similar"
     let shelf: DiscoveryShelf
+    var roles: [String: String] = [:]
     let onSelect: (DiscoveryEntry) -> Void
 
     @Environment(\.dependencies) private var dependencies
+    @FocusState private var focusedID: String?
+    /// Where focus was in the row, for coming back to it from below or from above.
+    @State private var lastID: String?
 
     var body: some View {
         let artwork = DiscoveryArtwork(images: dependencies.jellyfinImageService)
         let metrics = LayoutMetrics.tv
         VStack(alignment: .leading, spacing: 12) {
-            Text("detail.similar")
+            Text(title)
                 .rowTitleStyle()
                 .padding(.horizontal, metrics.rowInset)
             RowScrollView(leading: metrics.rowInset, trailing: metrics.rowInset, vertical: metrics.rowVerticalPadding) {
                 LazyHStack(spacing: metrics.itemSpacing) {
                     ForEach(shelf.entries) { entry in
-                        DiscoveryCardButton(entry: entry, artwork: artwork, onSelect: onSelect)
+                        DiscoveryCardButton(entry: entry, artwork: artwork, caption: roles[entry.id], onSelect: onSelect)
+                            .focused($focusedID, equals: entry.id)
                     }
                 }
             }
             .focusSectionCompat()
+            .defaultFocus($focusedID, lastID ?? shelf.entries.first?.id, priority: .userInitiated)
+            .onChange(of: focusedID) { _, id in if let id { lastID = id } }
             .enrichesPosterBadges(shelf.entries.filter(\.item.isInLibrary).map(\.card))
         }
+        .titlePageSection(.titles(shelf.id), isFocused: focusedID != nil)
         .task(id: dependencies.discoveryStore.libraryRevision) {
             await dependencies.discoveryStore.fillIn(shelf)
         }

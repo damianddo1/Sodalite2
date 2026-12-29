@@ -175,3 +175,36 @@ struct TitlePageDataTests {
     }
     #endif
 }
+
+@Suite("Person facts")
+struct PersonFactsTests {
+    private let english = Locale(identifier: "en_US")
+
+    private func day(_ text: String) -> Date { DiscoveryMark.day(from: text)! }
+
+    @Test("age counts to today, or to the day somebody died")
+    func ages() {
+        let alive = PersonFacts.life(
+            born: "1971-05-14", died: nil, birthplace: "Bergen", now: day("2026-05-13"), locale: english)
+        #expect(alive.count == 1 && alive[0].contains("May 14, 1971") && alive[0].contains("Bergen") && alive[0].contains("54"))
+        let dead = PersonFacts.life(
+            born: "1971-05-14", died: "2021-05-14", birthplace: nil, now: day("2026-01-01"), locale: english)
+        #expect(dead.count == 2 && !dead[0].contains("50") && dead[1].contains("50"))
+    }
+
+    @Test("what nobody knows leaves no line, and a broken date no age")
+    func missing() throws {
+        #expect(PersonFacts.life(born: nil, died: nil, birthplace: "", now: Date(), locale: english).isEmpty)
+        #expect(PersonFacts.life(born: "soon", died: nil, birthplace: nil, now: Date(), locale: english).isEmpty)
+        #expect(PersonFacts.life(born: "3000-01-01", died: nil, birthplace: nil, now: Date(), locale: english).count == 1)
+        let bare = try JSONDecoder().decode(DiscoveryPerson.self, from: Data("{}".utf8))
+        let facts = PersonFacts(name: "Ann", person: bare)
+        #expect(facts.name == "Ann" && facts.life.isEmpty && facts.photos.isEmpty && facts.biography == nil)
+    }
+
+    @Test("the portrait comes from TMDB's public pictures")
+    func photo() throws {
+        let person = try JSONDecoder().decode(DiscoveryPerson.self, from: Data(#"{"photo":"/a.jpg"}"#.utf8))
+        #expect(PersonFacts(name: "", person: person).photos.map(\.absoluteString) == ["https://image.tmdb.org/t/p/h632/a.jpg"])
+    }
+}
