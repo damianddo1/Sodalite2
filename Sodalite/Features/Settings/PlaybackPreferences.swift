@@ -44,7 +44,9 @@ final class PlaybackPreferences {
         static let subtitleWeight = "playback.subtitleWeight"
         static let pictureMode = "playback.pictureMode"
         static let showScrubPreview = "playback.showScrubPreview"
-        static let preferServerTrickplay = "playback.preferServerTrickplay"
+        /// Not the property's name: the move to profiles saved the old default, off, for everyone, so a
+        /// value under "playback.preferServerTrickplay" says nothing about what its viewer wanted.
+        static let preferServerTrickplay = "playback.serverTrickplayWhenAvailable"
         static let rememberTrackSelections = "playback.rememberTrackSelections"
         static let subtitlesOnSkipBack = "playback.subtitlesOnSkipBack"
         static let touchpadScrubbing = "playback.touchpadScrubbing"
@@ -474,7 +476,7 @@ final class PlaybackPreferences {
     }
 
     /// ON = scrub preview pulls Jellyfin server trickplay tiles when the item has them (decode-free),
-    /// else the on-device FrameExtractor. Default OFF (the FrameExtractor is the default source).
+    /// else the on-device FrameExtractor. Default ON: a crop keeps up with a held direction, a decode does not.
     var preferServerTrickplay: Bool {
         didSet { store.set(preferServerTrickplay, forKey: Keys.preferServerTrickplay) }
     }
@@ -755,7 +757,7 @@ final class PlaybackPreferences {
         self.pictureMode = (store.string(forKey: Keys.pictureMode))
             .flatMap(PictureMode.init(rawValue:)) ?? .original
         self.showScrubPreview = store.object(forKey: Keys.showScrubPreview) as? Bool ?? true
-        self.preferServerTrickplay = store.object(forKey: Keys.preferServerTrickplay) as? Bool ?? false
+        self.preferServerTrickplay = store.object(forKey: Keys.preferServerTrickplay) as? Bool ?? true
         self.rememberTrackSelections = store.object(forKey: Keys.rememberTrackSelections) as? Bool ?? true
         self.subtitlesOnSkipBack = store.object(forKey: Keys.subtitlesOnSkipBack) as? Bool ?? true
         self.touchpadScrubbing = store.object(forKey: Keys.touchpadScrubbing) as? Bool ?? true

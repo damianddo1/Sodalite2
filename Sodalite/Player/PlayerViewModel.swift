@@ -802,7 +802,7 @@ final class PlayerViewModel {
         return prepared.cgImage
     }
 
-    /// Use server trickplay only when the user opted in AND the item actually has tiles.
+    /// Use server trickplay unless the user turned it off, and only when the item actually has tiles.
     /// A disc folder takes the tiles regardless of the preference: it has no extractor (Sodalite#185).
     nonisolated static func shouldUseServerTrickplay(preferServer: Bool, tileSet: TrickplayTileSet?,
                                                      isDiscFolder: Bool = false) -> Bool {
