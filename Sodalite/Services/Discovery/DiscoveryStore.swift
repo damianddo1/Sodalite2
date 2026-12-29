@@ -15,13 +15,15 @@ final class DiscoveryStore {
         let authorization: String
     }
 
-    enum Failure: Error {
+    enum Failure: LocalizedError {
         /// No address was entered and the Jellyfin address gives none away.
         case off
         /// Something answers there, but not this service.
         case notDiscovery
         /// A page with nothing on it, which must not push Home's own rows off the screen.
         case nothingToShow
+
+        var errorDescription: String? { String(localized: "discovery.unavailable") }
     }
 
     /// Apple TV only, like the look these pages are drawn in.
