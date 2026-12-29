@@ -208,3 +208,14 @@ struct PersonFactsTests {
         #expect(PersonFacts(name: "", person: person).photos.map(\.absoluteString) == ["https://image.tmdb.org/t/p/h632/a.jpg"])
     }
 }
+
+@Suite("Title logos from TMDB")
+struct TitleLogoTests {
+    @Test("a picture gets its public address; a vector file or nothing gets none")
+    func address() {
+        #expect(SeerrImageURL.titleLogo(path: "/a.png")?.absoluteString == "https://image.tmdb.org/t/p/w500/a.png")
+        #expect(SeerrImageURL.titleLogo(path: "/a.SVG") == nil)
+        #expect(SeerrImageURL.titleLogo(path: "") == nil)
+        #expect(SeerrImageURL.titleLogo(path: nil) == nil)
+    }
+}

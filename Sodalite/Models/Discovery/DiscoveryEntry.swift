@@ -102,6 +102,11 @@ struct DiscoveryArtwork {
         }
     }
 
+    func logo(_ entry: DiscoveryEntry) -> URL? {
+        guard entry.item.images.source == .tmdb else { return nil }
+        return SeerrImageURL.titleLogo(path: entry.item.images.logo.path)
+    }
+
     func tile(_ tile: DiscoveryTile, serverID: String) -> URL? {
         guard let id = tile.art?.jellyfinId.flatMap(DiscoveryItem.checkedLibraryID) else { return nil }
         return images.imageURL(itemID: id, serverID: serverID, imageType: .backdrop, maxWidth: ImageWidth.wideCard)

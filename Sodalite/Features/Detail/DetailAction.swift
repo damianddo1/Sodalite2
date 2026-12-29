@@ -14,6 +14,8 @@ import Foundation
 /// out of the engine with `.disabled` while focus is not in the row, and this is how the page knows.
 enum DetailAction: Hashable {
     case play
+    /// On a page with nothing to play, so the remote's Back has something to leave from.
+    case back
     /// The story above the buttons, which opens in full.
     case story
     case version

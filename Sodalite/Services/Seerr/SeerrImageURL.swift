@@ -64,6 +64,13 @@ enum SeerrImageURL {
         return base.appendingPathComponent(size.rawValue).appendingPathComponent(cleaned)
     }
 
+    /// A title's own logo at the size a page's head needs. TMDB keeps some as vector files, which
+    /// the image loader cannot draw; those titles are named in words.
+    static func titleLogo(path: String?) -> URL? {
+        guard let cleaned = cleanedPath(path), !cleaned.lowercased().hasSuffix(".svg") else { return nil }
+        return base.appendingPathComponent("w500").appendingPathComponent(cleaned)
+    }
+
     static func logo(path: String?) -> URL? {
         guard let cleaned = cleanedPath(path) else { return nil }
         return base.appendingPathComponent("w92").appendingPathComponent(cleaned)

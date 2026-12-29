@@ -12,6 +12,15 @@ struct DiscoveryTitleView: View {
     private var item: DiscoveryItem { entry.item }
 
     var body: some View {
+        #if os(tvOS)
+        DiscoveryTitlePage(entry: entry)
+        #else
+        simplePage
+        #endif
+    }
+
+    @ViewBuilder
+    private var simplePage: some View {
         let artwork = DiscoveryArtwork(images: dependencies.jellyfinImageService)
         let inset = LayoutMetrics.current(hSizeClass).rowInset
         ZStack(alignment: .bottomLeading) {
