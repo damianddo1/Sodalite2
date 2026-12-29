@@ -10,11 +10,12 @@ struct FocusableCard<Content: View>: View {
     var exposesButtonSemantics = false
     @ViewBuilder let content: (_ isFocused: Bool) -> Content
 
+    @Environment(\.drawsCards) private var drawsCards
     @Environment(\.cardMenuWillOpen) private var cardMenuWillOpen
     @FocusState private var isFocused: Bool
     /// For the lift, which is a distance: a wide card scales less than a poster.
     /// Boxed: as plain state it drew every card a second time the moment a scroll brought it in.
-    @State private var measured = MeasuredWidth()
+    @State private var measured = MeasuredSize()
     @GestureState private var isPressed = false
 
     @ViewBuilder
@@ -29,14 +30,24 @@ struct FocusableCard<Content: View>: View {
     }
 
     private var baseCard: some View {
-        content(isHighlighted)
+        card
             .focusableSurface()
             .focused($isFocused)
             .stableTap(isFocused: isFocused, longPressOpensMenu: opensMenuOnHold, onHold: opensMenuOnHold ? cardMenuWillOpen : nil) { action() }
             #if os(tvOS)
-            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { measured.width = $0 }
+            .onGeometryChange(for: CGSize.self) { $0.size } action: { if drawsCards { measured.size = $0 } }
             #endif
-            .focusResponse(.card.lifted(width: measured.width), isFocused: isHighlighted)
+            .focusResponse(.card.lifted(width: measured.size.width), isFocused: isHighlighted)
+    }
+
+    @ViewBuilder
+    private var card: some View {
+        if drawsCards {
+            content(isHighlighted)
+        } else {
+            let size = measured.size == .zero ? LayoutMetrics.tv.posterSize : measured.size
+            Color.clear.frame(width: size.width, height: size.height)
+        }
     }
 
     @ViewBuilder
@@ -68,6 +79,11 @@ struct FocusableCard<Content: View>: View {
 }
 
 /// Read when focus changes, which redraws the card anyway.
-@MainActor private final class MeasuredWidth {
-    var width: CGFloat = 0
+@MainActor private final class MeasuredSize {
+    var size: CGSize = .zero
+}
+
+extension EnvironmentValues {
+    /// False in a row far from the screen: its cards can take the focus but show nothing.
+    @Entry var drawsCards = true
 }

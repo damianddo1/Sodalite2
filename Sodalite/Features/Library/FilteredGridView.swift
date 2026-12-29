@@ -361,6 +361,7 @@ struct FilteredGridView: View {
                 .artworkGlowLayer()
                 .coordinateSpace(.named(Self.gridSpace))
                 .hidesSystemScrollIndex(showsRail)
+                .scrollsWithFocusOnly()
             }
             .scrollPosition($scrollPosition)
             .reportsShellBarScroll(isTabRoot)

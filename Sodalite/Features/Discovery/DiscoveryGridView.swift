@@ -75,6 +75,7 @@ struct DiscoveryGridView: View {
                 if let model { content(model) }
             }
             .artworkGlowLayer()
+            .scrollsWithFocusOnly()
         }
         #if os(tvOS)
         .environment(\.artworkStage, stage)

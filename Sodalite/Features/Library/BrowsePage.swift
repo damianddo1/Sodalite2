@@ -134,7 +134,7 @@ struct BrowsePage: View {
                     page: kind,
                     onOpenGenre: { genre = GenreRef(name: $0) }
                 )
-                .titlePageSection(.titles(shelf.id))
+                .drawnNearScreen()
             }
         }
     }
@@ -155,7 +155,7 @@ struct BrowsePage: View {
         switch local.state {
         case .loaded:
             if !local.genres.isEmpty {
-                genreTiles.titlePageSection(.titles("genres"))
+                genreTiles
             }
             ForEach(local.rows) { row in
                 HorizontalMediaRow(
@@ -166,7 +166,7 @@ struct BrowsePage: View {
                     onItemSelected: { item = $0 },
                     onShowAll: row.items.count < LocalBrowseRows.rowLength ? nil : { showAll(row) }
                 )
-                .titlePageSection(.titles("\(row.kind)"))
+                .drawnNearScreen()
             }
         case .failed:
             ServerUnreachableView(
@@ -180,7 +180,6 @@ struct BrowsePage: View {
                 onOpenDownloads: dependencies.downloadStore.items.isEmpty ? nil : { appState.requestedTab = .downloads }
             )
             .frame(maxWidth: .infinity, minHeight: 500)
-            .titlePageSection(.titles("unreachable"))
         case .idle, .loading:
             ProgressView().frame(maxWidth: .infinity, minHeight: 500)
         }

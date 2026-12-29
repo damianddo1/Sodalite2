@@ -1,19 +1,17 @@
 #if os(tvOS)
 import SwiftUI
 
-/// A page of rows on Apple TV: Discover, Movies, Shows and a genre's page. The selected title's
-/// backdrop is behind it, and the page does all of its own vertical moving, the way a title page
-/// does: the system scrolled a little toward every card the focus passed, and the page bounced.
+/// A page of rows on Apple TV: Discover, Movies, Shows and a genre's page, with the selected title's
+/// backdrop behind it. The system scrolls it, as it does Home: a page that moved itself fell behind a
+/// held or quickly repeated Down, and the focus was lost in rows that were not on screen yet.
 ///
-/// Every row says where it is with `titlePageSection(.titles(id))`; what stands above the first row
-/// is `.hero`, and focus in it takes the page to its top.
+/// Each row wears `.drawnNearScreen()`. What stands above the first row is `.titlePageSection(.hero)`; focus in it takes the page to its top.
 struct RowsPage<Rows: View>: View {
     @ViewBuilder let rows: () -> Rows
 
     @State private var stage = ArtworkStage()
     @State private var anchors = TitlePageAnchors()
     @State private var position = ScrollPosition(edge: .top)
-    @State private var focusedRow: TitlePageRest?
     @Environment(\.dependencies) private var dependencies
     @Environment(\.shellBarScroll) private var shellBarScroll
     @Environment(\.shellBarScrollToTop) private var scrollToTop
@@ -21,41 +19,29 @@ struct RowsPage<Rows: View>: View {
 
     var body: some View {
         ScrollView(.vertical, showsIndicators: false) {
-            LazyVStack(alignment: .leading, spacing: 34) { rows() }
+            // Not lazy: see `drawnNearScreen`.
+            VStack(alignment: .leading, spacing: 40) { rows() }
                 .padding(.top, 24)
-                // Room for the last row to come to rest where the others do.
-                .padding(.bottom, 120)
+                .padding(.bottom, 40)
                 .artworkGlowLayer()
-                // Only the page itself stands still, not the rows in it.
-                .scrollDisabled(false)
+                .scrollsWithFocusOnly()
         }
-        .scrollDisabled(true)
         .scrollClipDisabled()
         .scrollPosition($position)
         .reportsShellBarScroll()
         .environment(\.titlePageAnchors, anchors)
         .environment(\.artworkStage, stage)
-        .onScrollGeometryChange(for: CGSize.self) {
-            CGSize(width: $0.containerSize.height, height: $0.contentSize.height)
-        } action: { _, heights in
-            anchors.pageHeight = heights.width
-            anchors.contentHeight = heights.height
-        }
         .onAppear {
             // Only the one value, not the page (see `TitlePage`).
-            let focusedRow = $focusedRow
-            anchors.onFocus = { row, isFocused in
-                if isFocused {
-                    focusedRow.wrappedValue = row
-                } else if focusedRow.wrappedValue == row {
-                    focusedRow.wrappedValue = nil
-                }
+            let position = $position
+            anchors.onFocus = { section, isFocused in
+                guard isFocused, section == .hero else { return }
+                withAnimation(.easeOut(duration: 0.25)) { position.wrappedValue.scrollTo(edge: .top) }
             }
         }
-        .onChange(of: focusedRow) { _, row in
-            if let row { scroll(to: row) }
+        .onChange(of: scrollToTop) {
+            withAnimation(.easeOut(duration: 0.25)) { position.scrollTo(edge: .top) }
         }
-        .onChange(of: scrollToTop) { scroll(to: .hero) }
         .background {
             HomeBackdrop(
                 stage: stage, heroURL: nil, isDeep: true,
@@ -65,12 +51,55 @@ struct RowsPage<Rows: View>: View {
             .padding(.leading, -shellLeadingSlot)
         }
     }
+}
 
-    private func scroll(to rest: TitlePageRest) {
-        guard let target = anchors.offset(for: rest) else { return }
-        withAnimation(.easeOut(duration: 0.35)) {
-            if rest == .hero { position.scrollTo(edge: .top) } else { position.scrollTo(y: target) }
+extension View {
+    /// Draws a row's cards only near the screen. The row itself is always there, for the focus: a held
+    /// Down or Up stops for good where it finds no next row, and in a lazy stack that was after three
+    /// or four. Drawn in full, the rows of one page took over 200 MB more and opened slower.
+    func drawnNearScreen() -> some View { modifier(DrawnNearScreen()) }
+}
+
+private struct DrawnNearScreen: ViewModifier {
+    /// A poster row's height, for one that has not been drawn. Only rows below the screen are ever guessed.
+    nonisolated private static let usualHeight: CGFloat = 560
+
+    @State private var isThere = false
+    @State private var isDrawn = false
+    @State private var height = usualHeight
+    /// Between this row and the screen.
+    @State private var rowsAway: Int?
+
+    func body(content: Content) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if isThere {
+                content
+                    .environment(\.drawsCards, isDrawn)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { if isDrawn { height = $0 } }
+            }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(height: isDrawn ? nil : height, alignment: .top)
+        .onGeometryChange(for: Int.self) { proxy in
+            let frame = proxy.frame(in: .scrollView(axis: .vertical))
+            return Int(max(0, -frame.maxY, frame.minY - 1080) / Self.usualHeight)
+        } action: { rowsAway in
+            self.rowsAway = rowsAway
+            if rowsAway == 0 { isThere = true }
+            if isThere { draw() }
+        }
+        .task {
+            // One after the other once the page stands, so that opening it stays smooth.
+            guard !isThere else { return }
+            try? await Task.sleep(for: .milliseconds(300 + (rowsAway ?? 0) * 60))
+            isThere = true
+            draw()
+        }
+    }
+
+    private func draw() {
+        guard let rowsAway else { return }
+        if rowsAway < 2 { isDrawn = true } else if rowsAway > 4 { isDrawn = false }
     }
 }
 

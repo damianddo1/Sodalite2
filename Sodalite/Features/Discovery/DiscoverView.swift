@@ -57,7 +57,9 @@ struct DiscoverView: View {
         ForEach(page.rows) { shelf in
             if let row = shelf.row {
                 DiscoveryRowView(shelf: shelf, row: row, onSelect: { selected = $0 }, onOpenList: { list = $0 })
-                    .titlePageSection(.titles(shelf.id))
+                    #if os(tvOS)
+                    .drawnNearScreen()
+                    #endif
             }
         }
     }

@@ -12,6 +12,18 @@ extension View {
         self
         #endif
     }
+
+    /// Keeps tvOS from switching the enclosing ScrollView to its own fast scrolling on a held button or
+    /// a turn of the ring. On a long page that took the focus off the cards, flew past them grey, and
+    /// came down in the first column. Without it the focus steps row by row, as on Home.
+    /// Apply it to that ScrollView's CONTENT.
+    func scrollsWithFocusOnly() -> some View {
+        #if os(tvOS)
+        background(FocusOnlyScrollProbe().allowsHitTesting(false))
+        #else
+        self
+        #endif
+    }
 }
 
 #if os(tvOS)
@@ -33,10 +45,35 @@ private struct SystemScrollIndexProbe: UIViewRepresentable {
         }
 
         private func apply() {
-            var ancestor = superview
-            while let view = ancestor, !(view is UIScrollView) { ancestor = view.superview }
-            (ancestor as? UIScrollView)?.indexDisplayMode = hidesIndex ? .alwaysHidden : .automatic
+            enclosingScrollView?.indexDisplayMode = hidesIndex ? .alwaysHidden : .automatic
         }
+    }
+}
+
+private struct FocusOnlyScrollProbe: UIViewRepresentable {
+    func makeUIView(context: Context) -> ProbeView { ProbeView() }
+    func updateUIView(_ view: ProbeView, context: Context) {}
+
+    final class ProbeView: UIView {
+        /// Not public: UIKit has no other switch for it. Where a system no longer has this one, the
+        /// page scrolls the system's way again.
+        private static let disable = NSSelectorFromString("_setFocusFastScrollingDisabled:")
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            guard window != nil, let scrollView = enclosingScrollView,
+                  let method = class_getInstanceMethod(UIScrollView.self, Self.disable) else { return }
+            typealias Setter = @convention(c) (UIScrollView, Selector, Bool) -> Void
+            unsafeBitCast(method_getImplementation(method), to: Setter.self)(scrollView, Self.disable, true)
+        }
+    }
+}
+
+private extension UIView {
+    var enclosingScrollView: UIScrollView? {
+        var ancestor = superview
+        while let view = ancestor, !(view is UIScrollView) { ancestor = view.superview }
+        return ancestor as? UIScrollView
     }
 }
 #endif
