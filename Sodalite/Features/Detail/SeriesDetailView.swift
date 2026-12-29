@@ -150,6 +150,13 @@ struct SeriesDetailView: View {
     @State private var episodeRowPosition = ScrollPosition()
     /// Gates the isLoading crossfade so it stays inert during the cover's present transition (the viewModel is built lazily in onAppear, so isLoading flips while the fullScreenCover dissolves in and animating those flips reads as an ugly top-left fly-in). Same fix as MovieDetailView.
     @State private var didSettleIn = false
+    #if os(tvOS)
+    /// See `MovieDetailView`: the discovery service's part of a page that is complete without it.
+    @State private var extras = TitleExtras()
+    @State private var isDeep = false
+    @State private var light = ArtworkLight.neutral
+    @State private var navigateToDiscovery: DiscoveryEntry?
+    #endif
 
     let item: JellyfinItem
     /// Seeds the preselected episode for an episode-route open (DetailRouterView .episode) so the panel paints from snapshot and the VM lands on the right season. nil for a normal series open.
@@ -238,6 +245,7 @@ struct SeriesDetailView: View {
             // Solid black behind the spinner; backdrop held back until content is ready to crossfade over it.
             Color.black.ignoresSafeArea()
 
+            #if !os(tvOS)
             if let vm = viewModel, !vm.isLoading {
                 DetailBackdrop(
                     imageURL: backdropURL,
@@ -247,9 +255,15 @@ struct SeriesDetailView: View {
                     .ignoresSafeArea()
                     .transition(.opacity)
             }
+            #endif
 
             if let vm = viewModel, !vm.isLoading {
+                #if os(tvOS)
+                titlePage(vm: vm)
+                    .transition(.opacity)
+                #else
                 contentOverlay(vm: vm)
+                #endif
             } else {
                 // Centred spinner; gating on isLoading avoids the field-fill repaint storm (play title + subtitle + progress all change in a 300ms window) and lands the user on one finished render.
                 ZStack {
@@ -481,6 +495,12 @@ struct SeriesDetailView: View {
                 }
             }
         }
+        #if os(tvOS)
+        .navigationDestination(item: $navigateToDiscovery) { entry in
+            DiscoveryDestination(entry: entry)
+                .detailCoverPush()
+        }
+        #endif
         .navigationDestination(item: $navigateToItem) { item in
             DetailRouterView(item: item)
                 .detailCoverPush()
@@ -676,6 +696,191 @@ struct SeriesDetailView: View {
         return nil
     }
 
+    #if os(tvOS)
+    // MARK: - Apple TV page
+
+    private func titlePage(vm: DetailViewModel) -> some View {
+        let groups = credits(vm: vm)
+        let hasEpisodes = !vm.seasons.isEmpty || vm.isLoadingSeasons
+        return TitlePage(
+            backdropURL: backdropURL,
+            posterURL: vm.seriesHeroPosterURL(for: vm.item, episode: initialEpisode),
+            rest: pageRest,
+            peek: hasEpisodes ? 128 : 0,
+            onDeep: { isDeep = $0 },
+            onLight: { light = $0 }
+        ) {
+            titleHero(vm: vm, groups: groups, bottomInset: hasEpisodes ? 70 : 104)
+        } rows: {
+            ScrollViewReader { proxy in
+                VStack(alignment: .leading, spacing: 30) {
+                    titleRows(vm: vm, groups: groups, hasEpisodes: hasEpisodes)
+                }
+                .onAppear { episodeRowScrollProxy = proxy }
+            }
+        }
+        .loadsTitleExtras(
+            extras, key: DiscoveryKey.make(for: vm.item), isDeep: isDeep, isInPeople: focusedCastID != nil)
+        .onChange(of: focusedCastID) { _, newID in
+            aimFirstCastEntry(at: newID, first: groups.first?.people.first?.id)
+        }
+    }
+
+    private var pageRest: TitlePageRest? {
+        if focusedAction != nil { return .hero }
+        if focusedSeasonID != nil || focusedEpisodeID != nil { return .episodes }
+        return focusedCastID == nil ? nil : .people
+    }
+
+    private func titleHero(vm: DetailViewModel, groups: [CreditGroup], bottomInset: CGFloat) -> some View {
+        let prefs = dependencies.appearancePreferences
+        let policy = dependencies.spoilerPolicy(userID: appState.activeUser?.id)
+        let size = isShowingEpisode
+            ? displayItem.effectiveMediaSource(id: versionSelection.preferredSourceID(for: displayItem))?.size
+                .map(TechFacts.formatFileSize)
+            : nil
+        let length = isShowingEpisode
+            ? episodeMetadataLine(vm: vm)
+            : vm.item.childCount.flatMap { $0 > 0 ? String(localized: "detail.seasonCount \($0)") : nil }
+        return TitleHero(
+            scores: .resolve(
+                discovery: extras.shownTitle?.item, item: vm.item, external: vm.externalRatings,
+                isWaiting: !extras.hasSettled || vm.isAwaitingExternalRatings,
+                showsCommunity: prefs.showCommunityRating, showsCritics: prefs.showCriticRating
+            ),
+            details: formatBadgePills() + [size].compactMap { $0 },
+            bottomInset: bottomInset,
+            posterURL: vm.seriesHeroPosterURL(for: vm.item, episode: initialEpisode),
+            posterIcon: "tv",
+            facts: TitleFacts.line(for: vm.item, discovery: extras.shownTitle?.item, seasons: length),
+            eyebrow: selectedEpisode.map {
+                EpisodeMetadataFormatter.label(
+                    season: $0.parentIndexNumber, episode: $0.indexNumber, title: policy.visibleTitle(of: $0))
+            },
+            story: displayOverview ?? (isShowingEpisode ? nil : extras.shownTitle?.item.overview),
+            storyItem: displayItem,
+            credits: TitleCreditLine.lines(for: groups),
+            focus: $focusedAction,
+            onStory: openMoreDetails
+        ) {
+            DetailHeroLogo(viewModel: vm)
+        } buttons: {
+            TitleButtonBar {
+                primaryActionButton(vm: vm)
+            } actions: {
+                secondaryActionButtons(vm: vm)
+                    .focusSuppressed(focusedAction == nil || focusedAction == .story)
+            }
+        }
+    }
+
+    /// Up out of the first row is sent to Play; the season tabs do that for themselves.
+    @ViewBuilder
+    private func titleRows(vm: DetailViewModel, groups: [CreditGroup], hasEpisodes: Bool) -> some View {
+        Group {
+            if !vm.seasons.isEmpty {
+                seasonSection(vm: vm)
+            } else if vm.isLoadingSeasons {
+                seasonSectionSkeleton(vm: vm)
+            }
+        }
+        .id("episodeRow")
+        .titlePageSection(.episodes)
+
+        if let season = vm.selectedSeason, !vm.selectedSeasonExtras.isEmpty {
+            seasonExtrasRow(season, vm: vm)
+        }
+        if !groups.isEmpty {
+            CastCrewRow(groups: groups, light: light, focusedID: $focusedCastID) { person in
+                handlePersonTap(CastMember(person))
+            } logo: {
+                DetailHeroLogo(viewModel: vm, isSmall: true)
+            }
+            .onFocusMoveUp(active: !hasEpisodes) { playButtonFocused = true }
+        }
+        let showsExtras = !isShowingEpisode && vm.hasTrailersOrExtras
+        if showsExtras {
+            showExtrasRow(vm: vm)
+                .onFocusMoveUp(active: !hasEpisodes && groups.isEmpty) { playButtonFocused = true }
+        }
+        let isFirst = !hasEpisodes && groups.isEmpty && !showsExtras
+        if let similar = extras.shownSimilar {
+            TitleSimilarRow(shelf: similar) { navigateToDiscovery = $0 }
+                .onFocusMoveUp(active: isFirst) { playButtonFocused = true }
+        } else {
+            jellyfinSimilarRows(vm: vm, isFirst: isFirst)
+        }
+    }
+
+    private func credits(vm: DetailViewModel) -> [CreditGroup] {
+        TitleCredits.groups(
+            crew: extras.shownTitle?.crew ?? [], cast: extras.shownTitle?.cast ?? [],
+            people: vm.item.people ?? [], isSeries: true
+        ) { person in
+            dependencies.jellyfinImageService.personImageURL(
+                personID: person.id, tag: person.primaryImageTag,
+                maxWidth: Int(CreditCardSize.photo.width * 2), serverID: vm.item.serverID
+            )
+        }
+    }
+    #endif
+
+    private func seasonExtrasRow(_ season: JellyfinItem, vm: DetailViewModel) -> some View {
+        TrailersAndExtrasRow(
+            localTrailers: [],
+            youTubeTrailers: [],
+            extras: vm.selectedSeasonExtras,
+            title: "detail.seasonExtras \(season.name)",
+            imageURLProvider: { dependencies.jellyfinImageService.episodeThumbnailURL(for: $0) },
+            fallbackURLProvider: { _ in vm.backdropURL(for: vm.item) },
+            onItemSelected: { playExtra($0) },
+            onYouTubeSelected: { _ in }
+        )
+        .id("seasonExtras-\(season.id)")
+    }
+
+    private func showExtrasRow(vm: DetailViewModel) -> some View {
+        TrailersAndExtrasRow(
+            localTrailers: vm.localTrailers,
+            youTubeTrailers: vm.remoteTrailers,
+            extras: vm.specialFeatures,
+            imageURLProvider: { dependencies.jellyfinImageService.episodeThumbnailURL(for: $0) },
+            fallbackURLProvider: { _ in vm.backdropURL(for: vm.item) },
+            onItemSelected: { playExtra($0) },
+            onYouTubeSelected: { trailer in
+                #if !os(tvOS)
+                youTubeTrailer = trailer
+                #endif
+            }
+        )
+    }
+
+    /// The library's own similar titles, then what the catalog would have to fetch.
+    @ViewBuilder
+    private func jellyfinSimilarRows(vm: DetailViewModel, isFirst: Bool) -> some View {
+        if !vm.similarItems.isEmpty {
+            HorizontalMediaRow(
+                title: "detail.similar",
+                items: vm.similarItems,
+                imageURLProvider: { vm.posterURL(for: $0) },
+                onItemSelected: { navigateToItem = $0 },
+                cardStyle: .poster
+            )
+            .onFocusMoveUp(active: isFirst) { playButtonFocused = true }
+        }
+
+        // Same split the search screen teaches: what the server has on top, what it
+        // would have to fetch below, under the header the catalog already uses.
+        if !vm.catalogSimilar.isEmpty {
+            SeerrHorizontalMediaRow(
+                title: "search.section.catalog",
+                items: vm.catalogSimilar,
+                onItemSelected: { navigateToSeerrRequest = $0 }
+            )
+            .onFocusMoveUp(active: isFirst && vm.similarItems.isEmpty) { playButtonFocused = true }
+        }
+    }
+
     /// The whole scrolling page. Extracted from `body` because the type checker gave up on it as one
     /// expression once the overlay took another argument, which is the usual signal that a SwiftUI
     /// body has grown past what it should hold. Same shape MovieDetailView already has.
@@ -732,17 +937,7 @@ struct SeriesDetailView: View {
                     // so it follows the season bar and sits right under its episodes, apart from the
                     // show's own extras further down.
                     if let season = vm.selectedSeason, !vm.selectedSeasonExtras.isEmpty {
-                        TrailersAndExtrasRow(
-                            localTrailers: [],
-                            youTubeTrailers: [],
-                            extras: vm.selectedSeasonExtras,
-                            title: "detail.seasonExtras \(season.name)",
-                            imageURLProvider: { dependencies.jellyfinImageService.episodeThumbnailURL(for: $0) },
-                            fallbackURLProvider: { _ in vm.backdropURL(for: vm.item) },
-                            onItemSelected: { playExtra($0) },
-                            onYouTubeSelected: { _ in }
-                        )
-                        .id("seasonExtras-\(season.id)")
+                        seasonExtrasRow(season, vm: vm)
                     }
 
                     // Cast above Related (Sodalite#47): with the season/episode block over
@@ -768,7 +963,7 @@ struct SeriesDetailView: View {
                         )
                         .onFocusMoveUp(active: !seasonBlockIsFirst) { playButtonFocused = true }
                         .onChange(of: focusedCastID) { _, newID in
-                            aimFirstCastEntry(at: newID, in: cast)
+                            aimFirstCastEntry(at: newID, first: cast.first?.id)
                         }
                     }
 
@@ -776,45 +971,11 @@ struct SeriesDetailView: View {
                     // they leave with the Trailer button when an episode takes the page.
                     let showsExtras = !isShowingEpisode && vm.hasTrailersOrExtras
                     if showsExtras {
-                        TrailersAndExtrasRow(
-                            localTrailers: vm.localTrailers,
-                            youTubeTrailers: vm.remoteTrailers,
-                            extras: vm.specialFeatures,
-                            imageURLProvider: { dependencies.jellyfinImageService.episodeThumbnailURL(for: $0) },
-                            fallbackURLProvider: { _ in vm.backdropURL(for: vm.item) },
-                            onItemSelected: { playExtra($0) },
-                            onYouTubeSelected: { trailer in
-                                #if !os(tvOS)
-                                youTubeTrailer = trailer
-                                #endif
-                            }
-                        )
+                        showExtrasRow(vm: vm)
                         .onFocusMoveUp(active: !seasonBlockIsFirst && !hasCast) { playButtonFocused = true }
                     }
 
-                    if !vm.similarItems.isEmpty {
-                        HorizontalMediaRow(
-                            title: "detail.similar",
-                            items: vm.similarItems,
-                            imageURLProvider: { vm.posterURL(for: $0) },
-                            onItemSelected: { navigateToItem = $0 },
-                            cardStyle: .poster
-                        )
-                        .onFocusMoveUp(active: !seasonBlockIsFirst && !hasCast && !showsExtras) { playButtonFocused = true }
-                    }
-
-                    // Same split the search screen teaches: what the server has on top, what it
-                    // would have to fetch below, under the header the catalog already uses.
-                    if !vm.catalogSimilar.isEmpty {
-                        SeerrHorizontalMediaRow(
-                            title: "search.section.catalog",
-                            items: vm.catalogSimilar,
-                            onItemSelected: { navigateToSeerrRequest = $0 }
-                        )
-                        .onFocusMoveUp(active: !seasonBlockIsFirst && !hasCast && !showsExtras && vm.similarItems.isEmpty) {
-                            playButtonFocused = true
-                        }
-                    }
+                    jellyfinSimilarRows(vm: vm, isFirst: !seasonBlockIsFirst && !hasCast && !showsExtras)
 
                     // Sodalite#146: one non-focusable line closing the page with what the
                     // file actually is, in place of the strip that cost a third of a screen
@@ -1457,7 +1618,13 @@ struct SeriesDetailView: View {
     private func playTitle(vm: DetailViewModel) -> LocalizedStringKey {
         guard let target = playTarget(vm: vm) else { return "detail.play" }
         switch playState(for: target, vm: vm) {
-        case .resume: return "detail.resume"
+        case .resume:
+            #if os(tvOS)
+            let shorthand = episodeShorthand(for: target)
+            return shorthand.isEmpty ? "detail.resume" : "detail.resume.episode.named \(shorthand)"
+            #else
+            return "detail.resume"
+            #endif
         case .again: return "detail.playAgain"
         case .fresh:
             let shorthand = episodeShorthand(for: target)
@@ -1474,7 +1641,13 @@ struct SeriesDetailView: View {
 
         var parts: [String] = []
         let episodeLabel = episodeShorthand(for: target)
-        if !episodeLabel.isEmpty {
+        #if os(tvOS)
+        // The title already names the episode it resumes.
+        let isNamed = playState(for: target, vm: vm) == .resume
+        #else
+        let isNamed = false
+        #endif
+        if !episodeLabel.isEmpty, !isNamed {
             parts.append(episodeLabel)
         }
         if vm.effectiveState(of: target).positionTicks > 0,
@@ -1508,8 +1681,13 @@ struct SeriesDetailView: View {
     }
 
     private func episodeShorthand(for episode: JellyfinItem) -> String {
-        EpisodeMetadataFormatter.seasonEpisode(season: episode.parentIndexNumber,
-                                               episode: episode.indexNumber)
+        let text = EpisodeMetadataFormatter.seasonEpisode(season: episode.parentIndexNumber,
+                                                          episode: episode.indexNumber)
+        #if os(tvOS)
+        return text.replacingOccurrences(of: ", ", with: " ")
+        #else
+        return text
+        #endif
     }
 
     /// "Request in Seerr" only for series that may still grow (status "Continuing" vs "Ended"). Missing status stays permissive and shows the button.
@@ -1520,10 +1698,10 @@ struct SeriesDetailView: View {
 
     /// Where a move down into the cast row lands; see `MovieDetailView.aimFirstCastEntry` for why the
     /// geometric landing is arbitrary here and why only the first entry is corrected.
-    private func aimFirstCastEntry(at newID: String?, in cast: [CastMember]) {
+    private func aimFirstCastEntry(at newID: String?, first: String?) {
         guard let newID, !castEntryAimed else { return }
         castEntryAimed = true
-        guard let first = cast.first?.id, newID != first else { return }
+        guard let first, newID != first else { return }
         DispatchQueue.main.async { focusedCastID = first }
     }
 

@@ -309,12 +309,31 @@ struct DiscoveryStoreTests {
         #expect(await store.title("movie:7", for: nil) == nil)
     }
 
+    @Test("extras wait for a moment in which nothing on screen moves")
+    func extrasWait() async {
+        DiscoveryStub.reset { path, _ in
+            switch path {
+            case "/health": (200, #"{"ok":true}"#)
+            case "/v1/similar/movie:7": (200, #"{"items":[\#(DiscoveryModelTests.item("movie:8"))]}"#)
+            default: (200, DiscoveryModelTests.item("movie:7"))
+            }
+        }
+        let extras = TitleExtras()
+        await extras.load("movie:7", from: makeStore(), for: anna)
+        extras.takeOver(isAtTop: false, isInPeople: false)
+        #expect(extras.shownTitle == nil && extras.shownSimilar == nil)
+        extras.takeOver(isAtTop: false, isInPeople: true)
+        #expect(extras.shownTitle == nil && extras.shownSimilar?.entries.count == 1)
+        extras.takeOver(isAtTop: true, isInPeople: false)
+        #expect(extras.shownTitle?.item.key == "movie:7")
+    }
+
     @Test("off, unknown or unreadable: the page gets nothing, and settles", arguments: [404, 503, 200])
     func titleWithoutService(status: Int) async {
         DiscoveryStub.reset { path, _ in path == "/health" ? (200, #"{"ok":true}"#) : (status, "[]") }
         let extras = TitleExtras()
         await extras.load("movie:7", from: makeStore(), for: anna)
-        #expect(extras.title == nil && extras.similar == nil && extras.hasSettled)
+        #expect(extras.arrived == 0 && extras.hasSettled)
         await extras.load(nil, from: makeStore(), for: anna)
         #expect(extras.hasSettled)
     }

@@ -62,9 +62,6 @@ struct MovieDetailView: View {
     /// Ratings, credits and similar titles from the discovery service, on top of a page that is
     /// complete without them.
     @State private var extras = TitleExtras()
-    /// What the page shows of them. Taken over only while nothing on screen would move.
-    @State private var shownTitle: DiscoveryTitle?
-    @State private var shownSimilar: DiscoveryShelf?
     @State private var isDeep = false
     @State private var light = ArtworkLight.neutral
     @State private var navigateToDiscovery: DiscoveryEntry?
@@ -439,7 +436,7 @@ struct MovieDetailView: View {
         return TitlePage(
             backdropURL: vm.backdropURL(for: vm.item),
             posterURL: vm.posterURL(for: vm.item),
-            rest: focusedAction != nil ? .hero : focusedCastID != nil ? .firstRow : nil,
+            rest: focusedAction != nil ? .hero : focusedCastID != nil ? .people : nil,
             onDeep: { isDeep = $0 },
             onLight: { light = $0 }
         ) {
@@ -447,23 +444,11 @@ struct MovieDetailView: View {
         } rows: {
             titleRows(vm: vm, groups: groups)
         }
-        .task(id: DiscoveryKey.make(for: vm.item)) {
-            await extras.load(DiscoveryKey.make(for: vm.item), from: dependencies.discoveryStore, for: appState.cacheIdentity)
-        }
-        .onChange(of: extras.title?.item.key, initial: true) { takeOverExtras() }
-        .onChange(of: extras.similar?.id, initial: true) { takeOverExtras() }
-        .onChange(of: isDeep) { takeOverExtras() }
+        .loadsTitleExtras(
+            extras, key: DiscoveryKey.make(for: vm.item), isDeep: isDeep, isInPeople: focusedCastID != nil)
         .onChange(of: focusedCastID) { _, newID in
             aimFirstCastEntry(at: newID, first: groups.first?.people.first?.id)
-            takeOverExtras()
         }
-    }
-
-    /// At the top of the page every row is below the screen, and from the cast row the similar titles
-    /// still are. Anywhere else the change waits, so nothing moves under the focus.
-    private func takeOverExtras() {
-        if !isDeep, let title = extras.title { shownTitle = title }
-        if !isDeep || focusedCastID != nil, let similar = extras.similar { shownSimilar = similar }
     }
 
     private func titleHero(vm: DetailViewModel, groups: [CreditGroup]) -> some View {
@@ -472,16 +457,16 @@ struct MovieDetailView: View {
         let size = vm.item.effectiveMediaSource(id: sourceID)?.size.map(TechFacts.formatFileSize)
         return TitleHero(
             scores: .resolve(
-                discovery: shownTitle?.item, item: vm.item, external: vm.externalRatings,
+                discovery: extras.shownTitle?.item, item: vm.item, external: vm.externalRatings,
                 isWaiting: !extras.hasSettled || vm.isAwaitingExternalRatings,
                 showsCommunity: prefs.showCommunityRating, showsCritics: prefs.showCriticRating
             ),
             details: formatBadgePills(vm: vm) + [size].compactMap { $0 },
             posterURL: vm.posterURL(for: vm.item),
             posterIcon: vm.item.type == .movie ? "film" : "play.rectangle",
-            facts: TitleFacts.line(for: vm.item, discovery: shownTitle?.item),
+            facts: TitleFacts.line(for: vm.item, discovery: extras.shownTitle?.item),
             eyebrow: vm.item.type == .episode ? vm.item.seriesName.map { episodeSubtitle(vm: vm, seriesName: $0) } : nil,
-            story: vm.item.overview ?? shownTitle?.item.overview,
+            story: vm.item.overview ?? extras.shownTitle?.item.overview,
             storyItem: vm.item,
             credits: TitleCreditLine.lines(for: groups),
             focus: $focusedAction,
@@ -514,8 +499,8 @@ struct MovieDetailView: View {
                 .onFocusMoveUp(active: groups.isEmpty) { playButtonFocused = true }
         }
         let isFirst = groups.isEmpty && !vm.hasTrailersOrExtras
-        if let shownSimilar {
-            TitleSimilarRow(shelf: shownSimilar) { navigateToDiscovery = $0 }
+        if let similar = extras.shownSimilar {
+            TitleSimilarRow(shelf: similar) { navigateToDiscovery = $0 }
                 .onFocusMoveUp(active: isFirst) { playButtonFocused = true }
         } else {
             jellyfinSimilarRows(vm: vm, isFirst: isFirst)
@@ -524,7 +509,7 @@ struct MovieDetailView: View {
 
     private func credits(vm: DetailViewModel) -> [CreditGroup] {
         TitleCredits.groups(
-            crew: shownTitle?.crew ?? [], cast: shownTitle?.cast ?? [], people: vm.item.people ?? [], isSeries: false
+            crew: extras.shownTitle?.crew ?? [], cast: extras.shownTitle?.cast ?? [], people: vm.item.people ?? [], isSeries: false
         ) { person in
             dependencies.jellyfinImageService.personImageURL(
                 personID: person.id, tag: person.primaryImageTag,

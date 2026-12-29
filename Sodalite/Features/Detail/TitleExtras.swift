@@ -1,11 +1,14 @@
-import Foundation
+import SwiftUI
 
 /// What the discovery service adds to a title page that is already complete from Jellyfin: ratings,
 /// photos and credits, similar titles. Each part arrives when it arrives, or never.
 @MainActor @Observable
 final class TitleExtras {
-    private(set) var title: DiscoveryTitle?
-    private(set) var similar: DiscoveryShelf?
+    private var title: DiscoveryTitle?
+    private var similar: DiscoveryShelf?
+    /// What the page shows of them. Taken over only while nothing on screen would move.
+    private(set) var shownTitle: DiscoveryTitle?
+    private(set) var shownSimilar: DiscoveryShelf?
     /// Every question has its answer, so nothing more will come.
     private(set) var hasSettled = false
     @ObservationIgnored private var asked: String?
@@ -34,6 +37,49 @@ final class TitleExtras {
             self.similar = DiscoveryShelf(id: "similar-\(key)", items: items, serverID: identity.serverID)
         }
         if asked == key { hasSettled = true }
+    }
+
+    /// Moves on with every answer.
+    var arrived: Int { (title == nil ? 0 : 1) + (similar == nil ? 0 : 2) }
+
+    /// At the top of the page every row is below the screen, and from the people the similar titles
+    /// still are. Anywhere else an answer waits, so nothing moves under the focus.
+    func takeOver(isAtTop: Bool, isInPeople: Bool) {
+        if isAtTop, let title { shownTitle = title }
+        if isAtTop || isInPeople, let similar, similar !== shownSimilar { shownSimilar = similar }
+    }
+}
+
+extension View {
+    /// Loads a title's extras and puts each on the page when that disturbs nothing.
+    func loadsTitleExtras(_ extras: TitleExtras, key: String?, isDeep: Bool, isInPeople: Bool) -> some View {
+        modifier(TitleExtrasLoader(extras: extras, key: key, isDeep: isDeep, isInPeople: isInPeople))
+    }
+}
+
+private struct TitleExtrasLoader: ViewModifier {
+    let extras: TitleExtras
+    let key: String?
+    let isDeep: Bool
+    let isInPeople: Bool
+
+    private struct Moment: Equatable {
+        let arrived: Int
+        let isDeep: Bool
+        let isInPeople: Bool
+    }
+
+    @Environment(\.dependencies) private var dependencies
+    @Environment(\.appState) private var appState
+
+    func body(content: Content) -> some View {
+        content
+            .task(id: key) {
+                await extras.load(key, from: dependencies.discoveryStore, for: appState.cacheIdentity)
+            }
+            .onChange(of: Moment(arrived: extras.arrived, isDeep: isDeep, isInPeople: isInPeople), initial: true) {
+                extras.takeOver(isAtTop: !isDeep, isInPeople: isInPeople)
+            }
     }
 }
 

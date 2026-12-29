@@ -36,6 +36,7 @@ struct CastCrewRow<Logo: View>: View {
             }
             .focusSectionCompat()
         }
+        .titlePageSection(.people)
     }
 }
 

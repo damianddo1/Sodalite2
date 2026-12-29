@@ -1,10 +1,45 @@
 #if os(tvOS)
 import SwiftUI
 
-enum TitlePageRest: Equatable {
-    case hero
-    /// The people, or whatever else comes first below the first screen.
-    case firstRow
+/// The places a title page comes to rest at.
+enum TitlePageRest: Hashable {
+    case hero, episodes, people
+}
+
+/// Where on the page each of them begins. Only read when focus changes, so nothing redraws for it.
+@MainActor final class TitlePageAnchors {
+    fileprivate var frames: [TitlePageRest: CGRect] = [:]
+    fileprivate var pageHeight: CGFloat = 0
+    fileprivate var offset: CGFloat = 0
+
+    /// The seasons and their episodes stand at the foot of the screen, where moving between the two
+    /// scrolls nothing. The people stand at the top.
+    fileprivate func offset(for rest: TitlePageRest) -> CGFloat? {
+        if rest == .hero { return 0 }
+        guard let section = frames[rest] else { return nil }
+        let top = section.minY - 44
+        return max(0, rest == .episodes ? min(top, section.maxY + 30 - pageHeight) : top)
+    }
+}
+
+extension EnvironmentValues {
+    @Entry fileprivate var titlePageAnchors: TitlePageAnchors?
+}
+
+extension View {
+    /// Marks the section the page scrolls to when focus enters it.
+    func titlePageSection(_ rest: TitlePageRest) -> some View { modifier(TitlePageSection(rest: rest)) }
+}
+
+private struct TitlePageSection: ViewModifier {
+    let rest: TitlePageRest
+    @Environment(\.titlePageAnchors) private var anchors
+
+    func body(content: Content) -> some View {
+        content.onGeometryChange(for: CGRect.self) { $0.frame(in: ArtworkStage.space) } action: {
+            anchors?.frames[rest] = $0
+        }
+    }
 }
 
 /// The frame every title page shares (DESIGN.md, "Title page"): full-screen artwork fading into near
@@ -15,6 +50,8 @@ struct TitlePage<Hero: View, Rows: View>: View {
     let posterURL: URL?
     /// Where focus is, as far as the page's own resting places go.
     let rest: TitlePageRest?
+    /// How much of the first row shows under the first screen.
+    var peek: CGFloat = 0
     /// The page has moved down to its rows, so what is above them is off screen.
     var onDeep: (Bool) -> Void = { _ in }
     var onLight: (ArtworkLight) -> Void = { _ in }
@@ -25,7 +62,7 @@ struct TitlePage<Hero: View, Rows: View>: View {
     @State private var isDeep = false
     @State private var isScrolled = false
     @State private var position = ScrollPosition()
-    @State private var pageHeight: CGFloat = 0
+    @State private var anchors = TitlePageAnchors()
     @State private var rowsHeight: CGFloat = 0
     @State private var hasSettled = false
 
@@ -40,10 +77,10 @@ struct TitlePage<Hero: View, Rows: View>: View {
                 hero()
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
                     .overlay(alignment: .bottom) {
-                        ScrollHintChevron(isVisible: hasSettled && rowsHeight > 0 && !isScrolled)
+                        ScrollHintChevron(isVisible: hasSettled && rowsHeight > 0 && !isScrolled && peek == 0)
                             .padding(.bottom, 10)
                     }
-                    .containerRelativeFrame(.vertical)
+                    .containerRelativeFrame(.vertical) { height, _ in max(0, height - peek) }
 
                 VStack(alignment: .leading, spacing: 30) { rows() }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -57,13 +94,15 @@ struct TitlePage<Hero: View, Rows: View>: View {
         // The margin Home has. The rows still run to the edge of the screen.
         .safeAreaPadding(.horizontal, 80)
         .environment(\.artworkStage, stage)
+        .environment(\.titlePageAnchors, anchors)
         .scrollPosition($position)
         .onScrollGeometryChange(for: CGFloat.self) { $0.containerSize.height } action: { _, height in
-            pageHeight = height
+            anchors.pageHeight = height
         }
         .onScrollGeometryChange(for: CGFloat.self) { geometry in
             geometry.contentOffset.y + geometry.contentInsets.top
         } action: { _, offset in
+            anchors.offset = offset
             if isScrolled != (offset > ScrollHintPolicy.hideThreshold) { isScrolled.toggle() }
             guard isDeep != (offset > 240) else { return }
             isDeep.toggle()
@@ -73,22 +112,31 @@ struct TitlePage<Hero: View, Rows: View>: View {
         // it fits. This page has two places of its own: all of the first screen, and the people with
         // the logo over them.
         .task(id: RestKey(rest: rest, isScrolled: isScrolled)) {
-            guard let rest, isScrolled || rest == .firstRow else { return }
+            guard let rest, isScrolled || rest != .hero else { return }
             let opening = !hasSettled
             // A focus write rides on the same turn; this lets the system's own scroll start first.
-            if !opening { try? await Task.sleep(for: .milliseconds(40)) }
+            // The season bar centers its tab a little later than that, and takes the page along.
+            if !opening { try? await Task.sleep(for: .milliseconds(rest == .episodes ? 120 : 40)) }
             guard !Task.isCancelled else { return }
-            withAnimation(opening ? nil : .easeOut(duration: 0.35)) {
-                switch rest {
-                case .hero: position.scrollTo(edge: .top)
-                case .firstRow: position.scrollTo(y: pageHeight - 44)
-                }
-            }
+            scroll(to: rest, animated: !opening)
+            // The system can still be following the focus at that point and win. Look once more.
+            guard !opening else { return }
+            try? await Task.sleep(for: .milliseconds(420))
+            guard !Task.isCancelled, let target = anchors.offset(for: rest),
+                  abs(target - anchors.offset) > 8 else { return }
+            scroll(to: rest, animated: true)
         }
         .background { TitleBackdrop(url: backdropURL, posterURL: posterURL, isDeep: isDeep, onLight: onLight) }
         .task {
             try? await Task.sleep(for: .milliseconds(800))
             hasSettled = true
+        }
+    }
+
+    private func scroll(to rest: TitlePageRest, animated: Bool) {
+        guard let target = anchors.offset(for: rest) else { return }
+        withAnimation(animated ? .easeOut(duration: 0.35) : nil) {
+            if rest == .hero { position.scrollTo(edge: .top) } else { position.scrollTo(y: target) }
         }
     }
 }
@@ -164,6 +212,8 @@ struct TitleHero<Logo: View, Buttons: View>: View {
     var scores = TitleScores()
     /// Video, audio and size, or what else belongs in that line.
     var details: [String] = []
+    /// Between the buttons and the foot of the first screen.
+    var bottomInset: CGFloat = 104
     let posterURL: URL?
     var posterIcon = "film"
     /// Year, rating and length, under the poster.
@@ -194,8 +244,7 @@ struct TitleHero<Logo: View, Buttons: View>: View {
                         .padding(.bottom, 6)
                     if let eyebrow {
                         Text(verbatim: eyebrow)
-                            .font(AppType.meta)
-                            .foregroundStyle(.white.opacity(0.85))
+                            .rowTitleStyle()
                             .lineLimit(1)
                     }
                     if let story, !story.isEmpty {
@@ -225,7 +274,7 @@ struct TitleHero<Logo: View, Buttons: View>: View {
         }
         .foregroundStyle(.white)
         .padding(.horizontal, Self.inset)
-        .padding(.bottom, 104)
+        .padding(.bottom, bottomInset)
     }
 
     private var posterColumn: some View {
