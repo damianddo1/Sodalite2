@@ -602,7 +602,7 @@ struct FilteredGridView: View {
             columns: max(1, GridScrollGeometry.columns(
                 width: gridGeometry.gridWidth, minimum: columnMinimum, spacing: columnSpacing)),
             columnSpacing: columnSpacing, rowSpacing: metrics.gridSpacing,
-            cellHeight: gridGeometry.cellHeight, cardWidth: size.width * scale,
+            cellHeight: gridGeometry.cellHeight, cardWidth: size.width * scale, pictureHeight: size.height * scale,
             request: focusRequest,
             item: { usesSparseGrid ? store.item(at: positions[$0]) : items[$0] },
             onDrawn: { drawn($0, positions: positions) },

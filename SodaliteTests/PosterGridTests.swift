@@ -104,4 +104,11 @@ struct PosterGridTests {
         #expect(AlphabetIndex.letter(atSlot: 500, in: slots, descending: false) == "D")
         #expect(AlphabetIndex.letter(atSlot: 5, in: [:], descending: false) == nil)
     }
+
+    @Test("a grid behind another page keeps only the rows it would show first")
+    func behindAnotherPage() {
+        let window = GridWindow(top: 40, focused: nil, rows: 320, isBehind: true)
+        #expect(window.ready == window.drawn)
+        #expect(window.ready.contains(40) && window.ready.contains(42))
+    }
 }

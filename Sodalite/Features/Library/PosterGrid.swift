@@ -21,6 +21,8 @@ struct PosterGrid<Card: View>: View {
     let cellHeight: CGFloat
     /// The card's own size, for its outline.
     let cardWidth: CGFloat
+    /// Of the card, the part above its words.
+    let pictureHeight: CGFloat
     var request: GridFocusRequest?
     let item: (Int) -> JellyfinItem?
     /// The positions now drawn.
@@ -38,13 +40,16 @@ struct PosterGrid<Card: View>: View {
     /// Leaving the strip also moves the focus geometrically, and that move lands after ours, so for
     /// half a second any other arrival is sent on to where it was asked for.
     @State private var wanted: Int?
+    @ShellPageReady private var page
+    /// Trails `page`, so the switch itself has nothing to build.
+    @State private var isBehind = true
 
     private var rows: Int { (count + columns - 1) / max(columns, 1) }
     private var pitch: CGFloat { cellHeight + rowSpacing }
 
     var body: some View {
         let nearRow = wanted.map { $0 / columns } ?? focusedRow
-        let window = GridWindow(top: topRow, focused: nearRow, rows: rows, stride: rush.stride)
+        let window = GridWindow(top: topRow, focused: nearRow, rows: rows, stride: rush.stride, isBehind: isBehind && focused == nil)
         let glides = isGliding
         VStack(alignment: .leading, spacing: 0) {
             Color.clear.frame(height: CGFloat(window.ready.lowerBound) * pitch)
@@ -61,8 +66,10 @@ struct PosterGrid<Card: View>: View {
                         draws: draws,
                         isPassing: rush.isRushing,
                         takesFocus: stops,
+                        rowsFromFocus: abs(row - (focusedRow ?? row)),
                         focusedIndex: glides ? nil : focused.flatMap { $0 / columns == row ? $0 : nil },
                         columns: columns, columnSpacing: columnSpacing, cellHeight: cellHeight, cardWidth: cardWidth,
+                        pictureHeight: pictureHeight,
                         focus: $focused, onSelect: onSelect, card: card
                     )
                     .equatable()
@@ -85,6 +92,15 @@ struct PosterGrid<Card: View>: View {
             Int(max(0, -proxy.frame(in: .scrollView(axis: .vertical)).minY) / max(pitch, 1))
         } action: { topRow = $0 }
         .onChange(of: positions(of: window.drawn), initial: true) { _, now in onDrawn(now) }
+        .task(id: page) {
+            switch page {
+            case .behind:
+                try? await Task.sleep(for: ShellPageReadiness.letsGoAfter)
+                if !Task.isCancelled { isBehind = true }
+            case .passing: break
+            case .entered: isBehind = false
+            }
+        }
         .onChange(of: focused) { from, to in moved(from: from, to: to) }
         .onChange(of: request) { _, request in
             guard let request, request.index < count else { return }
@@ -166,11 +182,14 @@ private struct PosterGridRow<Card: View>: View, Equatable {
     let draws: Bool
     let isPassing: Bool
     let takesFocus: Bool
+    /// Read once, when the grid comes to rest; no reason to draw the row again.
+    let rowsFromFocus: Int
     let focusedIndex: Int?
     let columns: Int
     let columnSpacing: CGFloat
     let cellHeight: CGFloat
     let cardWidth: CGFloat
+    let pictureHeight: CGFloat
     let focus: FocusState<Int?>.Binding
     let onSelect: (JellyfinItem) -> Void
     let card: (JellyfinItem?, Bool, Bool) -> Card
@@ -180,22 +199,54 @@ private struct PosterGridRow<Card: View>: View, Equatable {
             && lhs.takesFocus == rhs.takesFocus && lhs.focusedIndex == rhs.focusedIndex
             && (!lhs.draws || lhs.isPassing == rhs.isPassing)
             && lhs.columns == rhs.columns && lhs.columnSpacing == rhs.columnSpacing
-            && lhs.cellHeight == rhs.cellHeight && lhs.cardWidth == rhs.cardWidth && lhs.items == rhs.items
+            && lhs.cellHeight == rhs.cellHeight && lhs.cardWidth == rhs.cardWidth && lhs.pictureHeight == rhs.pictureHeight && lhs.items == rhs.items
     }
 
     /// Its posters were up before the grid gathered speed: they stay.
     @State private var wasShown = false
 
+    /// Flown past: plain shapes, no words. A card brings a button, a menu and two lines of text along,
+    /// and at full speed there were 35 new ones at every step.
+    private var flies: Bool { draws && (isPassing ? !wasShown : flew) }
+    /// Since it was drawn. After a stop the rows get their cards one after the other: all at once, the
+    /// stop itself stuttered.
+    @State private var flew = false
+
     var body: some View {
-        HStack(alignment: .top, spacing: columnSpacing) {
-            ForEach(0..<columns, id: \.self) { column in
-                if column < length { cell(column) } else { Color.clear.frame(maxWidth: .infinity) }
+        ZStack(alignment: .top) {
+            if flies { shapes }
+            if takesFocus || !flies {
+                HStack(alignment: .top, spacing: columnSpacing) {
+                    ForEach(0..<columns, id: \.self) { column in
+                        if column < length { cell(column) } else { Color.clear.frame(maxWidth: .infinity) }
+                    }
+                }
             }
         }
         .onChange(of: draws && !isPassing, initial: true) { _, shows in
-            if shows { wasShown = true }
+            if shows, !flew { wasShown = true }
+            if draws, isPassing, !wasShown { flew = true }
         }
-        .onChange(of: draws) { _, draws in if !draws { wasShown = false } }
+        .onChange(of: draws) { _, draws in
+            if !draws { (wasShown, flew) = (false, false) }
+        }
+        .task(id: isPassing) {
+            guard !isPassing, flew else { return }
+            try? await Task.sleep(for: .milliseconds(GridRush.settling * rowsFromFocus))
+            if !Task.isCancelled { (wasShown, flew) = (draws, false) }
+        }
+    }
+
+    private var shapes: some View {
+        HStack(alignment: .top, spacing: columnSpacing) {
+            ForEach(0..<columns, id: \.self) { column in
+                RoundedRectangle(cornerRadius: ArtworkCorner.radius)
+                    .fill(column < length ? Color.Theme.surface : .clear)
+                    .frame(width: cardWidth, height: pictureHeight)
+                    .frame(maxWidth: .infinity)
+            }
+        }
+        .accessibilityHidden(true)
     }
 
     private func cell(_ column: Int) -> some View {
@@ -204,8 +255,8 @@ private struct PosterGridRow<Card: View>: View, Equatable {
         return Button {
             if let item { onSelect(item) }
         } label: {
-            if draws {
-                card(item, focusedIndex == index, isPassing && !wasShown)
+            if draws, !flies || focusedIndex == index {
+                card(item, focusedIndex == index, flies)
             } else {
                 Color.clear.frame(width: cardWidth, height: cellHeight)
             }

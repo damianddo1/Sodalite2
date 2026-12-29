@@ -11,6 +11,8 @@ nonisolated struct GridRush: Equatable {
     static let quickest: TimeInterval = 0.17
     /// A run that has gathered speed is not broken off by one slow frame. Nothing for this long ends it.
     static let pause: TimeInterval = 0.25
+    /// Milliseconds between two rows that get their cards after a fast run.
+    static let settling = 60
     /// How long a run lasts before each longer step.
     static let gears: [(after: TimeInterval, rows: Int)] = [(0, 1), (1.2, 2), (2.2, 3), (3.4, 4), (5, 6), (7, 8)]
 
@@ -69,12 +71,17 @@ nonisolated struct GridWindow: Equatable {
     let ready: Range<Int>
     let drawn: Range<Int>
 
-    /// `top` is the first row on screen. The focus runs ahead of it while the page catches up.
-    init(top: Int, focused: Int?, rows: Int, stride: Int = 1) {
+    /// `top` is the first row on screen. The focus runs ahead of it while the page catches up. A grid
+    /// behind another page keeps only what is drawn, see `drawnNearScreen`.
+    init(top: Int, focused: Int?, rows: Int, stride: Int = 1, isBehind: Bool = false) {
         func clamp(_ row: Int) -> Int { min(max(row, 0), rows) }
         let near = focused ?? top
         let ahead = max(Self.leastAhead, stride * Self.stopsAhead)
         drawn = clamp(top - Self.drawnBeyond)..<clamp(top + Self.onScreen + Self.drawnBeyond)
+        guard !isBehind else {
+            ready = drawn
+            return
+        }
         ready = clamp(min(top, near) - ahead)..<clamp(max(top, near) + Self.onScreen + ahead)
     }
 
