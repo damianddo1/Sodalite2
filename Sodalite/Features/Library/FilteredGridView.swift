@@ -365,6 +365,7 @@ struct FilteredGridView: View {
             }
             .scrollPosition($scrollPosition)
             .reportsShellBarScroll(isTabRoot)
+            .returnsToTopOnMenu($scrollPosition, isRoot: isTabRoot)
             #if os(tvOS)
             .environment(\.artworkStage, stage)
             .background {

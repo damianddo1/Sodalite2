@@ -22,6 +22,8 @@ struct TopBarShell<Content: View>: View {
     /// Mirrors the focus, so the Menu policy and the bar can ask where it is without reading
     /// `@FocusState` mid-update.
     @State private var focusIsInBar = false
+    /// When Menu last brought the focus up here (see `MenuReturn`).
+    @State private var menuPressed: Date?
     @Namespace private var shellFocus
     /// Tabs whose page exists. A page is built on its first visit, the way `TabView` built it.
     @State private var builtTabs: Set<ShellTab> = []
@@ -92,10 +94,15 @@ struct TopBarShell<Content: View>: View {
             builtTabs.formIntersection(now)
         }
         .onChange(of: focus) { _, newValue in
+            ride.barHasFocus = newValue != nil
             focusIsInBar = newValue != nil
             // Focus selects, as it did in the system bar.
             if case .item(let tab) = newValue, tab != selectedTab {
                 selectedTab = tab
+            }
+            if newValue == nil, MenuReturn.takesFocusBack(sinceMenu: menuPressed.map { Date.now.timeIntervalSince($0) }) {
+                // One turn later: set inside the engine's own move, it is dropped.
+                Task { focus = .item(selectedTab) }
             }
         }
         // Menu is ours only while the bar is on screen and there is a step left in the chain; on the
@@ -106,6 +113,7 @@ struct TopBarShell<Content: View>: View {
                 // The system bar scrolled the page back to its top here. Left where it was, the bar
                 // came down over a page still scrolled deep into its rows.
                 scrollToTopRequests[selectedTab, default: 0] += 1
+                menuPressed = .now
                 focus = .item(selectedTab)
             case .selectHome:
                 selectedTab = .home
@@ -320,6 +328,8 @@ private struct TopBarEdgeFade: View {
 final class ShellBarRide {
     private var overContent: [ShellTab: Bool] = [:]
     private var lights: [ShellTab: ArtworkLight] = [:]
+    /// For a page that has to know at one moment; nothing redraws for it.
+    @ObservationIgnored var barHasFocus = false
 
     func isOverContent(_ tab: ShellTab) -> Bool {
         overContent[tab] ?? false
@@ -350,6 +360,9 @@ final class ShellBarRide {
 struct ShellBarScroll: Equatable {
     let ride: ShellBarRide
     let tab: ShellTab
+
+    @MainActor var isScrolled: Bool { ride.isOverContent(tab) }
+    @MainActor var barHasFocus: Bool { ride.barHasFocus }
 
     @MainActor
     func report(_ offset: CGFloat) {
@@ -452,7 +465,6 @@ private struct ReportsShellBarScroll: ViewModifier {
 #endif
 
 private struct DrivesShellBar: ViewModifier {
-    @Environment(\.shellBarScrollToTop) private var scrollToTop
     @State private var position = ScrollPosition(edge: .top)
 
     func body(content: Content) -> some View {
@@ -460,11 +472,7 @@ private struct DrivesShellBar: ViewModifier {
         content
             .scrollPosition($position)
             .reportsShellBarScroll()
-            .onChange(of: scrollToTop) {
-                withAnimation(.easeOut(duration: 0.25)) {
-                    position.scrollTo(edge: .top)
-                }
-            }
+            .returnsToTopOnMenu($position)
         #else
         content
         #endif

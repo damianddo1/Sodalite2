@@ -14,7 +14,6 @@ struct RowsPage<Rows: View>: View {
     @State private var position = ScrollPosition(edge: .top)
     @Environment(\.dependencies) private var dependencies
     @Environment(\.shellBarScroll) private var shellBarScroll
-    @Environment(\.shellBarScrollToTop) private var scrollToTop
     @Environment(\.shellLeadingSlot) private var shellLeadingSlot
 
     var body: some View {
@@ -39,9 +38,7 @@ struct RowsPage<Rows: View>: View {
                 withAnimation(.easeOut(duration: 0.25)) { position.wrappedValue.scrollTo(edge: .top) }
             }
         }
-        .onChange(of: scrollToTop) {
-            withAnimation(.easeOut(duration: 0.25)) { position.scrollTo(edge: .top) }
-        }
+        .returnsToTopOnMenu($position)
         .background {
             HomeBackdrop(
                 stage: stage, heroURL: nil, isDeep: true,
