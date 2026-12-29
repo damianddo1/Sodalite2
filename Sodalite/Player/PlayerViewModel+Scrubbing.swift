@@ -126,6 +126,33 @@ struct SeekScan: Equatable {
     }
 }
 
+/// Seeking by thumbnail with the Apple TV remote: the title is paused, clicks, holds and swipes move
+/// the thumbnail, and nothing seeks until Select or Play confirms it. Back returns to `originSeconds`.
+struct SeekBrowse: Equatable {
+    let originSeconds: Double
+    var wasPlaying: Bool
+
+    /// Two clicks closer together than this are rapid and open the thumbnails. A single click waits
+    /// this long before it seeks, because until then it may still be the first of several.
+    static let rapidClickWindow: Double = 0.45
+
+    /// Seconds between two moves while a direction is held. At 10-second steps, 0.1 crosses 100
+    /// seconds of the title per second.
+    static let holdStepInterval: Double = 0.1
+    /// A long hold means the target is far away, so every move then takes several steps at once, and
+    /// more again if it goes on: a two-hour film end to end in about 11 seconds. Whole steps, so the
+    /// grid stays. Both delays count from the start of the hold.
+    static let fastHoldDelay: Double = 3
+    static let fastHoldSteps = 5
+    static let fastestHoldDelay: Double = 6
+    static let fastestHoldSteps = 10
+
+    static func holdSteps(heldSeconds: Double) -> Int {
+        if heldSeconds >= fastestHoldDelay { return fastestHoldSteps }
+        return heldSeconds >= fastHoldDelay ? fastHoldSteps : 1
+    }
+}
+
 extension PlayerViewModel {
 
     var effectiveDuration: Double {
@@ -203,6 +230,96 @@ extension PlayerViewModel {
         } else { updateLiveScrubPreview() }
     }
 
+    // MARK: - Apple TV remote: browsing by thumbnail
+
+    var isSeekBrowsing: Bool { seekBrowse != nil }
+
+    /// Live TV keeps its own seeking, and a pre-roll has nothing to seek.
+    private var canSeekBrowse: Bool { !isLiveSession && scrubReferenceDuration > 0 }
+
+    /// Pause and show the thumbnail. A click still waiting to seek is folded in: its distance stays
+    /// on the thumbnail, and the origin is where that click started.
+    func beginSeekBrowse() {
+        guard canSeekBrowse, !isSeekBrowsing else { return }
+        let dur = scrubReferenceDuration
+        skipCommitTask?.cancel()
+        skipCommitTask = nil
+        controlsTimer?.cancel()
+        if !isScrubbing {
+            isScrubbing = true
+            scrubStartProgress = progress
+            scrubProgress = progress
+        }
+        seekBrowse = SeekBrowse(originSeconds: Double(progress) * dur, wasPlaying: isPlaying)
+        showControls = true
+        scrubTime = formatSeconds(Double(scrubProgress) * dur)
+        scrubPreview.prewarm()
+        scrubPreview.update(fraction: scrubProgress, durationSeconds: dur)
+        if isPlaying {
+            resumePressPending = false
+            player.pause()
+            reportProgressIfNeeded()
+        }
+    }
+
+    /// A left or right click. The first one jumps and keeps playing; one that lands while the first is
+    /// still waiting to seek opens the thumbnails, and from there each click is one step.
+    func remoteSeekClick(direction: Int) {
+        guard canSeekBrowse else {
+            seekJumpByConfiguredInterval(direction: direction)
+            return
+        }
+        if skipCommitTask != nil, isScrubbing { beginSeekBrowse() }
+        seekJumpByConfiguredInterval(direction: direction, commitDelay: SeekBrowse.rapidClickWindow)
+    }
+
+    func remoteSeekHoldBegan(direction: Int) {
+        guard canSeekBrowse else {
+            beginContinuousSeek(direction: direction)
+            return
+        }
+        beginSeekBrowse()
+        stopContinuousSeek()
+        // The same step a click makes, repeated: no scan, no rates.
+        continuousSeekTask = Task { @MainActor [weak self] in
+            let clock = ContinuousClock()
+            let interval = Duration.seconds(SeekBrowse.holdStepInterval)
+            let began = clock.now
+            var next = began
+            while !Task.isCancelled {
+                guard let self, self.isSeekBrowsing else { return }
+                let before = self.scrubProgress
+                for _ in 0..<SeekBrowse.holdSteps(heldSeconds: began.duration(to: clock.now) / .seconds(1)) {
+                    self.seekJumpByConfiguredInterval(direction: direction)
+                }
+                // The beginning or the end: nothing left to step through.
+                guard self.scrubProgress != before else { return }
+                // A step that ran late is not made up for, so a hitch never turns into a leap.
+                next = max(next + interval, clock.now)
+                try? await Task.sleep(until: next, clock: clock)
+            }
+        }
+    }
+
+    /// Live lets a scan run on after the release; browsing stops on the thumbnail it reached.
+    func remoteSeekHoldEnded() {
+        guard isSeekBrowsing else {
+            latchContinuousSeek()
+            return
+        }
+        stopContinuousSeek()
+        scrubStartProgress = scrubProgress
+    }
+
+    /// A swipe that has proved deliberate. It moves on from the thumbnail already showing.
+    func remoteSeekSwipeBegan() {
+        guard canSeekBrowse else { return }
+        beginSeekBrowse()
+        stopContinuousSeek()
+        seekReadout = nil
+        scrubStartProgress = scrubProgress
+    }
+
     #if !os(tvOS)
     /// Absolute pointer scrub: drag the progress bar to a 0...1 fraction (vs the delta-based
     /// touchpad path the Siri Remote drives).
@@ -238,6 +355,8 @@ extension PlayerViewModel {
     func scrubPanEnded() {
         guard isScrubbing else { return }
         scrubStartProgress = scrubProgress
+        // Paused on a thumbnail there is nothing to time out: it waits for Select, Play or Back.
+        guard !isSeekBrowsing else { return }
         // Idle auto-cancel: 5s without Select/Menu discards the scrub and fades
         // controls. scrub(delta:) cancels this the instant panning resumes, so
         // it only fires on real idle.
@@ -265,8 +384,10 @@ extension PlayerViewModel {
         // Live duration is 0, so the VOD body below would early-return without
         // seeking; commitLiveScrub maps across the moving seekable window.
         if isLiveSession { commitLiveScrub(thenPlay: thenPlay); return }
+        let browse = seekBrowse
         let dur = effectiveDuration
         guard isScrubbing, dur > 0 else {
+            if browse?.wasPlaying == true { player.play() }
             if isScrubbing { noteScrubDiscarded("the item has no duration to map it across") }
             isScrubbing = false
             pendingSkipBackOrigin = nil
@@ -274,6 +395,12 @@ extension PlayerViewModel {
             return
         }
         let targetTime = Double(scrubProgress) * dur
+        // Choosing a thumbnail means watch from there, whatever the title was doing before.
+        let resumes = thenPlay || browse != nil
+        if let browse {
+            // Steps go both ways while browsing, so only where it ended says whether it was a skip back.
+            pendingSkipBackOrigin = targetTime < browse.originSeconds ? browse.originSeconds : nil
+        }
         // Set progress BEFORE clearing isScrubbing, else displayedProgress
         // snaps back to the old value until the seek's Combine update lands.
         progress = scrubProgress
@@ -282,7 +409,10 @@ extension PlayerViewModel {
         openSkipBackSubtitlesIfNeeded(targetTime: targetTime)
         Task {
             await player.seek(to: targetTime)
-            if thenPlay { player.play() }
+            if resumes {
+                // Seeking again before this landed: stay paused, and let Back do the resuming.
+                if isSeekBrowsing { seekBrowse?.wasPlaying = true } else { player.play() }
+            }
             reportProgressIfNeeded()
             scheduleControlsHide()
         }
@@ -298,6 +428,8 @@ extension PlayerViewModel {
     }
 
     func cancelScrub() {
+        // Browsing never moved the playhead, so going back is just playing on from it.
+        let resumes = seekBrowse?.wasPlaying == true
         stopContinuousSeek()
         skipCommitTask?.cancel()
         skipCommitTask = nil
@@ -306,6 +438,7 @@ extension PlayerViewModel {
         pendingSkipBackOrigin = nil
         skipBackBurstOrigin = nil
         scrubPreview.clear()
+        if resumes { player.play() }
         scheduleControlsHide()
     }
 

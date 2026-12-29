@@ -1433,7 +1433,7 @@ final class PlayerHostController: AVPlayerViewController {
         // Segment skip over a transient scrub: the touchpad reports a tiny pan before its click, past the 40pt threshold, flipping isScrubbing/showControls; without this the tap-to-skip lands in commit-scrub. scrubMovedMeaningfully separates a deliberate drag (which must commit to its target) from the pre-click jitter, so only jitter skips here.
         if viewModel.activeSkipSegment != nil && !viewModel.isDropdownOpen
            && (!viewModel.showControls || viewModel.controlsFocus == .progressBar)
-           && !viewModel.scrubMovedMeaningfully && !viewModel.isScanLatched {
+           && !viewModel.scrubMovedMeaningfully && !viewModel.isScanLatched && !viewModel.isSeekBrowsing {
             if viewModel.isScrubbing { viewModel.cancelScrub() }
             viewModel.skipActiveSegment()
             return
@@ -1458,7 +1458,7 @@ final class PlayerHostController: AVPlayerViewController {
             if viewModel.isScanLatched {
                 viewModel.stepLatchedScan(direction: direction)
             } else {
-                viewModel.seekJumpByConfiguredInterval(direction: direction)
+                viewModel.remoteSeekClick(direction: direction)
             }
             return
         }
@@ -1571,7 +1571,7 @@ final class PlayerHostController: AVPlayerViewController {
             stepTransportFocus(direction: -1)
             viewModel.scheduleControlsHide()
         } else {
-            viewModel.seekJumpByConfiguredInterval(direction: -1)
+            viewModel.remoteSeekClick(direction: -1)
         }
     }
 
@@ -1586,7 +1586,7 @@ final class PlayerHostController: AVPlayerViewController {
             stepTransportFocus(direction: 1)
             viewModel.scheduleControlsHide()
         } else {
-            viewModel.seekJumpByConfiguredInterval(direction: 1)
+            viewModel.remoteSeekClick(direction: 1)
         }
     }
 
@@ -1660,7 +1660,7 @@ final class PlayerHostController: AVPlayerViewController {
         }
     }
 
-    /// A scan from a directional long press, which keeps running after the release (Sodalite#186); gated like the tap-skip path so a hold while navigating buttons or with stats/dropdown up is ignored.
+    /// A directional long press: on live a scan that keeps running after the release (Sodalite#186), on a stored title repeated steps that stop on the thumbnail. Gated like the tap-skip path so a hold while navigating buttons or with stats/dropdown up is ignored.
     private func handleHold(_ gesture: UILongPressGestureRecognizer, direction: Int) {
         switch gesture.state {
         case .began:
@@ -1668,9 +1668,9 @@ final class PlayerHostController: AVPlayerViewController {
             if viewModel.isDropdownOpen { stepHighlightedSubtitleOffset(by: direction * 10); return }
             if statsOverlayCapturesPresses || viewModel.isDropdownOpen || viewModel.subtitleSearchVisible || viewModel.isSubtitleDeletePromptVisible { return }
             if viewModel.showControls && viewModel.controlsFocus != .progressBar { return }
-            viewModel.beginContinuousSeek(direction: direction)
+            viewModel.remoteSeekHoldBegan(direction: direction)
         case .ended, .cancelled, .failed:
-            viewModel.latchContinuousSeek()
+            viewModel.remoteSeekHoldEnded()
         default:
             break
         }
@@ -1716,6 +1716,8 @@ final class PlayerHostController: AVPlayerViewController {
     }
 
     private func upNavigate() {
+        // Focus stays on the bar while a thumbnail waits for Select or Back.
+        if viewModel.isSeekBrowsing { return }
         if viewModel.isSubtitleDeletePromptVisible { return }
         if viewModel.subtitleSearchVisible { viewModel.subtitleSearchMoveUp(); return }
         if viewModel.errorMessage != nil { return }
@@ -1776,6 +1778,7 @@ final class PlayerHostController: AVPlayerViewController {
     }
 
     private func downNavigate() {
+        if viewModel.isSeekBrowsing { return }
         if viewModel.isSubtitleDeletePromptVisible { return }
         if viewModel.subtitleSearchVisible { viewModel.subtitleSearchMoveDown(); return }
         if viewModel.errorMessage != nil { return }
@@ -1891,6 +1894,8 @@ final class PlayerHostController: AVPlayerViewController {
     private static let stepMinVelocity: CGFloat = 400
     /// Min velocity (pt/s) for a horizontal pan to commit to scrubbing; lower than stepMinVelocity so a slow deliberate drag still scrubs while resting-finger drift doesn't. Initial-commit gate only.
     private static let scrubCommitMinVelocity: CGFloat = 200
+    /// Travel (pt) before a swipe pauses a stored title and moves the thumbnail.
+    private static let browseSwipeThreshold: CGFloat = 120
     /// Touchpad travel (pt) per dropdown item (cumulative-translation nav). Kept well above verticalFireThreshold (150) because indirect touches over-report translation, so a flick at 120pt jumped 3-4 rows.
     private static let dropdownStepSize: CGFloat = 300
 
@@ -2039,7 +2044,10 @@ final class PlayerHostController: AVPlayerViewController {
                     if !scrubCommitted {
                         let v = gesture.velocity(in: view)
                         guard abs(v.x) >= Self.scrubCommitMinVelocity else { return }
+                        // On a stored title a swipe pauses, so a thumb sliding into a click must not count.
+                        guard viewModel.isLiveSession || abs(t.x) >= Self.browseSwipeThreshold else { return }
                         scrubCommitted = true
+                        viewModel.remoteSeekSwipeBegan()
                         // Zero out pre-commit drift so the first scrub frame starts at 0, not the sub-threshold offset.
                         gesture.setTranslation(.zero, in: view)
                         return

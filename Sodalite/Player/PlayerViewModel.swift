@@ -89,7 +89,12 @@ final class PlayerViewModel {
     /// Equals playbackTime on the SW path.
     var subtitleTime: Double = 0
 
-    var isScrubbing = false
+    var isScrubbing = false {
+        // Whatever ends a scrub (commit, cancel, an item switch) ends the browsing with it.
+        didSet { if !isScrubbing { seekBrowse = nil } }
+    }
+    /// Set while the Apple TV remote browses a paused title by thumbnail (see `SeekBrowse`).
+    @ObservationIgnored var seekBrowse: SeekBrowse?
     var scrubProgress: Float = 0
     var scrubTime: String = "00:00"
     var displayedProgress: Float { isScrubbing ? scrubProgress : progress }
@@ -2432,10 +2437,10 @@ final class PlayerViewModel {
 
     /// Seek by the user's configured interval; direction +1 (right) or -1 (left). Wraps the seconds
     /// variant so the press handler doesn't need a Preferences lookup.
-    func seekJumpByConfiguredInterval(direction: Int) {
+    func seekJumpByConfiguredInterval(direction: Int, commitDelay: Double = skipCommitDelay) {
         let interval = preferences.skipSeconds(direction: direction)
         let signed = (direction < 0 ? -1 : 1) * interval
-        seekJump(seconds: Double(signed))
+        seekJump(seconds: Double(signed), commitDelay: commitDelay)
     }
 
     /// Where a press-seek lands, given where it starts from and what it is allowed to reach.
@@ -2451,7 +2456,7 @@ final class PlayerViewModel {
         return max(0, min(ceiling, base + Float(seconds / duration)))
     }
 
-    func seekJump(seconds: Double) {
+    func seekJump(seconds: Double, commitDelay: Double = skipCommitDelay) {
         let dur = scrubReferenceDuration
         guard dur > 0 else { return }
 
@@ -2519,8 +2524,11 @@ final class PlayerViewModel {
         //
         // Sodalite#104: on its own task, not on `controlsTimer`. See `skipCommitTask`.
         skipCommitTask?.cancel()
+        skipCommitTask = nil
+        // Browsing by thumbnail waits for Select, Play or Back, not for a timer.
+        guard !isSeekBrowsing else { return }
         skipCommitTask = Task {
-            try? await Task.sleep(for: .seconds(Self.skipCommitDelay))
+            try? await Task.sleep(for: .seconds(commitDelay))
             guard !Task.isCancelled else { return }
             commitScrub()
         }
