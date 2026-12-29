@@ -130,7 +130,7 @@ struct PersonLibraryRow: View {
             .onChange(of: focusedID) { _, id in if let id { lastID = id } }
             .enrichesPosterBadges(items)
         }
-        .titlePageSection(.titles(id), isFocused: focusedID != nil)
+        .titlePageSection(.titles(id))
     }
 }
 #endif

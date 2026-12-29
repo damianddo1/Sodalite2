@@ -794,6 +794,7 @@ struct SeriesDetailView: View {
 
         if let season = vm.selectedSeason, !vm.selectedSeasonExtras.isEmpty {
             seasonExtrasRow(season, vm: vm)
+                .titlePageSection(.titles("seasonExtras"))
         }
         if !groups.isEmpty {
             CastCrewRow(groups: groups, light: light, focusedID: $focusedCastID) { person in
@@ -807,6 +808,7 @@ struct SeriesDetailView: View {
         if showsExtras {
             showExtrasRow(vm: vm)
                 .onFocusMoveUp(active: !hasEpisodes && groups.isEmpty) { playButtonFocused = true }
+                .titlePageSection(.titles("extras"))
         }
         let isFirst = !hasEpisodes && groups.isEmpty && !showsExtras
         if let similar = extras.shownSimilar {
@@ -872,6 +874,7 @@ struct SeriesDetailView: View {
                 cardStyle: .poster
             )
             .onFocusMoveUp(active: isFirst) { playButtonFocused = true }
+            .titlePageSection(.titles("similar"))
         }
 
         // Same split the search screen teaches: what the server has on top, what it
@@ -883,6 +886,7 @@ struct SeriesDetailView: View {
                 onItemSelected: { navigateToSeerrRequest = $0 }
             )
             .onFocusMoveUp(active: isFirst && vm.similarItems.isEmpty) { playButtonFocused = true }
+            .titlePageSection(.titles("catalog"))
         }
     }
 

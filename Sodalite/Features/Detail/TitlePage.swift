@@ -1,4 +1,3 @@
-#if os(tvOS)
 import SwiftUI
 
 /// The places a title page comes to rest at.
@@ -8,14 +7,25 @@ enum TitlePageRest: Hashable {
     case titles(String)
 }
 
+extension View {
+    /// Marks a section of an Apple TV title page. The page comes to rest at it while focus is inside.
+    func titlePageSection(_ rest: TitlePageRest) -> some View {
+        #if os(tvOS)
+        modifier(TitlePageSection(rest: rest))
+        #else
+        self
+        #endif
+    }
+}
+
+#if os(tvOS)
 /// Where on the page each of them begins. Only read when focus changes, so nothing redraws for it.
 @MainActor final class TitlePageAnchors {
-    /// A row that knows for itself when focus is in it.
+    /// A section telling the page that focus came in or left.
     fileprivate var onFocus: (TitlePageRest, Bool) -> Void = { _, _ in }
     fileprivate var frames: [TitlePageRest: CGRect] = [:]
     fileprivate var pageHeight: CGFloat = 0
     fileprivate var contentHeight: CGFloat = 0
-    fileprivate var offset: CGFloat = 0
 
     /// The seasons and their episodes stand at the foot of the screen, where moving between the two
     /// scrolls nothing. The people stand at the top.
@@ -32,23 +42,18 @@ extension EnvironmentValues {
     @Entry fileprivate var titlePageAnchors: TitlePageAnchors?
 }
 
-extension View {
-    /// Marks the section the page scrolls to when focus enters it.
-    func titlePageSection(_ rest: TitlePageRest, isFocused: Bool = false) -> some View {
-        modifier(TitlePageSection(rest: rest, isFocused: isFocused))
-    }
-}
-
 private struct TitlePageSection: ViewModifier {
     let rest: TitlePageRest
-    let isFocused: Bool
     @Environment(\.titlePageAnchors) private var anchors
+    @FocusState private var isInside: Bool
 
     func body(content: Content) -> some View {
-        content.onGeometryChange(for: CGRect.self) { $0.frame(in: ArtworkStage.space) } action: {
-            anchors?.frames[rest] = $0
-        }
-        .onChange(of: isFocused) { _, isFocused in anchors?.onFocus(rest, isFocused) }
+        content
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: ArtworkStage.space) } action: {
+                anchors?.frames[rest] = $0
+            }
+            .focused($isInside)
+            .onChange(of: isInside) { _, isInside in anchors?.onFocus(rest, isInside) }
     }
 }
 
@@ -77,11 +82,6 @@ struct TitlePage<Hero: View, Rows: View>: View {
     @State private var rowsHeight: CGFloat = 0
     @State private var hasSettled = false
 
-    private struct RestKey: Equatable {
-        let rest: TitlePageRest?
-        let isScrolled: Bool
-    }
-
     var body: some View {
         ScrollView(.vertical, showsIndicators: false) {
             VStack(alignment: .leading, spacing: 0) {
@@ -101,7 +101,12 @@ struct TitlePage<Hero: View, Rows: View>: View {
                     .padding(.bottom, rowsHeight > 0 ? 100 : 0)
             }
             .artworkGlowLayer()
+            // Only the page itself stands still, not the rows in it.
+            .scrollDisabled(false)
         }
+        // The system would scroll a little for every button and card the focus passes, and the page
+        // back again. Every section has its resting place, so the page does all of its own moving.
+        .scrollDisabled(true)
         // The margin Home has. The rows still run to the edge of the screen.
         .safeAreaPadding(.horizontal, 80)
         .environment(\.artworkStage, stage)
@@ -116,15 +121,11 @@ struct TitlePage<Hero: View, Rows: View>: View {
         .onScrollGeometryChange(for: CGFloat.self) { geometry in
             geometry.contentOffset.y + geometry.contentInsets.top
         } action: { _, offset in
-            anchors.offset = offset
             if isScrolled != (offset > ScrollHintPolicy.hideThreshold) { isScrolled.toggle() }
             guard isDeep != (offset > 240) else { return }
             isDeep.toggle()
             onDeep(isDeep)
         }
-        // The system parks a selected button well above the lower edge and a selected photo wherever
-        // it fits. This page has two places of its own: all of the first screen, and the people with
-        // the logo over them.
         .onAppear {
             // Only the one value, not the page: the anchors belong to the page, so holding it here
             // would keep every closed page in memory.
@@ -137,23 +138,9 @@ struct TitlePage<Hero: View, Rows: View>: View {
                 }
             }
         }
-        .task(id: RestKey(rest: rest ?? focusedRow, isScrolled: isScrolled)) {
+        .task(id: rest ?? focusedRow) {
             guard let rest = rest ?? focusedRow, isScrolled || rest != .hero else { return }
-            let opening = !hasSettled
-            // A focus write rides on the same turn; this lets the system's own scroll start first.
-            // The season bar centers its tab a little later than that, and takes the page along.
-            if !opening { try? await Task.sleep(for: .milliseconds(rest == .episodes ? 120 : 40)) }
-            guard !Task.isCancelled else { return }
-            scroll(to: rest, animated: !opening)
-            // The system can still be following the focus at that point and win. Look again, twice.
-            guard !opening else { return }
-            for _ in 0..<2 {
-                try? await Task.sleep(for: .milliseconds(420))
-                guard !Task.isCancelled else { return }
-                if let target = anchors.offset(for: rest), abs(target - anchors.offset) > 8 {
-                    scroll(to: rest, animated: true)
-                }
-            }
+            scroll(to: rest, animated: hasSettled)
         }
         .background { TitleBackdrop(url: backdropURL, posterURL: posterURL, isDeep: isDeep, onLight: onLight) }
         .task {
@@ -483,7 +470,7 @@ struct TitleSimilarRow: View {
             .onChange(of: focusedID) { _, id in if let id { lastID = id } }
             .enrichesPosterBadges(shelf.entries.filter(\.item.isInLibrary).map(\.card))
         }
-        .titlePageSection(.titles(shelf.id), isFocused: focusedID != nil)
+        .titlePageSection(.titles(shelf.id))
         .task(id: dependencies.discoveryStore.libraryRevision) {
             await dependencies.discoveryStore.fillIn(shelf)
         }

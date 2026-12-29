@@ -209,8 +209,10 @@ struct PersonDetailView: View {
         ) {
             pageRows(viewModel.library)
             if case .loaded = viewModel.filmographyState, !viewModel.filmography.isEmpty {
-                filmographySection(viewModel.filmography)
-                    .padding(.horizontal, contentInset)
+                SeerrHorizontalMediaRow(
+                    title: "person.filmography", items: viewModel.filmography, onItemSelected: handleTap
+                )
+                .titlePageSection(.titles("person-filmography"))
             }
         }
     }

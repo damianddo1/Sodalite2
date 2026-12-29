@@ -502,6 +502,7 @@ struct MovieDetailView: View {
         if vm.hasTrailersOrExtras {
             extrasRow(vm: vm)
                 .onFocusMoveUp(active: groups.isEmpty) { playButtonFocused = true }
+                .titlePageSection(.titles("extras"))
         }
         let isFirst = groups.isEmpty && !vm.hasTrailersOrExtras
         if let similar = extras.shownSimilar {
@@ -536,6 +537,7 @@ struct MovieDetailView: View {
                 cardStyle: .poster
             )
             .onFocusMoveUp(active: isFirst) { playButtonFocused = true }
+            .titlePageSection(.titles("similar"))
         }
 
         // Same split the search screen teaches: what the server has on top, what it would have
@@ -547,6 +549,7 @@ struct MovieDetailView: View {
                 onItemSelected: { navigateToSeerrRequest = $0 }
             )
             .onFocusMoveUp(active: isFirst && vm.similarItems.isEmpty) { playButtonFocused = true }
+            .titlePageSection(.titles("catalog"))
         }
     }
 
