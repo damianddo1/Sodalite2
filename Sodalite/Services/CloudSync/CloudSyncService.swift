@@ -1530,7 +1530,7 @@ extension CloudSyncService: CKSyncEngineDelegate {
     private static var rejectedMessage: String {
         String(
             localized: "cloudSync.error.rejected",
-            defaultValue: "iCloud rejected this device's data. This is a fault in Sodalite, not on your device."
+            defaultValue: "iCloud rejected this device's data. This is a fault in Nexus, not on your device."
         )
     }
 

@@ -8446,7 +8446,7 @@
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = SupportingFiles/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = Sodalite2;
+				INFOPLIST_KEY_CFBundleDisplayName = Nexus;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.entertainment";
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
@@ -8476,7 +8476,7 @@
 				ENABLE_XOJIT_PREVIEWS = NO;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "SupportingFiles/Info-macOS.plist";
-				INFOPLIST_KEY_CFBundleDisplayName = Sodalite2;
+				INFOPLIST_KEY_CFBundleDisplayName = Nexus;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.entertainment";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -8500,7 +8500,7 @@
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "SupportingFiles/Info-macOS.plist";
-				INFOPLIST_KEY_CFBundleDisplayName = Sodalite2;
+				INFOPLIST_KEY_CFBundleDisplayName = Nexus;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.entertainment";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -8526,7 +8526,7 @@
 				ENABLE_XOJIT_PREVIEWS = NO;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = SupportingFiles/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = Sodalite2;
+				INFOPLIST_KEY_CFBundleDisplayName = Nexus;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.entertainment";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -8631,7 +8631,7 @@
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = SupportingFiles/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = Sodalite2;
+				INFOPLIST_KEY_CFBundleDisplayName = Nexus;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.entertainment";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -8675,7 +8675,7 @@
 				ENABLE_XOJIT_PREVIEWS = NO;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = SupportingFiles/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = Sodalite2;
+				INFOPLIST_KEY_CFBundleDisplayName = Nexus;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.entertainment";
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";

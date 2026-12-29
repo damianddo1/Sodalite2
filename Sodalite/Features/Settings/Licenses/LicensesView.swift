@@ -30,7 +30,7 @@ struct LicensesView: View {
 
                 Text(String(
                     localized: "settings.licenses.footer",
-                    defaultValue: "Sodalite is open source under the GPL-3.0 with an App Store exception. This app uses FFmpeg and the other components listed above."
+                    defaultValue: "Nexus is based on Sodalite. Sodalite is open source under the GPL-3.0 with an App Store exception. This app uses FFmpeg and the other components listed above."
                 ))
                 .font(.caption)
                 .foregroundStyle(.tertiary)

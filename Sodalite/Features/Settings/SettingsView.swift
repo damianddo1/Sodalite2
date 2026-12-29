@@ -286,7 +286,7 @@ struct SettingsView: View {
                 TabVisibilitySettingsView()
             }
 
-            SettingsSectionHeader(verbatim: "Sodalite")
+            SettingsSectionHeader(verbatim: "Nexus")
 
             SettingsTile(
                 icon: "chart.bar.xaxis",
@@ -395,7 +395,7 @@ struct SettingsView: View {
             footerLogo
                 .aspectRatio(contentMode: .fit)
                 .frame(width: 96, height: 96)
-            Text("Sodalite \(version) (\(build))")
+            Text(verbatim: "Nexus \(version) (\(build))")
                 .font(.caption)
                 .foregroundStyle(.tertiary)
                 .monospacedDigit()

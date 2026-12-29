@@ -2778,7 +2778,7 @@ final class PlayerViewModel {
         errorMessage = String(
             format: String(
                 localized: "player.error.serverLost.body",
-                defaultValue: "Sodalite can no longer reach %@. Playback was paused, your position is kept."
+                defaultValue: "Nexus can no longer reach %@. Playback was paused, your position is kept."
             ),
             host
         )

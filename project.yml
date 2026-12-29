@@ -48,7 +48,7 @@ settingGroups:
     PRODUCT_BUNDLE_IDENTIFIER: com.damianddo.sodalite2
     # The name under the icon. PRODUCT_NAME stays Sodalite: it is also the Swift module name.
     PRODUCT_NAME: Sodalite
-    INFOPLIST_KEY_CFBundleDisplayName: Sodalite2
+    INFOPLIST_KEY_CFBundleDisplayName: Nexus
     CODE_SIGN_ENTITLEMENTS: SupportingFiles/Sodalite.entitlements
     ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
 packages:
