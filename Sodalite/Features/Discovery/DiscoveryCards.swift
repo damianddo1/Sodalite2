@@ -101,7 +101,6 @@ struct DiscoveryRowView: View {
     let onOpenList: (DiscoveryListRef) -> Void
 
     @Environment(\.dependencies) private var dependencies
-    @Environment(\.drawsCards) private var drawsCards
     @Environment(\.horizontalSizeClass) private var hSizeClass
     @Environment(\.shellPaysLeadingInset) private var shellPaysLeading
     private var metrics: LayoutMetrics { LayoutMetrics.current(hSizeClass) }
@@ -151,10 +150,9 @@ struct DiscoveryRowView: View {
                 }
             }
             .focusSectionCompat()
-            .enrichesPosterBadges(drawsCards ? shelf.entries.filter(\.item.isInLibrary).map(\.card) : [])
+            .enrichesPosterBadges(shelf.entries.filter(\.item.isInLibrary).map(\.card))
         }
-        .task(id: drawsCards ? dependencies.discoveryStore.libraryRevision : nil) {
-            guard drawsCards else { return }
+        .task(id: dependencies.discoveryStore.libraryRevision) {
             await dependencies.discoveryStore.fillIn(shelf)
         }
     }

@@ -1,7 +1,7 @@
 #if os(tvOS)
 import SwiftUI
 
-/// Movies, Shows and a genre's page: a header and rows of cards, drawn by UIKit, with the selected title's
+/// Movies, Shows, a genre's page and Discover: a header and rows of cards, drawn by UIKit, with the selected title's
 /// light and backdrop behind them.
 ///
 /// Equal while it shows the same thing: a page switch must not work every card out again.

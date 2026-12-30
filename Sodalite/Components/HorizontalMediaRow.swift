@@ -23,7 +23,6 @@ struct HorizontalMediaRow: View {
     var cardSize: CGSize? = nil
 
     @Environment(\.horizontalSizeClass) private var hSizeClass
-    @Environment(\.drawsCards) private var drawsCards
     @Environment(\.shellPaysLeadingInset) private var shellPaysLeading
     private var metrics: LayoutMetrics { LayoutMetrics.current(hSizeClass) }
     private var rowInset: CGFloat { inset ?? metrics.rowInset }
@@ -77,7 +76,7 @@ struct HorizontalMediaRow: View {
             }
             // A row is its own focus section so vertical navigation can reach it from any column (#80).
             .focusSectionCompat()
-            .enrichesPosterBadges(drawsCards ? items : [])
+            .enrichesPosterBadges(items)
         }
     }
 }

@@ -72,7 +72,7 @@ nonisolated struct GridWindow: Equatable {
     let drawn: Range<Int>
 
     /// `top` is the first row on screen. The focus runs ahead of it while the page catches up. A grid
-    /// behind another page keeps only what is drawn, see `drawnNearScreen`.
+    /// behind another page keeps only what is drawn: every focus move costs time for each card there is.
     init(top: Int, focused: Int?, rows: Int, stride: Int = 1, isBehind: Bool = false) {
         func clamp(_ row: Int) -> Int { min(max(row, 0), rows) }
         let near = focused ?? top

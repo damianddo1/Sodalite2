@@ -13,7 +13,6 @@ struct FocusableCard<Content: View>: View {
     var castsLiveShadow = false
     @ViewBuilder let content: (_ isFocused: Bool) -> Content
 
-    @Environment(\.drawsCards) private var drawsCards
     @Environment(\.cardMenuWillOpen) private var cardMenuWillOpen
     @FocusState private var isFocused: Bool
     /// For the lift, which is a distance: a wide card scales less than a poster.
@@ -38,7 +37,7 @@ struct FocusableCard<Content: View>: View {
             .focused($isFocused)
             .stableTap(isFocused: isFocused, longPressOpensMenu: opensMenuOnHold, onHold: opensMenuOnHold ? cardMenuWillOpen : nil) { action() }
             #if os(tvOS)
-            .onGeometryChange(for: CGSize.self) { $0.size } action: { if drawsCards { measured.size = $0 } }
+            .onGeometryChange(for: CGSize.self) { $0.size } action: { measured.size = $0 }
             #endif
             .focusResponse(response, isFocused: isHighlighted)
     }
@@ -52,17 +51,11 @@ struct FocusableCard<Content: View>: View {
         #endif
     }
 
-    @ViewBuilder
     private var card: some View {
-        if drawsCards {
-            content(isHighlighted)
-                #if os(tvOS)
-                .environment(\.ringCastsShadow, !castsLiveShadow)
-                #endif
-        } else {
-            let size = measured.size == .zero ? LayoutMetrics.tv.posterSize : measured.size
-            Color.clear.frame(width: size.width, height: size.height)
-        }
+        content(isHighlighted)
+            #if os(tvOS)
+            .environment(\.ringCastsShadow, !castsLiveShadow)
+            #endif
     }
 
     @ViewBuilder
@@ -99,8 +92,6 @@ struct FocusableCard<Content: View>: View {
 }
 
 extension EnvironmentValues {
-    /// False in a row far from the screen: its cards can take the focus but show nothing.
-    @Entry var drawsCards = true
     /// Whether a `MediaFocusRing` also draws the shadow its card lifts over (Apple TV).
     @Entry var ringCastsShadow = false
 }

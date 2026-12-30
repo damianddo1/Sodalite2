@@ -33,36 +33,42 @@ struct DiscoverView: View {
     @ViewBuilder
     private func content(_ page: DiscoveryScreenPage) -> some View {
         #if os(tvOS)
-        RowsPage {
-            if !store.hasFailed(.discover) {
-                HelpMePickTile { isPicking = true }
-                    .padding(.leading, LayoutMetrics.current(hSizeClass).rowLeading(shellPaysLeading: shellPaysLeading))
-                    .padding(.vertical, 14)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .focusSection()
-                    .titlePageSection(.hero)
+        let picks = !store.hasFailed(.discover)
+        CardRowsPage(source: .service(page), look: picks, header: header(picks: picks), status: nil) { choice in
+            switch choice {
+            case .entry(let entry): selected = entry
+            case .list(let id, let title): list = DiscoveryListRef(id: id, title: title)
+            case .genre, .item, .libraryRow: break
             }
-            rows(page)
         }
+        .equatable()
         .fullScreenCover(isPresented: $isPicking) { HelpMePickView() }
         #else
         ScrollView(.vertical, showsIndicators: false) {
-            LazyVStack(alignment: .leading, spacing: 40) { rows(page) }
-                .padding(.vertical, 40)
+            LazyVStack(alignment: .leading, spacing: 40) {
+                ForEach(page.rows) { shelf in
+                    if let row = shelf.row {
+                        DiscoveryRowView(shelf: shelf, row: row, onSelect: { selected = $0 }, onOpenList: { list = $0 })
+                    }
+                }
+            }
+            .padding(.vertical, 40)
         }
         #endif
     }
 
-    private func rows(_ page: DiscoveryScreenPage) -> some View {
-        ForEach(page.rows) { shelf in
-            if let row = shelf.row {
-                DiscoveryRowView(shelf: shelf, row: row, onSelect: { selected = $0 }, onOpenList: { list = $0 })
-                    #if os(tvOS)
-                    .drawnNearScreen()
-                    #endif
-            }
+    #if os(tvOS)
+    @ViewBuilder
+    private func header(picks: Bool) -> some View {
+        if picks {
+            HelpMePickTile { isPicking = true }
+                .padding(.leading, LayoutMetrics.current(hSizeClass).rowLeading(shellPaysLeading: shellPaysLeading))
+                .padding(.vertical, 14)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .focusSection()
         }
     }
+    #endif
 }
 
 /// Where a discovery title leads: the app's details page when the library has it.
