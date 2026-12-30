@@ -841,28 +841,14 @@ struct PlayerOverlayView: View {
                     // Clock values (progress/currentTime/remainingTime/isScrubbing/scrubTime) are read
                     // inside TransportBar from this view model, so they don't re-evaluate the parent body.
                     viewModel: viewModel,
-                    audioTracks: viewModel.displayAudioTracks,
-                    subtitleStreams: viewModel.displaySubtitleStreams,
-                    activeAudioIndex: viewModel.activeAudioIndex,
-                    activeSubtitleIndex: viewModel.activeSubtitleIndex,
-                    activeSecondarySubtitleIndex: viewModel.activeSecondarySubtitleIndex,
-                    secondarySubtitleCandidates: viewModel.secondarySubtitleCandidates,
-                    supportsSubtitleSearch: viewModel.supportsSubtitleSearch,
-                    activeSpeedIndex: viewModel.activeSpeedIndex,
                     controlsFocus: viewModel.controlsFocus,
-                    trackDropdown: viewModel.trackDropdown,
+                    isMenuOpen: viewModel.isDropdownOpen,
                     skipSegmentLabel: viewModel.activeSkipSegment?.kind.buttonLabel,
                     nextEpisodeLabel: viewModel.nextEpisode.map { nextEpisodeLabel(for: $0) } ?? "",
                     nextEpisodeCountdownProgress: NextEpisodeCountdown.ringTarget(
                         remaining: viewModel.isCountdownActive ? viewModel.nextEpisodeCountdown : 0,
                         total: viewModel.nextEpisodeCountdownTotal),
-                    seasonEpisodes: viewModel.seasonEpisodes,
-                    activeEpisodeID: viewModel.item.id,
                     episodeImageURL: { episodeThumbnailURL(for: $0) },
-                    chapters: viewModel.chapters,
-                    durationSeconds: viewModel.player.duration,
-                    chapterThumbnail: { await viewModel.chapterThumbnail(forIndex: $0) },
-                    pictureMode: viewModel.pictureMode,
                     controlsOrder: viewModel.barFocusOrder,
                     previewImage: viewModel.scrubPreview.previewImage,
                     previewView: viewModel.scrubPreview.showsPreviewView ? viewModel.scrubPreview.previewView : nil
@@ -912,7 +898,8 @@ private extension PlayerOverlayView {
                         VideoFormatBadge(format: announced)
                     }
                     #endif
-                    if PlayerViewModel.speedOptions.indices.contains(viewModel.activeSpeedIndex),
+                    // A tall menu reaches this far up.
+                    if viewModel.menu == nil, PlayerViewModel.speedOptions.indices.contains(viewModel.activeSpeedIndex),
                        PlayerViewModel.speedOptions[viewModel.activeSpeedIndex] != 1.0 {
                         SpeedBadge(index: viewModel.activeSpeedIndex)
                     }
@@ -1053,7 +1040,8 @@ private struct SubtitleLayer: View {
                 videoSize: viewModel.videoSize,
                 pixelAspect: viewModel.videoPixelAspect,
                 pictureMode: viewModel.pictureMode,
-                role: role
+                role: role,
+                menuWidth: role == .all ? viewModel.menuClearance : 0
             )
         }
     }

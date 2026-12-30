@@ -86,8 +86,15 @@ extension PlayerViewModel {
     /// for the menu to close. Rebuilding per step put the session's spinner up, which hides the
     /// transport and with it the still-open menu, so the next Select landed on an invisible row.
     var isAudioMenuOpen: Bool {
-        if case .audio = trackDropdown { return true }
-        return audioPanelOpen
+        Self.isAudioMenu(trackDropdown) || audioPanelOpen
+    }
+
+    static func isAudioMenu(_ dropdown: TrackDropdown) -> Bool {
+        switch dropdown {
+        case .audio: true
+        case .menu(let menu): menu.page == .audio || menu.page == .sound
+        default: false
+        }
     }
 
     /// Called when either audio menu closes.

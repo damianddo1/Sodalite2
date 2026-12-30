@@ -116,7 +116,7 @@ final class PlayerViewModel {
 
     var controlsFocus: ControlsFocus = .progressBar
     var trackDropdown: TrackDropdown = .none {
-        didSet { if case .audio = oldValue { applyAudioShapingAfterMenu() } }
+        didSet { if Self.isAudioMenu(oldValue) { applyAudioShapingAfterMenu() } }
     }
     /// The iOS audio panel, which is the touch layout's own state; see `isAudioMenuOpen`.
     var audioPanelOpen = false {
@@ -271,10 +271,12 @@ final class PlayerViewModel {
         case speed(highlighted: Int)    // index into PlayerViewModel.speedOptions
         case quality(highlighted: Int)  // index into PlayerViewModel.pickerQualities
         case picture(highlighted: Int)  // index into PlaybackPreferences.PictureMode.allCases
-        case more(highlighted: Int)     // index into moreMenuRows
+        case menu(PlayerMenu)           // the Apple TV bar's own menus
     }
 
     var isDropdownOpen: Bool { trackDropdown != .none }
+    /// The subtitle tracks as the open menu lists them, fixed when it opens.
+    @ObservationIgnored var menuSubtitleOrder: [Int] = []
 
     /// Playback speed choices; index 2 = 1.0x (matches native tvOS player's stepped set).
     static let speedOptions: [Float] = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0]
@@ -4359,7 +4361,9 @@ final class PlayerViewModel {
     func activateControl(_ focus: ControlsFocus) {
         if [.subtitleButton, .audioButton, .moreButton].contains(focus) { lastMenuButton = focus }
         switch focus {
-        case .moreButton: openMoreMenu()
+        case .moreButton: openMenu(.more(menuTabs[0]))
+        case .audioButton where isQuietTransport: openMenu(.audio)
+        case .subtitleButton where isQuietTransport: openMenu(.subtitles)
         case .restartButton: restartFromBeginning()
         case .skipSegmentButton: skipActiveSegment()
         case .nextEpisodeButton:
@@ -4521,8 +4525,8 @@ final class PlayerViewModel {
             if modes.indices.contains(idx) { selectPictureMode(modes[idx]) }
             trackDropdown = .none
             scheduleControlsHide()
-        case .more(let idx):
-            confirmMoreRow(at: idx)
+        case .menu:
+            confirmMenuRow()
         case .none:
             break
         }
@@ -4539,8 +4543,7 @@ final class PlayerViewModel {
         case .picture: trackDropdown = .picture(highlighted: index)
         case .episode: trackDropdown = .episode(highlighted: index)
         case .chapter: trackDropdown = .chapter(highlighted: index)
-        case .more: trackDropdown = .more(highlighted: index)
-        case .none: return
+        case .menu, .none: return
         }
         confirmDropdownSelection()
     }

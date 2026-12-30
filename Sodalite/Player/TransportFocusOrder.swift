@@ -135,58 +135,8 @@ extension PlayerViewModel {
             hasNextEpisode: nextEpisode != nil && (item.type == .episode || showNextEpisodeOverlay),
             hasSubtitles: visible.contains(.subtitles) && (!subtitleStreams.isEmpty || supportsSubtitleSearch),
             hasAudio: visible.contains(.audio) && audioMenuRows.count > 1,
-            hasMore: !moreMenuRows.isEmpty)
-    }
-
-    /// What More lists: the viewer's own arrangement without the two that have a button. What they
-    /// hid stays hidden (Sodalite#194).
-    var moreMenuRows: [ControlsFocus] {
-        Self.transportFocusOrder(
-            controls: preferences.playerControls.visibleControls(in: .transport)
-                .filter { $0 != .audio && $0 != .subtitles },
-            hasSkippableSegment: false,
-            hasNextEpisodePrompt: false,
-            episodeCount: seasonEpisodes.count,
-            chapterCount: chapters.count,
-            hasAudioTracks: false,
-            hasSubtitles: false,
-            hasQualityChoice: supportsQualityChoice,
-            offersUpscaleToggle: upscaleToggleState != nil,
-            isPiPAvailable: isPiPAvailable && isPiPPossible)
-    }
-
-    func openMoreMenu(at row: ControlsFocus? = nil) {
-        let rows = moreMenuRows
-        guard !rows.isEmpty else { return }
-        cancelControlsHide()
-        trackDropdown = .more(highlighted: row.flatMap { rows.firstIndex(of: $0) } ?? 0)
-    }
-
-    /// Select on a row of More: a list opens in its place, anything else happens and More closes.
-    func confirmMoreRow(at index: Int) {
-        let rows = moreMenuRows
-        guard rows.indices.contains(index) else { return }
-        trackDropdown = .none
-        activateControl(rows[index])
-        if !isDropdownOpen { scheduleControlsHide() }
-    }
-
-    /// Back in a menu: a list opened from More returns to it, anything else closes.
-    func stepBackInMenu() {
-        let row: ControlsFocus? = switch trackDropdown {
-        case .episode: .episodeButton
-        case .chapter: .chapterButton
-        case .quality: .qualityButton
-        case .speed: .speedButton
-        case .picture: .pictureButton
-        default: nil
-        }
-        if isQuietTransport, let row {
-            openMoreMenu(at: row)
-        } else {
-            trackDropdown = .none
-        }
-        if !isDropdownOpen { scheduleControlsHide() }
+            // With every control hidden the bar has no buttons at all.
+            hasMore: !visible.isEmpty)
     }
 
     /// The live order for the current session, gated exactly as LiveTransportBar renders.

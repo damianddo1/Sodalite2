@@ -25,6 +25,16 @@ enum TrackDisplayFormatter {
     }
 
     static func audioDisplayName(for track: TrackInfo) -> String {
+        audioNameParts(for: track).joined(separator: " · ")
+    }
+
+    /// "English" and "Dolby Atmos", for a menu that sets the second smaller.
+    static func audioParts(for track: TrackInfo) -> (name: String, detail: String?) {
+        let parts = audioNameParts(for: track)
+        return (parts[0], parts.count > 1 ? parts.dropFirst().joined(separator: " · ") : nil)
+    }
+
+    private static func audioNameParts(for track: TrackInfo) -> [String] {
         var parts: [String] = []
 
         if let lang = languageName(for: track) {
@@ -51,9 +61,9 @@ enum TrackDisplayFormatter {
         }
 
         if parts.isEmpty {
-            return String(localized: "player.track.unknown", defaultValue: "Unknown")
+            return [String(localized: "player.track.unknown", defaultValue: "Unknown")]
         }
-        return parts.joined(separator: " · ")
+        return parts
     }
 
     static func subtitleDisplayName(for track: TrackInfo) -> String {
@@ -80,6 +90,16 @@ enum TrackDisplayFormatter {
         }
         return lang ?? stream.displayTitle
             ?? String(localized: "player.track.unknown", defaultValue: "Unknown")
+    }
+
+    /// "English" and "SDH": the full name split for a menu, without saying the language twice.
+    static func subtitleParts(for stream: MediaStream) -> (name: String, detail: String?) {
+        let full = subtitleStreamDisplayName(for: stream)
+        guard let lang = streamLanguageName(for: stream), full.hasPrefix(lang + " (") else { return (full, nil) }
+        let detail = full.dropFirst(lang.count + 2).dropLast()
+            .replacingOccurrences(of: lang, with: "", options: .caseInsensitive)
+            .trimmingCharacters(in: CharacterSet(charactersIn: " -–·:()[]"))
+        return (lang, detail.isEmpty ? nil : detail)
     }
 
     static func subtitleShortName(for stream: MediaStream) -> String {

@@ -8,12 +8,12 @@ import UIKit.UIGestureRecognizerSubclass
 /// Up and Down have no hold, so they never need to wait. Left and Right do on the timeline, where a
 /// hold browses, and there they still wait for the release.
 enum TransportPressDown {
-    static func acts(on type: UIPress.PressType, isQuiet: Bool, isOnButtons: Bool, isMenuOpen: Bool) -> Bool {
+    static func acts(on type: UIPress.PressType, isQuiet: Bool, isOnButtons: Bool) -> Bool {
         guard isQuiet else { return false }
         switch type {
         case .upArrow, .downArrow: return true
-        // In a menu a hold jumps a whole second on the timing row.
-        case .leftArrow, .rightArrow: return isOnButtons && !isMenuOpen
+        // The menus above the buttons too.
+        case .leftArrow, .rightArrow: return isOnButtons
         default: return false
         }
     }

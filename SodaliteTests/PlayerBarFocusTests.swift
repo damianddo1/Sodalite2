@@ -88,37 +88,14 @@ struct PlayerBarFocusTests {
         #expect(vm.swallowsRepeatedSelect)
     }
 
-    @Test("Every control without a button is a row of More, and a hidden one stays hidden")
-    func more() throws {
+    @Test("With every control hidden the bar has no buttons")
+    func allHidden() throws {
         let vm = try makeVM()
-        vm.chapters = [
-            ChapterInfo(startPositionTicks: 0, name: "A", imageTag: nil),
-            ChapterInfo(startPositionTicks: 600_000_000, name: "B", imageTag: nil),
-        ]
-        #expect(vm.moreMenuRows == [.restartButton, .chapterButton, .qualityButton, .speedButton, .pictureButton])
-        vm.preferences.playerControls.setVisible(false, .speed, in: .transport)
-        #expect(vm.moreMenuRows == [.restartButton, .chapterButton, .qualityButton, .pictureButton])
+        #expect(vm.barFocusOrder.contains(.moreButton))
         for control in PlayerControlGroup.transport.defaultControls {
             vm.preferences.playerControls.setVisible(false, control, in: .transport)
         }
         #expect(vm.barFocusOrder.isEmpty)
-    }
-
-    @Test("Back goes one step: the list, More, closed")
-    func back() throws {
-        let vm = try makeVM()
-        vm.showControls = true
-        vm.controlsFocus = .moreButton
-        vm.activateControl(.moreButton)
-        let speed = try #require(vm.moreMenuRows.firstIndex(of: .speedButton))
-        vm.trackDropdown = .more(highlighted: speed)
-        vm.confirmDropdownSelection()
-        #expect(vm.trackDropdown == .speed(highlighted: vm.activeSpeedIndex))
-        vm.stepBackInMenu()
-        #expect(vm.trackDropdown == .more(highlighted: speed))
-        vm.stepBackInMenu()
-        #expect(vm.trackDropdown == .none)
-        #expect(vm.showControls)
     }
 
     @Test("When Skip Intro goes away under the focus, the focus returns to the track")

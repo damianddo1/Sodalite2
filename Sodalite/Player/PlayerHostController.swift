@@ -1579,8 +1579,7 @@ final class PlayerHostController: AVPlayerViewController {
             on: type, isQuiet: viewModel.isQuietTransport,
             isOnButtons: viewModel.showControls && viewModel.controlsFocus != .progressBar
                 && viewModel.errorMessage == nil && !viewModel.isSubtitleDeletePromptVisible
-                && !viewModel.subtitleSearchVisible && !statsOverlayCapturesPresses,
-            isMenuOpen: viewModel.isDropdownOpen) else { return }
+                && !viewModel.subtitleSearchVisible && !statsOverlayCapturesPresses) else { return }
         arrowSpentOnDown = type
         lastDownStep = .now
         step(type)
@@ -1649,6 +1648,11 @@ final class PlayerHostController: AVPlayerViewController {
     /// Left/right are otherwise inert in a dropdown; on the subtitle menu's timing row they step it,
     /// and on the audio menu's shaping rows they step the setting one value (a hold too).
     private func stepHighlightedSubtitleOffset(by steps: Int) {
+        if viewModel.menu != nil {
+            // The press already took its step; a hold only adds to the timing.
+            if abs(steps) > 1 { viewModel.holdInMenu(direction: steps.signum()) } else { viewModel.stepInMenu(by: steps) }
+            return
+        }
         if case .audio(let idx) = viewModel.trackDropdown {
             let rows = viewModel.audioMenuRows
             guard rows.indices.contains(idx) else { return }
@@ -1695,6 +1699,11 @@ final class PlayerHostController: AVPlayerViewController {
     @objc private func selectHeld(_ gesture: UILongPressGestureRecognizer) {
         switch gesture.state {
         case .began:
+            if let stream = viewModel.deletableMenuSubtitle {
+                selectHoldIsClick = false
+                viewModel.requestSubtitleDeletion(streamIndex: stream)
+                return
+            }
             let external = Set(viewModel.displaySubtitleStreams.filter { $0.isExternal == true }.map(\.index))
             switch Self.selectHold(dropdown: viewModel.trackDropdown, rows: viewModel.subtitleMenuRows,
                                    externalStreamIndices: external) {
@@ -1904,10 +1913,8 @@ final class PlayerHostController: AVPlayerViewController {
             let count = PlaybackPreferences.PictureMode.allCases.count
             let newIdx = max(0, min(count - 1, idx + offset))
             viewModel.trackDropdown = .picture(highlighted: newIdx)
-        case .more(let idx):
-            let count = viewModel.moreMenuRows.count
-            guard count > 0 else { return }
-            viewModel.trackDropdown = .more(highlighted: max(0, min(count - 1, idx + offset)))
+        case .menu:
+            viewModel.moveInMenu(by: offset)
         case .none:
             break
         }
@@ -2064,8 +2071,22 @@ final class PlayerHostController: AVPlayerViewController {
             switch gesture.state {
             case .began:
                 lastDropdownStep = 0
+                panAxis = .undetermined
+                horizontalStepFired = false
             case .changed:
-                let ty = gesture.translation(in: view).y
+                let t = gesture.translation(in: view)
+                let ty = t.y
+                // The Apple TV menus also go sideways: tabs and values, one per swipe.
+                if viewModel.menu != nil {
+                    if panAxis == .undetermined { panAxis = PlayerPanAxis.resolve(translation: t) }
+                    if panAxis == .horizontal {
+                        guard !horizontalStepFired, !swipeFollowsPress, abs(t.x) >= Self.horizontalFireThreshold,
+                              abs(gesture.velocity(in: view).x) >= Self.stepMinVelocity else { break }
+                        horizontalStepFired = true
+                        viewModel.stepInMenu(by: t.x < 0 ? -1 : 1)
+                        break
+                    }
+                }
                 let stepSize = Self.dropdownStepSize
                 let currentStep = (ty / stepSize).rounded(.towardZero)
                 if currentStep != lastDropdownStep {
@@ -2075,6 +2096,8 @@ final class PlayerHostController: AVPlayerViewController {
                 }
             case .ended, .cancelled:
                 lastDropdownStep = 0
+                panAxis = .undetermined
+                horizontalStepFired = false
             default:
                 break
             }

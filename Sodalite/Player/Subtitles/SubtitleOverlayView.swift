@@ -63,6 +63,8 @@ struct SubtitleOverlayView: View {
     /// Which share of the cues this instance draws. A folded iPhone Duo splits them over two
     /// instances: everything bound to the picture stays on it, the plain text lines move below the fold.
     var role: Role = .all
+    /// Room an open player menu takes from the right edge of the screen (Apple TV), 0 without one.
+    var menuWidth: CGFloat = 0
 
     enum Role {
         /// Every cue, on the picture.
@@ -126,6 +128,7 @@ struct SubtitleOverlayView: View {
                 .position(x: rect.midX, y: rect.midY)
             }
             .ignoresSafeArea()
+            .modifier(BesideMenu(menuWidth: menuWidth))
             .allowsHitTesting(false)
         } else {
             cueOverlay
@@ -150,6 +153,7 @@ struct SubtitleOverlayView: View {
                     }
             }
             .ignoresSafeArea()
+            .modifier(BesideMenu(menuWidth: menuWidth))
 
             // Text cues share ONE bottom-anchored stack so secondary sits above primary
             // regardless of wrap count (a fixed offset fails on a 2-line primary).
@@ -160,7 +164,7 @@ struct SubtitleOverlayView: View {
             // so the settled position is unchanged.
             GeometryReader { geo in
                 let insets = Self.windowSafeAreaInsets
-                let size = CGSize(width: max(0, geo.size.width - insets.leading - insets.trailing),
+                let size = CGSize(width: max(0, geo.size.width - insets.leading - max(insets.trailing, menuWidth)),
                                   height: max(0, geo.size.height - insets.top - insets.bottom))
                 textCues(in: size, safeAreaInsets: insets)
                     .frame(width: size.width, height: size.height)
@@ -341,7 +345,9 @@ struct SubtitleOverlayView: View {
     /// Edge" ~70 pt up, above the letterbox); default keeps the historical ~80 pt gap.
     private func textBottomPlacement(in size: CGSize, safeAreaInsets: EdgeInsets) -> (padding: CGFloat, offsetBelowSafeArea: CGFloat) {
         if controlsVisible {
-            return (Self.controlsVisibleBottomInset, 0)
+            // With a menu open the set position still shows, on top of that, so changing it can be seen.
+            let lift = menuWidth > 0 ? size.height * CGFloat(verticalPosition.fractionFromBottom ?? 0) : 0
+            return (Self.controlsVisibleBottomInset + lift, 0)
         }
         if let fraction = verticalPosition.fractionFromBottom {
             let fullScreenHeight = size.height + safeAreaInsets.top + safeAreaInsets.bottom
@@ -1046,5 +1052,19 @@ final class ASSFrameHostView: ASSHostBase {
         }
         hideWorkItem = work
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.1, execute: work)
+    }
+}
+
+/// Subtitles that come with their own place on the picture keep it, in a smaller copy of the screen
+/// beside the menu. A scale moves the finished layer, so nothing is drawn again.
+private struct BesideMenu: ViewModifier {
+    let menuWidth: CGFloat
+
+    func body(content: Content) -> some View {
+        #if os(tvOS)
+        content.scaleEffect(max(0.3, 1 - menuWidth / 1920), anchor: .topLeading)
+        #else
+        content
+        #endif
     }
 }

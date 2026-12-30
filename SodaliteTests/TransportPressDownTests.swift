@@ -6,8 +6,8 @@ import UIKit
 /// Moving between the bar and its buttons must not wait for the thumb to let go.
 @MainActor
 struct TransportPressDownTests {
-    private func acts(_ type: UIPress.PressType, quiet: Bool = true, buttons: Bool = false, menu: Bool = false) -> Bool {
-        TransportPressDown.acts(on: type, isQuiet: quiet, isOnButtons: buttons, isMenuOpen: menu)
+    private func acts(_ type: UIPress.PressType, quiet: Bool = true, buttons: Bool = false) -> Bool {
+        TransportPressDown.acts(on: type, isQuiet: quiet, isOnButtons: buttons)
     }
 
     @Test("Up and Down act at once, everywhere in a film or episode")
@@ -15,16 +15,14 @@ struct TransportPressDownTests {
         for type in [UIPress.PressType.upArrow, .downArrow] {
             #expect(acts(type))
             #expect(acts(type, buttons: true))
-            #expect(acts(type, buttons: true, menu: true))
         }
     }
 
-    @Test("Left and Right act at once on the buttons, but wait on the timeline and in a menu, where a hold means more")
+    @Test("Left and Right act at once on the buttons and in the menus above them, but wait on the timeline, where a hold browses")
     func horizontal() {
         for type in [UIPress.PressType.leftArrow, .rightArrow] {
             #expect(acts(type, buttons: true))
             #expect(!acts(type))
-            #expect(!acts(type, buttons: true, menu: true))
         }
     }
 
