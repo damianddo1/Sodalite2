@@ -196,6 +196,19 @@ struct DiscoveryStoreTests {
             JellyfinItem.self, from: Data(#"{"Id":"abc123","Name":"T","Type":"Movie","Overview":"From the library"}"#.utf8))
     }
 
+    @Test("the library's short copy brings the watched mark and leaves the story, genres and score")
+    func shortCopy() throws {
+        let item: DiscoveryItem = try JSONDecoder().decode(DiscoveryItem.self, from: Data(
+            #"{"key":"a","type":"movie","title":"T","owned":true,"jellyfinId":"abc123","status":"owned","genres":["Comedy"],"overview":"Story","imdb":{"score":6.3,"votes":9}}"#.utf8))
+        var entry = DiscoveryEntry(item, serverID: "s1")
+        entry.take(try JSONDecoder().decode(JellyfinItem.self, from: Data(
+            #"{"Id":"abc123","Name":"T","Type":"Movie","CommunityRating":6.9,"UserData":{"Played":true,"PlaybackPositionTicks":0}}"#.utf8)))
+        #expect(entry.card.overview == "Story")
+        #expect(entry.card.genres == ["Comedy"])
+        #expect(entry.card.communityRating == 6.3)
+        #expect(entry.card.userData?.played == true)
+    }
+
     @Test("asks the library again when it could not answer")
     func libraryOutOfReach() async throws {
         DiscoveryStub.reset(Self.works)

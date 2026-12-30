@@ -5,7 +5,7 @@ struct JellyfinItem: Codable, Sendable, Identifiable, Equatable, Hashable {
     let name: String
     let sortName: String?
     let originalTitle: String?
-    let overview: String?
+    var overview: String?
     let type: ItemType
     let seriesName: String?
     let seriesId: String?
@@ -13,7 +13,7 @@ struct JellyfinItem: Codable, Sendable, Identifiable, Equatable, Hashable {
     let parentIndexNumber: Int?
     let indexNumber: Int?
     let productionYear: Int?
-    let communityRating: Double?
+    var communityRating: Double?
     /// Rotten Tomatoes critic score (0-100); nil unless a metadata provider (OMDb) delivers it.
     let criticRating: Double?
     let officialRating: String?  // e.g. "PG-13"
@@ -21,7 +21,7 @@ struct JellyfinItem: Codable, Sendable, Identifiable, Equatable, Hashable {
     let premiereDate: String?
     let endDate: String?
     let status: String?
-    let genres: [String]?
+    var genres: [String]?
     let taglines: [String]?
     let imageTags: ImageTags?
     let backdropImageTags: [String]?

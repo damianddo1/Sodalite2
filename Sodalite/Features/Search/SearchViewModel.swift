@@ -163,7 +163,7 @@ final class SearchViewModel {
             var entry = DiscoveryEntry(item, serverID: discovery.serverID)
             if let id = item.jellyfinID, var copy = byID[id] {
                 copy.serverID = discovery.serverID
-                entry.card = copy
+                entry.take(copy)
             }
             return entry
         }

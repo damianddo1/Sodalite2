@@ -64,13 +64,23 @@ struct DiscoveryEntry: Identifiable, Hashable {
     let item: DiscoveryItem
     /// What the cards draw: made from the service's answer first, then the library's own copy, which
     /// knows what the viewer has watched.
-    var card: JellyfinItem
+    private(set) var card: JellyfinItem
 
     var id: String { item.key }
 
     init(_ item: DiscoveryItem, serverID: String) {
         self.item = item
         card = JellyfinItem(discovery: item, serverID: serverID)
+    }
+
+    /// The library is asked for little (`homeRowFields`), so its copy comes without a story and genres.
+    /// Those stay as the service sent them, and so does the score, which would change in plain sight.
+    mutating func take(_ copy: JellyfinItem) {
+        var new = copy
+        new.overview = card.overview ?? copy.overview
+        new.genres = card.genres?.isEmpty == false ? card.genres : copy.genres
+        new.communityRating = card.communityRating ?? copy.communityRating
+        card = new
     }
 
     /// Equality stays complete (a card has to redraw once its watched mark arrives); this only sorts.
@@ -168,7 +178,7 @@ final class DiscoveryShelf: Identifiable {
         for index in updated.indices where updated[index].item.isInLibrary {
             guard var card = byID[updated[index].item.jellyfinID ?? ""] else { continue }
             card.serverID = serverID
-            updated[index].card = card
+            updated[index].take(card)
         }
         entries = updated
         return true
