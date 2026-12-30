@@ -16,6 +16,13 @@ enum PlayerBarMetrics {
     /// Around what acts at once, so it does not read as one more menu.
     static let actionGap: CGFloat = 50
     static let menuGap: CGFloat = 26
+    /// The edge of a drawn piece of glass. Live glass over a 4K film dropped frames while seeking, and
+    /// on the dark fade behind the bar nobody can tell them apart.
+    static let rim: [Gradient.Stop] = [
+        .init(color: .white.opacity(0.23), location: 0),
+        .init(color: .white.opacity(0.07), location: 0.45),
+        .init(color: .white.opacity(0.10), location: 1),
+    ]
 }
 
 /// "Season 2, Episode 4 · No Signal" over the show, or "2026 · 2h 14m" over the film.
@@ -41,11 +48,9 @@ struct PlayerBarLines: Equatable {
 }
 
 struct PlayerBarTitle: View {
-    let item: JellyfinItem
-    let spoilerPolicy: SpoilerPolicy
+    let lines: PlayerBarLines
 
     var body: some View {
-        let lines = PlayerBarLines(item: item, spoilerPolicy: spoilerPolicy)
         VStack(alignment: .leading, spacing: 6) {
             if let small = lines.small {
                 Text(small)
@@ -108,7 +113,8 @@ struct PlayerBarTrack: View {
             }
             .frame(width: width, height: height, alignment: .leading)
             .clipShape(Capsule())
-            .background { PlayerBarGlass() }
+            .background { Capsule().fill(.white.opacity(0.07)) }
+            .overlay { PlayerBarTrackRim() }
             .frame(height: geo.size.height)
             .animation(.smooth(duration: 0.22), value: isActive)
             .animation(.smooth(duration: 0.2), value: browse != nil)
@@ -128,11 +134,20 @@ struct PlayerBarTrack: View {
     }
 }
 
-/// The track's glass, on its own so the clock's ticks leave it alone.
-private struct PlayerBarGlass: View {
+/// The track's edge, on its own so the clock's ticks leave it alone.
+private struct PlayerBarTrackRim: View {
     var body: some View {
-        Color.clear.appGlass(in: Capsule())
+        Capsule().strokeBorder(LinearGradient(stops: PlayerBarMetrics.rim, startPoint: .top, endPoint: .bottom),
+                               lineWidth: 1)
     }
+}
+
+/// Everything read in here redraws only this piece. The scrub position changes twelve times a second,
+/// and the whole bar would follow it.
+struct PlayerBarScope<Content: View>: View {
+    @ViewBuilder let content: () -> Content
+
+    var body: some View { content() }
 }
 
 /// Elapsed on the left; what is left and when it ends on the right. The strings change once a second.
@@ -174,11 +189,8 @@ struct PlayerBarTimes: View {
 // MARK: - Buttons
 
 /// Skip Intro and Next Episode when there is one, then the three menus. Display only: the host moves
-/// the focus.
-///
-/// Two layers with the same layout: the glass as one group underneath, the icons on top. Inside the
-/// group an icon is bent by the glass and does not follow when a piece grows.
-struct PlayerBarButtonRow: View {
+/// the focus. Equatable, so what else changes in the bar never redraws it.
+struct PlayerBarButtonRow: View, Equatable {
     let order: [PlayerViewModel.ControlsFocus]
     let focus: PlayerViewModel.ControlsFocus
     let isMenuOpen: Bool
@@ -188,44 +200,23 @@ struct PlayerBarButtonRow: View {
     /// What is left of the autoplay countdown, which keeps running behind the bar.
     let countdown: Double?
 
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-
     var body: some View {
-        row { button in
-            icon(button)
-                .overlay { if focus == button { rim(button) } }
-                .overlay(alignment: .bottom) {
-                    if focus == button, button != .skipSegmentButton, !isMenuOpen { name(button) }
-                }
-        }
-        .background {
-            // No spacing: the pieces must never run into each other.
-            GlassEffectContainer(spacing: 0) {
-                row { button in icon(button).hidden().background { glass(button) } }
-            }
-            .accessibilityHidden(true)
-        }
-        .background {
-            row { button in
-                icon(button).hidden()
-                    .background { if focus == button, button != .skipSegmentButton { glow(button) } }
-            }
-                .accessibilityHidden(true)
-        }
-        .fixedSize()
-        .animation(.easeOut(duration: 0.25), value: order)
-    }
-
-    private func row(@ViewBuilder _ piece: @escaping (PlayerViewModel.ControlsFocus) -> some View) -> some View {
         HStack(spacing: PlayerBarMetrics.buttonGap) {
             ForEach(order, id: \.self) { button in
-                piece(button)
+                icon(button)
+                    .background { surface(button) }
+                    .overlay { if focus == button { rim(button) } }
+                    .overlay(alignment: .bottom) {
+                        if focus == button, button != .skipSegmentButton, !isMenuOpen { name(button) }
+                    }
                     .scaleEffect(focus == button ? (button == .skipSegmentButton ? 1.08 : 1.2) : 1)
                     .padding(.trailing, isAction(button) && button != order.last
                         ? PlayerBarMetrics.actionGap - PlayerBarMetrics.buttonGap : 0)
                     .transition(.opacity)
             }
         }
+        .fixedSize()
+        .animation(.easeOut(duration: 0.25), value: order)
     }
 
     private func isAction(_ button: PlayerViewModel.ControlsFocus) -> Bool {
@@ -295,15 +286,14 @@ struct PlayerBarButtonRow: View {
             .accessibilityHidden(true)
     }
 
-    /// Apple's clear glass, brighter with the focus.
-    @ViewBuilder
-    private func glass(_ button: PlayerViewModel.ControlsFocus) -> some View {
+    /// Glass, drawn: a dark film with a light edge, brighter with the focus, and the glow behind it.
+    private func surface(_ button: PlayerViewModel.ControlsFocus) -> some View {
         let isFocused = focus == button
-        if reduceTransparency {
-            Capsule().fill(Color(white: isFocused ? 0.42 : 0.16))
-        } else {
-            Color.clear.glassEffect(
-                .clear.interactive().tint(isFocused ? .white.opacity(0.30) : .black.opacity(0.10)), in: Capsule())
+        return ZStack {
+            if isFocused, button != .skipSegmentButton { glow }
+            Capsule().fill(isFocused ? Color.white.opacity(0.37) : Color.white.opacity(0.09))
+            Capsule().strokeBorder(LinearGradient(stops: PlayerBarMetrics.rim, startPoint: .top, endPoint: .bottom),
+                                   lineWidth: 1)
         }
     }
 
@@ -319,13 +309,11 @@ struct PlayerBarButtonRow: View {
                 .init(color: .white.opacity(0.35), location: 0.45),
                 .init(color: .white.opacity(0.75), location: 1),
             ], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1.5)
-            .blendMode(.plusLighter)
             .transition(.opacity)
     }
 
-    /// Drawn, not blurred: a real blur would be worked out again as the button grows. Empty in the
-    /// middle, or the glass would show it and turn into a colored disc.
-    private func glow(_ button: PlayerViewModel.ControlsFocus) -> some View {
+    /// Drawn, not blurred: a real blur would be worked out again as the button grows.
+    private var glow: some View {
         EllipticalGradient(stops: [
             .init(color: .clear, location: 0.50),
             .init(color: light.one.color.opacity(0.60), location: 0.56),

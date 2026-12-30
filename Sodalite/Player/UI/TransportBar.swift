@@ -71,10 +71,10 @@ struct TransportBar: View {
     private var bar: some View {
         VStack(spacing: 0) {
             ZStack(alignment: .bottom) {
-                // Stays in place, unseen, behind the thumbnails: building the glass again on Select
+                // Stays in place, unseen, behind the thumbnails: building it again on Select
                 // would hold up the seek it asks for.
                 HStack(alignment: .bottom, spacing: 16) {
-                    PlayerBarTitle(item: viewModel.item, spoilerPolicy: viewModel.spoilerPolicy)
+                    PlayerBarTitle(lines: PlayerBarLines(item: viewModel.item, spoilerPolicy: viewModel.spoilerPolicy))
                     Spacer(minLength: 40)
 
                     buttons
@@ -82,7 +82,7 @@ struct TransportBar: View {
                 .padding(.bottom, PlayerBarMetrics.titleGap)
                 .opacity(viewModel.isSeekBrowsing ? 0 : 1)
                 .accessibilityHidden(viewModel.isSeekBrowsing)
-                if viewModel.isSeekBrowsing { scrubPreviewArea }
+                if viewModel.isSeekBrowsing { PlayerBarScope { scrubPreviewArea } }
             }
 
             PlayerBarTrack(viewModel: viewModel)
@@ -438,6 +438,7 @@ struct TransportBar: View {
             nextLabel: nextEpisodeLabel,
             countdown: nextEpisodeCountdownProgress
         )
+        .equatable()
         .overlay(alignment: .bottomTrailing) {
             if trackDropdown != .none {
                 PlayerTrackDropdownList(items: menuItems, chapterThumbnail: chapterThumbnail)
