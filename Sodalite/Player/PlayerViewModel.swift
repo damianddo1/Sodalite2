@@ -1324,13 +1324,23 @@ final class PlayerViewModel {
             let tiles = TrickplayTileStore(tileSet: tileSet) { index in
                 service.buildTrickplayTileURL(itemID: itemID, width: tileSet.width, tileIndex: index)
             }
-            scrubPreview.configure(serverTiles: tiles, enabled: preferences.showScrubPreview)
+            // The filmstrip shows them up to 1080 pixels wide, where 320 look soft.
+            let large = !isQuietTransport ? nil : tileSet.larger(
+                in: item.trickplay, mediaSourceID: source.id, targetWidth: 640
+            ).map { set in
+                TrickplayTileStore(tileSet: set, tileURL: { index in
+                    service.buildTrickplayTileURL(itemID: itemID, width: set.width, tileIndex: index)
+                }, byteBudget: 48_000_000)
+            }
+            scrubPreview.configure(serverTiles: tiles, largeTiles: large, enabled: preferences.showScrubPreview)
             if isQuietTransport { configureSharpFrame() }
             if preferences.showScrubPreview {
-                tiles.prefetch { [weak self] in
-                    guard let self else { return 0 }
+                let position = { [weak self] in
+                    guard let self else { return 0.0 }
                     return Double(self.progress) * self.scrubReferenceDuration
                 }
+                tiles.prefetch(position: position)
+                large?.prefetch(after: .seconds(15), position: position)
             }
         } else {
             // Cache-first: resident loopback segments (native) or the packet spool (software)

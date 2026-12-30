@@ -45,6 +45,9 @@ final class ScrubPreviewProvider {
     @ObservationIgnored private var serverThumbnail: ((Double) async -> CGImage?)?
     /// The session's sprites behind `serverThumbnail` when the player wired them; closed on reset().
     @ObservationIgnored private(set) var serverTiles: TrickplayTileStore?
+    /// The same moments larger, when the server made them. The filmstrip puts them over `serverTiles`,
+    /// which stay the quick answer: a large sprite takes several times as long to decode.
+    @ObservationIgnored private(set) var largeTiles: TrickplayTileStore?
     /// Compositor preview: shows `seconds` in the view and answers whether it did. Asked before the
     /// still sources, so a session it does not apply to has to answer false at once.
     @ObservationIgnored private var viewPreview: ((Double, AetherScrubPreviewView) async -> Bool)?
@@ -96,9 +99,10 @@ final class ScrubPreviewProvider {
     }
 
     /// Server trickplay backed by the session's sprite store, which reset() closes.
-    func configure(serverTiles: TrickplayTileStore, enabled: Bool) {
+    func configure(serverTiles: TrickplayTileStore, largeTiles: TrickplayTileStore? = nil, enabled: Bool) {
         configure(serverThumbnail: { seconds in await serverTiles.thumbnail(seconds: seconds) }, enabled: enabled)
         self.serverTiles = serverTiles
+        self.largeTiles = largeTiles
     }
 
     func setSharpFrame(_ frame: @escaping (Double) async -> CGImage?, release: @escaping () async -> Void) {
@@ -290,6 +294,8 @@ final class ScrubPreviewProvider {
         serverThumbnail = nil
         serverTiles?.close()
         serverTiles = nil
+        largeTiles?.close()
+        largeTiles = nil
         enabled = false
     }
 }

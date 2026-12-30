@@ -24,6 +24,13 @@ struct TrickplayTileSet: Equatable, Sendable {
         self.info = pick.1
     }
 
+    /// The rendition closest to `targetWidth` when it is larger than this one and cut at the same moments.
+    func larger(in trickplay: [String: [String: TrickplayInfo]]?, mediaSourceID: String?, targetWidth: Int) -> TrickplayTileSet? {
+        guard let other = TrickplayTileSet(trickplay: trickplay, mediaSourceID: mediaSourceID, targetWidth: targetWidth),
+              other.width > width, other.info.interval == info.interval else { return nil }
+        return other
+    }
+
     /// Sprites the manifest spans; 0 when the manifest is unusable.
     var tileCount: Int {
         let perTile = info.tileWidth * info.tileHeight

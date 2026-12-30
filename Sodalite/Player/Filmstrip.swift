@@ -75,12 +75,19 @@ struct FilmstripLayout: Equatable {
 final class FilmstripPictures {
     nonisolated static let limit = 24
 
+    /// A better picture of a moment replaces a lesser one, never the other way round.
+    enum Grade: Int, Comparable {
+        case small, large, film
+        static func < (a: Grade, b: Grade) -> Bool { a.rawValue < b.rawValue }
+    }
+
     private let provider: ScrubPreviewProvider
-    private var kept: [Int: CGImage] = [:]
+    private var kept: [Int: (image: CGImage, grade: Grade, seconds: Double?)] = [:]
     private var order: [Int] = []
     private var wanted: Set<Int> = []
     private var loading: Set<Int> = []
     private var sides: Task<Void, Never>?
+    private var enlarging: Task<Void, Never>?
     var didLoad: () -> Void = {}
 
     init(provider: ScrubPreviewProvider) { self.provider = provider }
@@ -90,7 +97,13 @@ final class FilmstripPictures {
         provider.serverTiles?.pictureIndex(seconds: seconds) ?? Int(seconds.rounded())
     }
 
-    func picture(for key: Int) -> CGImage? { kept[key] }
+    func picture(for key: Int) -> CGImage? { kept[key]?.image }
+    func grade(for key: Int) -> Grade? { kept[key]?.grade }
+    /// Whether the film's own frame for just this moment is there. Several moments share a key.
+    func hasFrame(at seconds: Double) -> Bool {
+        guard let had = kept[key(for: seconds)], had.grade == .film, let at = had.seconds else { return false }
+        return abs(at - seconds) < 0.5
+    }
 
     func want(_ moments: [Double]) {
         wanted = Set(moments.map(key))
@@ -110,9 +123,12 @@ final class FilmstripPictures {
             }
             return
         }
+        if let large = provider.largeTiles { enlarge(moments, from: large) }
         for seconds in moments {
             let key = key(for: seconds)
-            guard kept[key] == nil, loading.insert(key).inserted else { continue }
+            // Where the large sprite is open already, its picture is there just as soon.
+            guard kept[key] == nil, provider.largeTiles?.isReady(seconds: seconds) != true,
+                  loading.insert(key).inserted else { continue }
             Task { [weak self] in
                 let image = await tiles.picture(seconds: seconds) { self?.wanted.contains(key) == true }
                 self?.loading.remove(key)
@@ -121,8 +137,40 @@ final class FilmstripPictures {
         }
     }
 
-    func keep(_ image: CGImage, as key: Int) {
-        if kept.updateValue(image, forKey: key) != nil { order.removeAll { $0 == key } }
+    /// The large pictures, sprite by sprite, because only one large sprite is
+    /// open at a time. A closed one waits for the thumb to pause: held, the strip would ask
+    /// for a new sprite with every step.
+    private func enlarge(_ moments: [Double], from large: TrickplayTileStore) {
+        enlarging?.cancel()
+        var sprites: [Int] = []
+        for case let index? in moments.map(large.sheetIndex) where !sprites.contains(index) { sprites.append(index) }
+        // An open one goes first: opening another closes it.
+        if let open = moments.first(where: large.isReady).flatMap(large.sheetIndex) {
+            sprites.removeAll { $0 == open }
+            sprites.insert(open, at: 0)
+        }
+        let ordered = sprites.flatMap { sprite in moments.filter { large.sheetIndex(seconds: $0) == sprite } }
+        enlarging = Task { [weak self] in
+            for seconds in ordered {
+                guard let self, !Task.isCancelled else { return }
+                let key = self.key(for: seconds)
+                guard (self.grade(for: key) ?? .small) < .large else { continue }
+                if !large.isReady(seconds: seconds) {
+                    try? await Task.sleep(for: .milliseconds(120))
+                    guard !Task.isCancelled else { return }
+                }
+                guard let image = await large.picture(seconds: seconds, stillWanted: { !Task.isCancelled }) else { continue }
+                self.keep(image, as: key, grade: .large)
+            }
+        }
+    }
+
+    func keep(_ image: CGImage, as key: Int, grade: Grade = .small, seconds: Double? = nil) {
+        if let had = kept[key] {
+            guard grade >= had.grade else { return }
+            order.removeAll { $0 == key }
+        }
+        kept[key] = (image, grade, seconds)
         order.append(key)
         if order.count > Self.limit { kept[order.removeFirst()] = nil }
         didLoad()
@@ -130,6 +178,8 @@ final class FilmstripPictures {
 
     func clear() {
         sides?.cancel()
+        enlarging?.cancel()
+        provider.largeTiles?.releaseSheets()
         wanted = []
         kept = [:]
         order = []

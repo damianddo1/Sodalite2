@@ -36,19 +36,35 @@ final class TrickplayTileStore {
     private var sheets: [(index: Int, image: PlatformImage)] = []
     nonisolated static let decodedSheetLimit = 3
     private let sheetLimit: Int
+    private let byteBudget: Int
+    /// What the decoded sheets may take together. One of 640 px thumbnails is some 92 MB, four of 320 px.
+    nonisolated static let decodedByteBudget = 100_000_000
     /// Sprites that came back empty, with when. A server still generating trickplay 404s the later
     /// ones, and a hold-scan asks every 80 ms (audit PUI-205).
     private var failedAt: [Int: ContinuousClock.Instant] = [:]
     private let retryAfter: Duration
 
-    init(tileSet: TrickplayTileSet, tileURL: @escaping (Int) -> URL?, retryAfter: Duration = .seconds(10), sheetLimit: Int = TrickplayTileStore.decodedSheetLimit,
+    init(tileSet: TrickplayTileSet, tileURL: @escaping (Int) -> URL?, retryAfter: Duration = .seconds(10), sheetLimit: Int? = nil,
+         byteBudget: Int = TrickplayTileStore.byteBudget,
          fetch: @escaping Fetch = TrickplayTileStore.download) {
         self.retryAfter = retryAfter
-        self.sheetLimit = sheetLimit
+        self.sheetLimit = sheetLimit ?? Self.sheetLimit(for: tileSet.info)
+        self.byteBudget = byteBudget
         self.tileSet = tileSet
         self.tileURL = tileURL
         self.fetch = fetch
     }
+
+    nonisolated static func sheetLimit(for info: TrickplayInfo) -> Int {
+        let sheet = max(1, info.width * info.tileWidth * info.height * info.tileHeight * 4)
+        return max(1, min(decodedSheetLimit, decodedByteBudget / sheet))
+    }
+
+    /// Which sprite holds `seconds`, so work can be done one sprite at a time.
+    func sheetIndex(seconds: Double) -> Int? { tileSet.tile(forSeconds: seconds)?.tileIndex }
+
+    /// Lets the decoded sheets go and keeps the downloads.
+    func releaseSheets() { sheets.removeAll() }
 
     /// The thumbnail at `seconds`, cropped out of its sprite. Nil when the sprite cannot be had.
     func thumbnail(seconds: Double) async -> CGImage? {
@@ -104,7 +120,7 @@ final class TrickplayTileStore {
             try? await Task.sleep(for: delay)
             guard let self, !Task.isCancelled else { return }
             for index in self.tileSet.tileOrder(nearestTo: position()) {
-                guard !Task.isCancelled, !self.isClosed, self.storedBytes < Self.byteBudget else { return }
+                guard !Task.isCancelled, !self.isClosed, self.storedBytes < self.byteBudget else { return }
                 guard let url = self.tileURL(index) else { continue }
                 // A sprite that came back but was not kept did not fit; the rest would not either.
                 if await self.data(index, url: url) != nil, self.bytes[index] == nil { return }
@@ -147,6 +163,8 @@ final class TrickplayTileStore {
         if let running = decodes[index] { return await running.value }
         let task = Task { [weak self] () -> PlatformImage? in
             guard let self, let data = await self.data(index, url: url) else { return nil }
+            // Two large sheets must not be in memory together, not even for the moment of a change.
+            if self.sheetLimit == 1 { self.sheets.removeAll() }
             guard let image = await Self.decode(data) else { return nil }
             self.keep(image, as: index)
             return image
@@ -167,7 +185,7 @@ final class TrickplayTileStore {
         let data = await task.value
         downloads[index] = nil
         if data == nil, !isClosed { failedAt[index] = .now } else { failedAt[index] = nil }
-        if let data, !isClosed, bytes[index] == nil, storedBytes + data.count <= Self.byteBudget {
+        if let data, !isClosed, bytes[index] == nil, storedBytes + data.count <= byteBudget {
             bytes[index] = data
             storedBytes += data.count
         }

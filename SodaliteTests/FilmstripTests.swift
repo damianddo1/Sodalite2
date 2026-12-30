@@ -93,6 +93,42 @@ struct FilmstripTests {
         #expect(tiles.pictureIndex(seconds: 99999) == 99)
     }
 
+    @Test("a larger set is used only when it is larger and cut at the same moments")
+    func largerSet() throws {
+        func info(_ width: Int, interval: Int = 10000) -> TrickplayInfo {
+            TrickplayInfo(width: width, height: width * 9 / 16, tileWidth: 10, tileHeight: 10,
+                          thumbnailCount: 100, interval: interval, bandwidth: nil)
+        }
+        func larger(_ sets: [String: TrickplayInfo]) throws -> Int? {
+            let small = try #require(TrickplayTileSet(trickplay: ["s": sets], mediaSourceID: "s", targetWidth: 320))
+            return small.larger(in: ["s": sets], mediaSourceID: "s", targetWidth: 640)?.width
+        }
+        #expect(try larger(["320": info(320), "640": info(640)]) == 640)
+        #expect(try larger(["320": info(320)]) == nil)
+        #expect(try larger(["640": info(640)]) == nil)
+        #expect(try larger(["320": info(320), "640": info(640, interval: 5000)]) == nil)
+        #expect(TrickplayTileStore.sheetLimit(for: info(320)) == 3)
+        #expect(TrickplayTileStore.sheetLimit(for: info(640)) == 1)
+    }
+
+    @Test("large pictures take the place of the small ones, and nothing lesser replaces them")
+    func enlarging() async throws {
+        let provider = ScrubPreviewProvider()
+        provider.configure(serverTiles: store(sheet), largeTiles: store(sheet), enabled: true)
+        let pictures = FilmstripPictures(provider: provider)
+        pictures.want([50, 60, 40])
+        try await Task.sleep(for: .milliseconds(500))
+        #expect([4, 5, 6].allSatisfy { pictures.grade(for: $0) == .large })
+        let large = try #require(pictures.picture(for: 5))
+        pictures.keep(try #require(pictures.picture(for: 4)), as: 5)
+        #expect(pictures.picture(for: 5) === large)
+        pictures.keep(large, as: 5, grade: .film, seconds: 52)
+        #expect(pictures.hasFrame(at: 52))
+        #expect(!pictures.hasFrame(at: 57))
+        pictures.clear()
+        #expect(provider.largeTiles?.decodedSheetCount == 0)
+    }
+
     @Test("the strip loads all its moments and keeps a bounded number of pictures")
     func loading() async throws {
         let provider = ScrubPreviewProvider()

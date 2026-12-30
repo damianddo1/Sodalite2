@@ -58,7 +58,11 @@ final class FilmstripUIView: UIView {
     private let cards = (0..<FilmstripSlots.count).map { _ in UIImageView() }
     private let ring = UIView()
     private let glow = UIView()
-    private var keys = [Int?](repeating: nil, count: FilmstripSlots.count)
+    private struct Shown: Equatable {
+        let key: Int
+        let picture: ObjectIdentifier?
+    }
+    private var shown = [Shown?](repeating: nil, count: FilmstripSlots.count)
     private var slots = FilmstripSlots()
     private var layout = FilmstripLayout()
     private var steps: [Double] = []
@@ -148,7 +152,7 @@ final class FilmstripUIView: UIView {
         guard let index = slots.slots.firstIndex(where: { $0.offset == 0 }) else { return }
         // A frame that comes late, for a moment just passed, still beats an empty one.
         setImage(still, on: index, fades: false)
-        keys[index] = keys[index] == key || key == pictures.key(for: slots.center) ? key : nil
+        shown[index] = shown[index]?.key == key || key == pictures.key(for: slots.center) ? Shown(key: key, picture: ObjectIdentifier(still)) : nil
     }
 
     // MARK: -
@@ -157,7 +161,7 @@ final class FilmstripUIView: UIView {
         isOpen = true
         isHidden = false
         slots.show(seconds, back: back, forward: forward, duration: duration)
-        keys = keys.map { _ in nil }
+        shown = shown.map { _ in nil }
         cards.forEach { $0.image = nil }
         if let aspect = provider.serverTiles?.aspect { reshape(aspect) }
         arrange()
@@ -184,7 +188,7 @@ final class FilmstripUIView: UIView {
                     : CGAffineTransform(scaleX: FilmstripLayout.sideScale, y: FilmstripLayout.sideScale)
                 card.layer.zPosition = slot.offset == 0 ? 1 : 0
                 card.alpha = slot.seconds == nil ? 0 : FilmstripLayout.opacity(offset: slot.offset)
-                if slot.seconds == nil { card.image = nil; keys[index] = nil }
+                if slot.seconds == nil { card.image = nil; shown[index] = nil }
             }
         }
     }
@@ -194,10 +198,12 @@ final class FilmstripUIView: UIView {
         for (index, slot) in slots.slots.enumerated() {
             guard let seconds = slot.seconds else { continue }
             let key = pictures.key(for: seconds)
-            guard keys[index] != key else { continue }
             if let image = pictures.picture(for: key) {
-                setImage(image, on: index, fades: false)
-                keys[index] = key
+                let best = Shown(key: key, picture: ObjectIdentifier(image))
+                guard shown[index] != best else { continue }
+                // The same moment, sharper, fades in; another moment is simply there.
+                setImage(image, on: index, fades: shown[index]?.key == key)
+                shown[index] = best
             }
             // Until it is there, the picture before it stays: an empty place would flicker.
         }
@@ -214,18 +220,22 @@ final class FilmstripUIView: UIView {
         cards[index].image = UIImage(cgImage: image)
     }
 
-    /// Once the selection rests: a frame from the film itself in place of the small server picture.
+    /// Once the selection rests: a frame from the film itself in place of the small server picture. The
+    /// two beside it follow after a longer rest, and only where the server has no large pictures: a read
+    /// still under way on Select would hold up the seek.
     private func sharpen() {
         sharpenTask?.cancel()
         guard provider.serverTiles != nil, let frame = provider.sharpFrame else { return }
-        let seconds = slots.center
+        let moments = Array(slots.moments.prefix(provider.largeTiles == nil ? 3 : 1))
         sharpenTask = Task { [weak self] in
-            try? await Task.sleep(for: .milliseconds(200))
-            guard !Task.isCancelled, let image = await frame(seconds), !Task.isCancelled,
-                  let self, self.isOpen, self.slots.center == seconds,
-                  let index = self.slots.slots.firstIndex(where: { $0.offset == 0 }) else { return }
-            self.keys[index] = self.pictures.key(for: seconds)
-            self.setImage(image, on: index, fades: true)
+            for (index, seconds) in moments.enumerated() {
+                try? await Task.sleep(for: .milliseconds(index == 1 ? 600 : index == 0 ? 200 : 0))
+                guard !Task.isCancelled, let pictures = self?.pictures else { return }
+                let key = pictures.key(for: seconds)
+                guard index == 0 ? !pictures.hasFrame(at: seconds) : pictures.grade(for: key) != .film else { continue }
+                guard let image = await frame(seconds), !Task.isCancelled, self?.isOpen == true else { continue }
+                pictures.keep(image, as: key, grade: .film, seconds: seconds)
+            }
         }
     }
 
