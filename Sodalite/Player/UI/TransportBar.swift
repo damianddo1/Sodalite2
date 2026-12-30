@@ -92,7 +92,8 @@ struct TransportBar: View {
         .padding(.horizontal, PlayerBarMetrics.marginX)
         .padding(.bottom, PlayerBarMetrics.marginBottom)
         .animation(.easeInOut(duration: 0.2), value: viewModel.isSeekBrowsing)
-        .animation(.smooth(duration: 0.24), value: controlsFocus)
+        // Quick, and fastest at the start: a film leaves the interface 24 pictures a second.
+        .animation(.easeOut(duration: 0.13), value: controlsFocus)
         .animation(.smooth(duration: 0.24), value: menuID)
     }
     #endif

@@ -11,10 +11,10 @@ enum PlayerBarMetrics {
     static let focusedTrackHeight: CGFloat = 22
     static let titleGap: CGFloat = 30
     static let timesGap: CGFloat = 12
-    static let button: CGFloat = 78
-    static let buttonGap: CGFloat = 20
+    static let button: CGFloat = 62
+    static let buttonGap: CGFloat = 16
     /// Around what acts at once, so it does not read as one more menu.
-    static let actionGap: CGFloat = 50
+    static let actionGap: CGFloat = 40
     static let menuGap: CGFloat = 26
     /// The edge of a drawn piece of glass. Live glass over a 4K film dropped frames while seeking, and
     /// on the dark fade behind the bar nobody can tell them apart.
@@ -116,7 +116,7 @@ struct PlayerBarTrack: View {
             .background { Capsule().fill(.white.opacity(0.07)) }
             .overlay { PlayerBarTrackRim() }
             .frame(height: geo.size.height)
-            .animation(.smooth(duration: 0.22), value: isActive)
+            .animation(.easeOut(duration: 0.13), value: isActive)
             .animation(.smooth(duration: 0.2), value: browse != nil)
         }
         .frame(height: PlayerBarMetrics.trackRow)
@@ -249,23 +249,23 @@ struct PlayerBarButtonRow: View, Equatable {
                 Image(systemName: symbol(button))
                 Text(title(button))
             }
-            .font(AppType.font(size: 28, weight: AppType.Weight.control))
+            .font(AppType.font(size: 24, weight: AppType.Weight.control))
             .foregroundStyle(.white)
             .fixedSize()
-            .padding(.horizontal, 32)
+            .padding(.horizontal, 26)
             .frame(height: PlayerBarMetrics.button)
         } else {
             let ring = button == .nextEpisodeButton ? countdown : nil
             Image(systemName: symbol(button))
-                .font(.system(size: ring == nil ? 34 : 26, weight: .medium))
+                .font(.system(size: ring == nil ? 27 : 21, weight: .medium))
                 .foregroundStyle(.white)
                 .frame(width: PlayerBarMetrics.button, height: PlayerBarMetrics.button)
                 .overlay {
                     if let ring {
                         Circle().trim(from: 0, to: ring)
-                            .stroke(.white, style: StrokeStyle(lineWidth: 4, lineCap: .round))
+                            .stroke(.white, style: StrokeStyle(lineWidth: 3.5, lineCap: .round))
                             .rotationEffect(.degrees(-90))
-                            .padding(6)
+                            .padding(5)
                             .animation(.linear(duration: 1), value: ring)
                     }
                 }
@@ -320,7 +320,7 @@ struct PlayerBarButtonRow: View, Equatable {
             .init(color: light.one.color.opacity(0.18), location: 0.76),
             .init(color: .clear, location: 1),
         ])
-        .padding(-32)
+        .padding(-26)
         .opacity(0.8)
         .transition(.opacity)
     }

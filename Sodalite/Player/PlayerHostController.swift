@@ -487,14 +487,17 @@ final class PlayerHostController: AVPlayerViewController {
         addPressGesture(.playPause, action: #selector(playPausePressed))
         addPressGesture(.menu, action: #selector(menuPressed))
         // left/right: short click = discrete skip, held = continuous spool (hold-to-seek). tap require(toFail:) hold so a quick click never spools.
-        let leftTap = addPressGesture(.leftArrow, action: #selector(leftPressed))
+        let leftTap = addPressGesture(.leftArrow, action: #selector(arrowTapped(_:)))
         let leftHold = addHoldGesture(.leftArrow, action: #selector(leftHeld(_:)))
         leftTap.require(toFail: leftHold)
-        let rightTap = addPressGesture(.rightArrow, action: #selector(rightPressed))
+        let rightTap = addPressGesture(.rightArrow, action: #selector(arrowTapped(_:)))
         let rightHold = addHoldGesture(.rightArrow, action: #selector(rightHeld(_:)))
         rightTap.require(toFail: rightHold)
-        addPressGesture(.upArrow, action: #selector(upPressed))
-        addPressGesture(.downArrow, action: #selector(downPressed))
+        addPressGesture(.upArrow, action: #selector(arrowTapped(_:)))
+        addPressGesture(.downArrow, action: #selector(arrowTapped(_:)))
+        let down = PressDownGestureRecognizer { [weak self] in self?.arrowWentDown($0) }
+        view.addGestureRecognizer(down)
+        ourGestureRecognizers.append(down)
         addPressGesture(.pageUp, action: #selector(pageUpPressed))
         addPressGesture(.pageDown, action: #selector(pageDownPressed))
 
@@ -1565,7 +1568,53 @@ final class PlayerHostController: AVPlayerViewController {
         }
     }
 
-    @objc private func leftPressed() {
+    #if os(tvOS)
+    /// The arrow that already acted when it went down, so its release does not act again.
+    private var arrowSpentOnDown: UIPress.PressType?
+    private var lastDownStep = Date.distantPast
+
+    private func arrowWentDown(_ type: UIPress.PressType) {
+        arrowSpentOnDown = nil
+        guard TransportPressDown.acts(
+            on: type, isQuiet: viewModel.isQuietTransport,
+            isOnButtons: viewModel.showControls && viewModel.controlsFocus != .progressBar
+                && viewModel.errorMessage == nil && !viewModel.isSubtitleDeletePromptVisible
+                && !viewModel.subtitleSearchVisible && !statsOverlayCapturesPresses,
+            isMenuOpen: viewModel.isDropdownOpen) else { return }
+        arrowSpentOnDown = type
+        lastDownStep = .now
+        step(type)
+    }
+
+    @objc private func arrowTapped(_ tap: UITapGestureRecognizer) {
+        guard let raw = tap.allowedPressTypes.first?.intValue, let type = UIPress.PressType(rawValue: raw) else { return }
+        guard arrowSpentOnDown != type else { arrowSpentOnDown = nil; return }
+        step(type)
+    }
+
+    private func step(_ type: UIPress.PressType) {
+        switch type {
+        case .leftArrow: leftPressed()
+        case .rightArrow: rightPressed()
+        case .upArrow: upPressed()
+        case .downArrow: downPressed()
+        default: break
+        }
+    }
+
+    /// Swiping between the bar and its buttons takes less travel than a swipe over the bare picture,
+    /// where a drifting thumb must not raise the bar.
+    private var navigationSwipeThreshold: CGFloat {
+        viewModel.isQuietTransport && viewModel.showControls ? 90 : Self.verticalFireThreshold
+    }
+
+    private var swipeFollowsPress: Bool { Date.now.timeIntervalSince(lastDownStep) < TransportPressDown.swipePause }
+    #else
+    private var navigationSwipeThreshold: CGFloat { Self.verticalFireThreshold }
+    private let swipeFollowsPress = false
+    #endif
+
+    private func leftPressed() {
         if viewModel.isSubtitleDeletePromptVisible { viewModel.subtitleDeletePromptToggleFocus(); return }
         if viewModel.subtitleSearchVisible { viewModel.subtitleSearchMoveLeft(); return }
         // Behind an error screen the session is over; without this the press seeks a dead player.
@@ -1582,7 +1631,7 @@ final class PlayerHostController: AVPlayerViewController {
         }
     }
 
-    @objc private func rightPressed() {
+    private func rightPressed() {
         if viewModel.isSubtitleDeletePromptVisible { viewModel.subtitleDeletePromptToggleFocus(); return }
         if viewModel.subtitleSearchVisible { viewModel.subtitleSearchMoveRight(); return }
         if viewModel.errorMessage != nil { viewModel.moveErrorFocus(by: 1); return }
@@ -1714,7 +1763,7 @@ final class PlayerHostController: AVPlayerViewController {
     @objc private func pageDownPressed() { _ = routeLiveZap(.pageDown) }
     #endif
 
-    @objc private func upPressed() {
+    private func upPressed() {
         // A latched scan keeps the bar up and the focus on it until it lands or is thrown away.
         if viewModel.isScanLatched { return }
         #if os(tvOS)
@@ -1782,7 +1831,7 @@ final class PlayerHostController: AVPlayerViewController {
     }
     #endif
 
-    @objc private func downPressed() {
+    private func downPressed() {
         if viewModel.isScanLatched { return }
         #if os(tvOS)
         if routeLiveZap(.down) { return }
@@ -2073,8 +2122,8 @@ final class PlayerHostController: AVPlayerViewController {
                     viewModel.scrub(delta: t.x / width)
                 } else {
                     let v = gesture.velocity(in: view)
-                    guard !horizontalStepFired,
-                          abs(t.x) >= Self.horizontalFireThreshold,
+                    guard !horizontalStepFired, !swipeFollowsPress,
+                          abs(t.x) >= navigationSwipeThreshold,
                           abs(v.x) >= Self.stepMinVelocity
                     else { return }
                     horizontalStepFired = true
@@ -2082,8 +2131,8 @@ final class PlayerHostController: AVPlayerViewController {
                 }
             case .vertical:
                 let v = gesture.velocity(in: view)
-                guard !verticalStepFired,
-                      abs(t.y) >= Self.verticalFireThreshold,
+                guard !verticalStepFired, !swipeFollowsPress,
+                      abs(t.y) >= navigationSwipeThreshold,
                       abs(v.y) >= Self.stepMinVelocity
                 else { return }
                 verticalStepFired = true
