@@ -195,6 +195,18 @@ final class PlayerViewModel {
         // Live-only "Return to Live" pill (LiveTransportBar); Up from the live scrubber when
         // behind the live edge, Select fires returnToLiveEdge(). VOD button row N/A for live.
         case returnToLiveButton
+        /// The Apple TV bar's third menu, for everything without a button of its own.
+        case moreButton
+    }
+
+    /// The menu of the Apple TV bar opened last; Up returns to it.
+    var lastMenuButton = ControlsFocus.subtitleButton
+
+    /// The bar is gone the moment Next Episode is pressed, so the second press of a double one would
+    /// land on the hidden bar and pause the episode it just asked for.
+    @ObservationIgnored private var nextEpisodePressedAt: ContinuousClock.Instant?
+    var swallowsRepeatedSelect: Bool {
+        nextEpisodePressedAt.map { ContinuousClock.now - $0 < .seconds(1) } ?? false
     }
 
     /// Stats-for-nerds side panel mount flag. While true it captures all remote presses
@@ -259,6 +271,7 @@ final class PlayerViewModel {
         case speed(highlighted: Int)    // index into PlayerViewModel.speedOptions
         case quality(highlighted: Int)  // index into PlayerViewModel.pickerQualities
         case picture(highlighted: Int)  // index into PlaybackPreferences.PictureMode.allCases
+        case more(highlighted: Int)     // index into moreMenuRows
     }
 
     var isDropdownOpen: Bool { trackDropdown != .none }
@@ -3567,7 +3580,8 @@ final class PlayerViewModel {
         activeSkipSegment = newValue
         if newValue == nil && controlsFocus == .skipSegmentButton {
             // Read off the rendered order: the viewer may have hidden any fixed fallback (Sodalite#194).
-            controlsFocus = Self.upLanding(in: transportFocusOrder) ?? .progressBar
+            controlsFocus = isQuietTransport
+                ? .progressBar : Self.upLanding(in: transportFocusOrder) ?? .progressBar
         }
     }
 
@@ -4343,10 +4357,14 @@ final class PlayerViewModel {
     /// Runs the action for a focused/tapped transport control. tvOS calls this from selectPressed;
     /// iOS calls it directly from the SwiftUI track buttons.
     func activateControl(_ focus: ControlsFocus) {
+        if [.subtitleButton, .audioButton, .moreButton].contains(focus) { lastMenuButton = focus }
         switch focus {
+        case .moreButton: openMoreMenu()
         case .restartButton: restartFromBeginning()
         case .skipSegmentButton: skipActiveSegment()
-        case .nextEpisodeButton: Task { await playNextEpisode() }
+        case .nextEpisodeButton:
+            nextEpisodePressedAt = .now
+            Task { await playNextEpisode() }
         case .chapterButton: openChapterDropdown()
         case .episodeButton: openEpisodeDropdown()
         case .audioButton: openAudioDropdown()
@@ -4503,6 +4521,8 @@ final class PlayerViewModel {
             if modes.indices.contains(idx) { selectPictureMode(modes[idx]) }
             trackDropdown = .none
             scheduleControlsHide()
+        case .more(let idx):
+            confirmMoreRow(at: idx)
         case .none:
             break
         }
@@ -4519,6 +4539,7 @@ final class PlayerViewModel {
         case .picture: trackDropdown = .picture(highlighted: index)
         case .episode: trackDropdown = .episode(highlighted: index)
         case .chapter: trackDropdown = .chapter(highlighted: index)
+        case .more: trackDropdown = .more(highlighted: index)
         case .none: return
         }
         confirmDropdownSelection()

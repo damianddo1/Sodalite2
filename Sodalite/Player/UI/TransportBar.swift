@@ -15,12 +15,8 @@ struct TransportBar: View {
     // while the controls are visible; only this transport bar does. (perf: observation altitude)
     let viewModel: PlayerViewModel
     private var progress: Float { viewModel.displayedProgress }
-    private var currentTime: String { viewModel.currentTime }
-    private var remainingTime: String { viewModel.remainingTime }
     private var isScrubbing: Bool { viewModel.isScrubbing }
     private var scrubTime: String { viewModel.scrubTime }
-    private var bufferedProgress: Float { viewModel.bufferedProgress }
-    private var isPaused: Bool { !viewModel.isPlaying }
     let audioTracks: [TrackInfo]
     let subtitleStreams: [MediaStream]
     let activeAudioIndex: Int?
@@ -37,10 +33,8 @@ struct TransportBar: View {
     /// Label of the skippable segment (intro or recap) at the leftmost slot, nil when there is nothing
     /// to skip; the floating glass version is suppressed while the transport is open.
     let skipSegmentLabel: String?
-    /// Label of the next-episode prompt while it is up, nil otherwise. With the transport open the
-    /// floating pill is suppressed and the prompt lives here instead, so Select keeps meaning what
-    /// the focused control says it means (Sodalite#103).
-    let nextEpisodeLabel: String?
+    /// What the Next Episode button is called: a queue of films says Up Next.
+    let nextEpisodeLabel: String
     /// Remaining fraction of the autoplay countdown, nil when none is running. The countdown does
     /// not stop when the transport opens, so it has to stay visible somewhere.
     let nextEpisodeCountdownProgress: Double?
@@ -57,13 +51,8 @@ struct TransportBar: View {
     /// unaware of the engine/extractor.
     let chapterThumbnail: @Sendable (Int) async -> CGImage?
     let pictureMode: PlaybackPreferences.PictureMode
-    /// The chips left to right, prompts first: `PlayerViewModel.transportFocusOrder`, which already
-    /// holds every gate (track data, PiP, the viewer's arrangement from Sodalite#194).
+    /// The buttons left to right: `PlayerViewModel.barFocusOrder`, which already holds every gate.
     let controlsOrder: [PlayerViewModel.ControlsFocus]
-    /// PiP chip dimmed while AVKit reports PiP not possible.
-    let isPiPEnabled: Bool
-    /// Whether the stats panel is open; gives the chip a "pressed" look so the state reads visually.
-    let isStatsOverlayOpen: Bool
     /// Scrub-position preview frame; nil falls back to the time-only label.
     let previewImage: CGImage?
     /// The compositor-drawn preview (Dolby Vision Profile 5 / 10.0), set only while it holds the
@@ -88,18 +77,9 @@ struct TransportBar: View {
                     PlayerBarTitle(item: viewModel.item, spoilerPolicy: viewModel.spoilerPolicy)
                     Spacer(minLength: 40)
 
-                    // The bar draws exactly the focus order, so a button the viewer hid (Sodalite#194) or
-                    // the content cannot fill is neither drawn nor a stop under left/right.
-                    ForEach(controlsOrder, id: \.self) { control in
-                        controlButton(control)
-                    }
+                    buttons
                 }
                 .padding(.bottom, PlayerBarMetrics.titleGap)
-                // Transaction (not .animation(value:), which lagged a frame so only the immediate
-                // neighbor glided) puts label reveal, pill scale, and sibling reflow on one curve.
-                .transaction { txn in
-                    txn.animation = .smooth(duration: 0.32)
-                }
             }
 
             PlayerBarTrack(viewModel: viewModel)
@@ -109,8 +89,8 @@ struct TransportBar: View {
         .padding(.horizontal, PlayerBarMetrics.marginX)
         .padding(.bottom, PlayerBarMetrics.marginBottom)
         .animation(.easeInOut(duration: 0.2), value: viewModel.isSeekBrowsing)
-        .animation(.smooth(duration: 0.32), value: controlsFocus)
-        .animation(.smooth(duration: 0.32), value: trackDropdown)
+        .animation(.smooth(duration: 0.24), value: controlsFocus)
+        .animation(.smooth(duration: 0.24), value: menuID)
     }
     #endif
 
@@ -214,48 +194,6 @@ struct TransportBar: View {
 
     // MARK: - Dropdown State
 
-    private var isAudioDropdownOpen: Bool {
-        if case .audio = trackDropdown { return true }
-        return false
-    }
-
-    private var isSubtitleDropdownOpen: Bool {
-        if case .subtitle = trackDropdown { return true }
-        return false
-    }
-
-    private var isSecondarySubtitleDropdownOpen: Bool {
-        if case .secondarySubtitle = trackDropdown { return true }
-        return false
-    }
-
-    private var isSpeedDropdownOpen: Bool {
-        if case .speed = trackDropdown { return true }
-        return false
-    }
-
-    private var isEpisodeDropdownOpen: Bool {
-        if case .episode = trackDropdown { return true }
-        return false
-    }
-
-    private var isChapterDropdownOpen: Bool {
-        if case .chapter = trackDropdown { return true }
-        return false
-    }
-
-    private var isPictureDropdownOpen: Bool {
-        if case .picture = trackDropdown { return true }
-        return false
-    }
-
-    private var pictureButtonIcon: String {
-        switch pictureMode {
-        case .original: return "rectangle.ratio.16.to.9"
-        case .fill:     return "rectangle.expand.vertical"
-        }
-    }
-
     private var pictureButtonLabel: String {
         String(localized: String.LocalizationValue(pictureMode.titleKey))
     }
@@ -276,6 +214,7 @@ struct TransportBar: View {
     /// dropdown lands on what you are watching. A pinned chip instead has to name where the scrub is
     /// heading, or it sits still while the bar moves under it.
     private var activeChapterIndex: Int? {
+        guard isScrubbing else { return viewModel.activeChapterIndex }
         guard !chapters.isEmpty else { return nil }
         let nowSeconds = Double(progress) * max(durationSeconds, 0)
         var idx = 0
@@ -459,11 +398,6 @@ struct TransportBar: View {
         return items
     }
 
-    private var isQualityDropdownOpen: Bool {
-        if case .quality = trackDropdown { return true }
-        return false
-    }
-
     private var qualityDropdownItems: [DropdownItem] {
         guard case .quality(let highlighted) = trackDropdown else { return [] }
         return viewModel.pickerQualities.enumerated().map { idx, quality in
@@ -487,176 +421,84 @@ struct TransportBar: View {
         }
     }
 
-    // MARK: - Track Button + Dropdown
+    // MARK: - Buttons and their menu
 
-    /// One chip of the row. The gates live in `PlayerViewModel.transportFocusOrder`; a control
-    /// reaches here only when it is in the order, so nothing below checks its own data again.
-    @ViewBuilder
-    private func controlButton(_ control: PlayerViewModel.ControlsFocus) -> some View {
-        switch control {
-        case .restartButton:
-            trackButton(
-                label: String(localized: "player.restart", defaultValue: "Restart"),
-                icon: "arrow.counterclockwise",
-                isFocused: controlsFocus == .restartButton,
-                persistsLabel: false,
-                dropdown: [],
-                isOpen: false
-            )
-        case .skipSegmentButton:
-            trackButton(
-                label: skipSegmentLabel ?? "",
-                icon: "forward.end.fill",
-                isFocused: controlsFocus == .skipSegmentButton,
-                persistsLabel: false,
-                dropdown: [],
-                isOpen: false
-            )
-        case .nextEpisodeButton:
-            trackButton(
-                label: nextEpisodeLabel ?? "",
-                icon: "play.fill",
-                isFocused: controlsFocus == .nextEpisodeButton,
-                persistsLabel: true,
-                dropdown: [],
-                isOpen: false,
-                countdownProgress: nextEpisodeCountdownProgress
-            )
-        case .episodeButton:
-            trackButton(
-                label: episodeButtonLabel,
-                icon: "list.bullet",
-                isFocused: controlsFocus == .episodeButton,
-                // No off-state to report, so nothing to pin: focus (and an open menu, which
-                // holds focus) still reveals "S1, E5". Same rule as Speed at 1x (#124).
-                persistsLabel: false,
-                dropdown: episodeDropdownItems,
-                isOpen: isEpisodeDropdownOpen
-            )
-        case .chapterButton:
-            // The split-bar glyph is what keeps it apart from the episode list next to it.
-            trackButton(
-                label: chapterButtonLabel,
-                icon: "rectangle.split.3x1",
-                isFocused: controlsFocus == .chapterButton,
-                persistsLabel: false,
-                dropdown: chapterDropdownItems,
-                isOpen: isChapterDropdownOpen
-            )
-        case .audioButton:
-            let activeTrack = audioTracks.first(where: { $0.id == activeAudioIndex })
-            trackButton(
-                label: activeTrack.map { TrackDisplayFormatter.shortName(for: $0) }
-                    ?? String(localized: "player.audio", defaultValue: "Audio"),
-                icon: "speaker.wave.2",
-                isFocused: controlsFocus == .audioButton,
-                persistsLabel: false,
-                dropdown: audioDropdownItems,
-                isOpen: isAudioDropdownOpen
-            )
-        case .subtitleButton:
-            let activeStream = activeSubtitleIndex.flatMap { idx in
-                subtitleStreams.first(where: { $0.index == idx })
+    #if os(tvOS)
+    /// The bar draws exactly the focus order, so nothing drawn is out of reach and nothing hidden is a stop.
+    private var buttons: some View {
+        PlayerBarButtonRow(
+            order: controlsOrder,
+            focus: controlsFocus,
+            isMenuOpen: trackDropdown != .none,
+            light: viewModel.artworkLight,
+            skipLabel: skipSegmentLabel ?? "",
+            nextLabel: nextEpisodeLabel,
+            countdown: nextEpisodeCountdownProgress
+        )
+        .overlay(alignment: .bottomTrailing) {
+            if trackDropdown != .none {
+                PlayerTrackDropdownList(items: menuItems, chapterThumbnail: chapterThumbnail)
+                    // A new list starts at its own highlight instead of the last one's scroll position.
+                    .id(menuID)
+                    .padding(.bottom, PlayerBarMetrics.button + PlayerBarMetrics.menuGap)
             }
-            trackButton(
-                label: activeStream.map { TrackDisplayFormatter.subtitleShortName(for: $0) }
-                    ?? String(localized: "player.subtitles.off", defaultValue: "Off"),
-                icon: "captions.bubble",
-                isFocused: controlsFocus == .subtitleButton,
-                // Subtitles are the one picker here with an off-state, so this is the chip
-                // that follows Speed literally: "Off" is the default and needs no words.
-                // Keyed on the resolved stream, not the index: an index with no stream
-                // behind it renders "Off", and pinning that would be a lie.
-                persistsLabel: activeStream != nil,
-                dropdown: {
-                    if case .secondarySubtitle = trackDropdown { return secondarySubtitleDropdownItems }
-                    return subtitleDropdownItems
-                }(),
-                isOpen: isSubtitleDropdownOpen || isSecondarySubtitleDropdownOpen
-            )
-        case .qualityButton:
-            trackButton(
-                label: viewModel.displayedStreamingQuality.shortLabel,
-                icon: "dial.medium",
-                isFocused: controlsFocus == .qualityButton,
-                // Pinned off Original, like Speed off 1x: a capped session should say so.
-                persistsLabel: viewModel.displayedStreamingQuality != .original,
-                dropdown: qualityDropdownItems,
-                isOpen: isQualityDropdownOpen
-            )
-        case .speedButton:
-            trackButton(
-                label: TransportBar.speedLabel(for: activeSpeedIndex),
-                icon: "gauge.with.needle",
-                isFocused: controlsFocus == .speedButton,
-                // Label persists only off 1x; at normal speed it collapses to the gauge icon.
-                persistsLabel: !TransportBar.isDefaultSpeed(activeSpeedIndex),
-                dropdown: speedDropdownItems,
-                isOpen: isSpeedDropdownOpen
-            )
-        case .pictureButton:
-            trackButton(
-                label: pictureButtonLabel,
-                icon: pictureButtonIcon,
-                isFocused: controlsFocus == .pictureButton,
-                // Icon already swaps 16:9 vs fill glyph, so the mode reads without a pinned label.
-                persistsLabel: false,
-                dropdown: pictureDropdownItems,
-                isOpen: isPictureDropdownOpen
-            )
-        case .upscaleButton:
-            trackButton(
-                label: viewModel.upscaleChipLabel,
-                icon: viewModel.upscaleChipIcon,
-                isFocused: controlsFocus == .upscaleButton,
-                // Off for this video is the state worth saying out loud, as Subtitles pins a track.
-                persistsLabel: viewModel.upscaleToggleState == .off,
-                dropdown: [],
-                isOpen: false
-            )
-        case .pipButton:
-            trackButton(
-                label: String(localized: "player.pip", defaultValue: "Picture in Picture"),
-                icon: "pip.enter",
-                isFocused: controlsFocus == .pipButton,
-                persistsLabel: false,
-                dropdown: [],
-                isOpen: false
-            )
-            .opacity(isPiPEnabled ? 1.0 : 0.4)
-        case .infoButton:
-            // Info chip toggles the stats side panel (no dropdown); looks pressed while open.
-            trackButton(
-                label: String(localized: "player.stats", defaultValue: "Stats"),
-                icon: "info.circle",
-                isFocused: controlsFocus == .infoButton || isStatsOverlayOpen,
-                persistsLabel: false,
-                dropdown: [],
-                isOpen: false
-            )
-        case .progressBar, .multiviewButton, .returnToLiveButton:
-            EmptyView()
         }
     }
 
-    private func trackButton(label: String, icon: String, isFocused: Bool, persistsLabel: Bool, dropdown: [DropdownItem], isOpen: Bool, countdownProgress: Double? = nil) -> some View {
-        // 12, not 6: the menu was crammed onto its own chip (#124). The column grows upward from a
-        // fixed bottom, and the tallest menu (six 84pt episode rows) tops out 712pt up at 1080p, so
-        // the extra 6 comes out of 368pt of headroom.
-        VStack(spacing: 12) {
-            if isOpen {
-                PlayerTrackDropdownList(items: dropdown, chapterThumbnail: chapterThumbnail)
-            }
-
-            TransportTrackLabel(
-                label: label,
-                icon: icon,
-                showsLabel: persistsLabel || isFocused,
-                isFocused: isFocused,
-                countdownProgress: countdownProgress
-            )
+    private var menuID: Int {
+        switch trackDropdown {
+        case .none: 0
+        case .chapter: 1
+        case .episode: 2
+        case .audio: 3
+        case .subtitle: 4
+        case .secondarySubtitle: 5
+        case .speed: 6
+        case .quality: 7
+        case .picture: 8
+        case .more: 9
         }
     }
+
+    private var menuItems: [DropdownItem] {
+        switch trackDropdown {
+        case .none: []
+        case .chapter: chapterDropdownItems
+        case .episode: episodeDropdownItems
+        case .audio: audioDropdownItems
+        case .subtitle: subtitleDropdownItems
+        case .secondarySubtitle: secondarySubtitleDropdownItems
+        case .speed: speedDropdownItems
+        case .quality: qualityDropdownItems
+        case .picture: pictureDropdownItems
+        case .more: moreDropdownItems
+        }
+    }
+
+    private var moreDropdownItems: [DropdownItem] {
+        guard case .more(let highlighted) = trackDropdown else { return [] }
+        return viewModel.moreMenuRows.enumerated().map { index, row in
+            let (title, value) = moreRow(row)
+            return DropdownItem(title: title, isActive: false, isHighlighted: index == highlighted, hint: value)
+        }
+    }
+
+    private func moreRow(_ row: PlayerViewModel.ControlsFocus) -> (String, String?) {
+        let name = PlayerControlsSettingsView.label(for:)
+        return switch row {
+        case .restartButton: (name(.restart), nil)
+        case .episodeButton: (name(.episodes), episodeButtonLabel)
+        case .chapterButton: (name(.chapters), chapterButtonLabel)
+        case .qualityButton: (name(.quality), viewModel.displayedStreamingQuality.shortLabel)
+        case .speedButton: (name(.speed), TransportBar.speedLabel(for: activeSpeedIndex))
+        case .pictureButton: (name(.picture), pictureButtonLabel)
+        case .upscaleButton: (viewModel.upscaleChipLabel, nil)
+        case .pipButton: (name(.pip), nil)
+        case .infoButton: (name(.stats), nil)
+        default: ("", nil)
+        }
+    }
+    #endif
 }
 
 // MARK: - Transport Track Button Label

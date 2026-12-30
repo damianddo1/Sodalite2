@@ -75,7 +75,12 @@ struct SubtitleOverlayView: View {
     }
 
     /// Fixed bottom inset for text cues while controls are visible, above the 300 pt gradient band.
+    #if os(tvOS)
+    /// High enough to clear the name above a focused button of the bar.
+    private static let controlsVisibleBottomInset: CGFloat = 336
+    #else
     private static let controlsVisibleBottomInset: CGFloat = 280
+    #endif
 
     /// A primary text line to render: plain (user-pref colour) or coloured runs (#107 teletext).
     private enum RenderLine: Identifiable {

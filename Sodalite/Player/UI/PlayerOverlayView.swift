@@ -852,8 +852,7 @@ struct PlayerOverlayView: View {
                     controlsFocus: viewModel.controlsFocus,
                     trackDropdown: viewModel.trackDropdown,
                     skipSegmentLabel: viewModel.activeSkipSegment?.kind.buttonLabel,
-                    nextEpisodeLabel: viewModel.showNextEpisodeOverlay
-                        ? viewModel.nextEpisode.map { nextEpisodeLabel(for: $0) } : nil,
+                    nextEpisodeLabel: viewModel.nextEpisode.map { nextEpisodeLabel(for: $0) } ?? "",
                     nextEpisodeCountdownProgress: NextEpisodeCountdown.ringTarget(
                         remaining: viewModel.isCountdownActive ? viewModel.nextEpisodeCountdown : 0,
                         total: viewModel.nextEpisodeCountdownTotal),
@@ -864,9 +863,7 @@ struct PlayerOverlayView: View {
                     durationSeconds: viewModel.player.duration,
                     chapterThumbnail: { await viewModel.chapterThumbnail(forIndex: $0) },
                     pictureMode: viewModel.pictureMode,
-                    controlsOrder: viewModel.transportFocusOrder,
-                    isPiPEnabled: viewModel.isPiPPossible,
-                    isStatsOverlayOpen: viewModel.showStatsOverlay,
+                    controlsOrder: viewModel.barFocusOrder,
                     previewImage: viewModel.scrubPreview.previewImage,
                     previewView: viewModel.scrubPreview.showsPreviewView ? viewModel.scrubPreview.previewView : nil
                 )
@@ -903,6 +900,9 @@ private extension PlayerOverlayView {
                             .font(.title3)
                             .fontWeight(.semibold)
                             .foregroundStyle(.white)
+                            // Films and episodes have no dark fade up here, so a snowy scene needs this.
+                            .shadow(color: .black.opacity(linesUpWithBar ? 0.6 : 0), radius: 3, y: 1)
+                            .shadow(color: .black.opacity(linesUpWithBar ? 0.45 : 0), radius: 14)
                             .opacity(controlsOverlayVisible ? 1 : 0)
                             .animation(controlsOverlayVisible
                                        ? .easeInOut(duration: 0.3)

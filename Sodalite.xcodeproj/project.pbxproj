@@ -1313,6 +1313,7 @@
 		7C79FF6C0C9AAFCB77EED2C6 /* AppRouter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8CEBCF0AA238DAB1924A48D3 /* AppRouter.swift */; };
 		7C9B60F373D597DAB454DE05 /* SeekBrowseTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A8333D94B663BD5B29072DA4 /* SeekBrowseTests.swift */; };
 		5C176B0ACB006924CFC5240A /* PlayerBarTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 04D0D40A9168C0FCFA4A1572 /* PlayerBarTests.swift */; };
+		CEBCA096318D74E3E2E24FED /* PlayerBarFocusTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F97B316D449152562408C160 /* PlayerBarFocusTests.swift */; };
 		48E6419B34492D8990EE4B45 /* QuietTransportTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 743D1BFF0C7D3A72601EFD58 /* QuietTransportTests.swift */; };
 		7C9D74A5A6878C3E11638368 /* SodaliteApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 241980A7FAAC5D70827F795D /* SodaliteApp.swift */; };
 		7CA4DB544BD95DCFC6EED98F /* MyRequestsWatcher.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70A3E22EE84717F11054FC2B /* MyRequestsWatcher.swift */; };
@@ -3591,6 +3592,7 @@
 		A7B9DEEC77BD5FEB9005DDEE /* LaunchTrackPick.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LaunchTrackPick.swift; sourceTree = "<group>"; };
 		A8333D94B663BD5B29072DA4 /* SeekBrowseTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SeekBrowseTests.swift; sourceTree = "<group>"; };
 		04D0D40A9168C0FCFA4A1572 /* PlayerBarTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayerBarTests.swift; sourceTree = "<group>"; };
+		F97B316D449152562408C160 /* PlayerBarFocusTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayerBarFocusTests.swift; sourceTree = "<group>"; };
 		743D1BFF0C7D3A72601EFD58 /* QuietTransportTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuietTransportTests.swift; sourceTree = "<group>"; };
 		A8495C754B2E88CFF244BE0F /* GlassCloseButton.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GlassCloseButton.swift; sourceTree = "<group>"; };
 		A84FFA0F16CB71960B207129 /* DiagnosticLogView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiagnosticLogView.swift; sourceTree = "<group>"; };
@@ -4734,6 +4736,7 @@
 				04C70F8638AAC9ADC92039BA /* SecondaryServerPolicyTests.swift */,
 				A8333D94B663BD5B29072DA4 /* SeekBrowseTests.swift */,
 				04D0D40A9168C0FCFA4A1572 /* PlayerBarTests.swift */,
+				F97B316D449152562408C160 /* PlayerBarFocusTests.swift */,
 				743D1BFF0C7D3A72601EFD58 /* QuietTransportTests.swift */,
 				E3F52F9B3910324011B0BA5C /* SeekReadoutChromeTests.swift */,
 				E22D02CCB243103E21F36E05 /* SeerrCollectionTests.swift */,
@@ -7954,6 +7957,7 @@
 				70E1ABE667B69F716463AE84 /* SecondaryServerPolicyTests.swift in Sources */,
 				7C9B60F373D597DAB454DE05 /* SeekBrowseTests.swift in Sources */,
 				5C176B0ACB006924CFC5240A /* PlayerBarTests.swift in Sources */,
+				CEBCA096318D74E3E2E24FED /* PlayerBarFocusTests.swift in Sources */,
 				48E6419B34492D8990EE4B45 /* QuietTransportTests.swift in Sources */,
 				39C60C613A55096BAA1193AA /* SeekReadoutChromeTests.swift in Sources */,
 				C370B460980C28A3F9D5D312 /* SeerrCollectionTests.swift in Sources */,

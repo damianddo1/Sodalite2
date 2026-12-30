@@ -11,6 +11,11 @@ enum PlayerBarMetrics {
     static let focusedTrackHeight: CGFloat = 22
     static let titleGap: CGFloat = 30
     static let timesGap: CGFloat = 12
+    static let button: CGFloat = 78
+    static let buttonGap: CGFloat = 20
+    /// Around what acts at once, so it does not read as one more menu.
+    static let actionGap: CGFloat = 50
+    static let menuGap: CGFloat = 26
 }
 
 /// "Season 2, Episode 4 · No Signal" over the show, or "2026 · 2h 14m" over the film.
@@ -158,6 +163,167 @@ struct PlayerBarTimes: View {
         let sign = clock.hasPrefix("-") ? "-" : ""
         let digits = clock.dropFirst(sign.count)
         return digits.count == 5 && digits.first == "0" ? sign + digits.dropFirst() : clock
+    }
+}
+
+// MARK: - Buttons
+
+/// Skip Intro and Next Episode when there is one, then the three menus. Display only: the host moves
+/// the focus.
+///
+/// Two layers with the same layout: the glass as one group underneath, the icons on top. Inside the
+/// group an icon is bent by the glass and does not follow when a piece grows.
+struct PlayerBarButtonRow: View {
+    let order: [PlayerViewModel.ControlsFocus]
+    let focus: PlayerViewModel.ControlsFocus
+    let isMenuOpen: Bool
+    let light: ArtworkLight
+    let skipLabel: String
+    let nextLabel: String
+    /// What is left of the autoplay countdown, which keeps running behind the bar.
+    let countdown: Double?
+
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
+    var body: some View {
+        row { button in
+            icon(button)
+                .overlay { if focus == button { rim(button) } }
+                .overlay(alignment: .bottom) { name(button) }
+        }
+        .background {
+            // No spacing: the pieces must never run into each other.
+            GlassEffectContainer(spacing: 0) {
+                row { button in icon(button).hidden().background { glass(button) } }
+            }
+            .accessibilityHidden(true)
+        }
+        .background {
+            row { button in icon(button).hidden().background { glow(button) } }
+                .accessibilityHidden(true)
+        }
+        .fixedSize()
+        .animation(.easeOut(duration: 0.25), value: order)
+    }
+
+    private func row(@ViewBuilder _ piece: @escaping (PlayerViewModel.ControlsFocus) -> some View) -> some View {
+        HStack(spacing: PlayerBarMetrics.buttonGap) {
+            ForEach(order, id: \.self) { button in
+                piece(button)
+                    .scaleEffect(focus == button ? (button == .skipSegmentButton ? 1.08 : 1.2) : 1)
+                    .padding(.trailing, isAction(button) && button != order.last
+                        ? PlayerBarMetrics.actionGap - PlayerBarMetrics.buttonGap : 0)
+                    .transition(.opacity)
+            }
+        }
+    }
+
+    private func isAction(_ button: PlayerViewModel.ControlsFocus) -> Bool {
+        button == .nextEpisodeButton || button == .skipSegmentButton
+    }
+
+    private func title(_ button: PlayerViewModel.ControlsFocus) -> String {
+        switch button {
+        case .skipSegmentButton: skipLabel
+        case .nextEpisodeButton: nextLabel
+        case .subtitleButton: String(localized: "player.subtitles", defaultValue: "Subtitles")
+        case .audioButton: String(localized: "player.audio", defaultValue: "Audio")
+        default: String(localized: "library.bar.more", defaultValue: "More")
+        }
+    }
+
+    private func symbol(_ button: PlayerViewModel.ControlsFocus) -> String {
+        switch button {
+        case .skipSegmentButton, .nextEpisodeButton: "forward.end.fill"
+        case .subtitleButton: "captions.bubble"
+        case .audioButton: "waveform"
+        default: "slider.horizontal.3"
+        }
+    }
+
+    @ViewBuilder
+    private func icon(_ button: PlayerViewModel.ControlsFocus) -> some View {
+        if button == .skipSegmentButton {
+            HStack(spacing: 12) {
+                Image(systemName: symbol(button))
+                Text(title(button))
+            }
+            .font(AppType.font(size: 28, weight: AppType.Weight.control))
+            .foregroundStyle(.white)
+            .fixedSize()
+            .padding(.horizontal, 32)
+            .frame(height: PlayerBarMetrics.button)
+        } else {
+            let ring = button == .nextEpisodeButton ? countdown : nil
+            Image(systemName: symbol(button))
+                .font(.system(size: ring == nil ? 34 : 26, weight: .medium))
+                .foregroundStyle(.white)
+                .frame(width: PlayerBarMetrics.button, height: PlayerBarMetrics.button)
+                .overlay {
+                    if let ring {
+                        Circle().trim(from: 0, to: ring)
+                            .stroke(.white, style: StrokeStyle(lineWidth: 4, lineCap: .round))
+                            .rotationEffect(.degrees(-90))
+                            .padding(6)
+                            .animation(.linear(duration: 1), value: ring)
+                    }
+                }
+                .accessibilityElement()
+                .accessibilityLabel(Text(title(button)))
+        }
+    }
+
+    /// Above the focused round button; Skip Intro says its own name.
+    private func name(_ button: PlayerViewModel.ControlsFocus) -> some View {
+        Text(title(button))
+            .font(AppType.font(size: 20, weight: AppType.Weight.control))
+            .foregroundStyle(.white)
+            .shadow(color: .black.opacity(0.8), radius: 5, y: 2)
+            .fixedSize()
+            .padding(.bottom, PlayerBarMetrics.button + 12)
+            .opacity(focus == button && button != .skipSegmentButton && !isMenuOpen ? 1 : 0)
+            .accessibilityHidden(true)
+    }
+
+    /// Apple's clear glass, brighter with the focus.
+    @ViewBuilder
+    private func glass(_ button: PlayerViewModel.ControlsFocus) -> some View {
+        let isFocused = focus == button
+        if reduceTransparency {
+            Capsule().fill(Color(white: isFocused ? 0.42 : 0.16))
+        } else {
+            Color.clear.glassEffect(
+                .clear.interactive().tint(isFocused ? .white.opacity(0.30) : .black.opacity(0.10)), in: Capsule())
+        }
+    }
+
+    private func rim(_ button: PlayerViewModel.ControlsFocus) -> some View {
+        Capsule()
+            .fill(LinearGradient(stops: [
+                .init(color: .white.opacity(0.34), location: 0),
+                .init(color: .white.opacity(0.04), location: 0.45),
+                .init(color: .white.opacity(0.20), location: 1),
+            ], startPoint: .topLeading, endPoint: .bottomTrailing))
+            .strokeBorder(LinearGradient(stops: [
+                .init(color: .white.opacity(0.95), location: 0),
+                .init(color: .white.opacity(0.35), location: 0.45),
+                .init(color: .white.opacity(0.75), location: 1),
+            ], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1.5)
+            .blendMode(.plusLighter)
+            .transition(.opacity)
+    }
+
+    /// Drawn, not blurred: a real blur would be worked out again as the button grows. Empty in the
+    /// middle, or the glass would show it and turn into a colored disc.
+    private func glow(_ button: PlayerViewModel.ControlsFocus) -> some View {
+        EllipticalGradient(stops: [
+            .init(color: .clear, location: 0.50),
+            .init(color: light.one.color.opacity(0.60), location: 0.56),
+            .init(color: light.one.color.opacity(0.18), location: 0.76),
+            .init(color: .clear, location: 1),
+        ])
+        .padding(-32)
+        .opacity(focus == button && button != .skipSegmentButton ? 0.8 : 0)
     }
 }
 #endif

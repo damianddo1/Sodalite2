@@ -1438,6 +1438,7 @@ final class PlayerHostController: AVPlayerViewController {
             viewModel.showStatsOverlay = false
             return
         }
+        if viewModel.isQuietTransport, viewModel.swallowsRepeatedSelect { return }
         // Segment skip over a transient scrub: the touchpad reports a tiny pan before its click, past the 40pt threshold, flipping isScrubbing/showControls; without this the tap-to-skip lands in commit-scrub. scrubMovedMeaningfully separates a deliberate drag (which must commit to its target) from the pre-click jitter, so only jitter skips here.
         if viewModel.activeSkipSegment != nil && !viewModel.isDropdownOpen
            && (!viewModel.showControls || viewModel.controlsFocus == .progressBar)
@@ -1549,13 +1550,12 @@ final class PlayerHostController: AVPlayerViewController {
             return
         }
         if viewModel.isDropdownOpen {
-            viewModel.trackDropdown = .none
-            viewModel.scheduleControlsHide()
+            viewModel.stepBackInMenu()
         } else if viewModel.isScrubbing {
             viewModel.noteScrubDiscarded("Menu")
             viewModel.cancelScrub()
         } else if viewModel.showControls {
-            if viewModel.controlsFocus != .progressBar {
+            if viewModel.controlsFocus != .progressBar, !viewModel.isQuietTransport {
                 viewModel.controlsFocus = .progressBar
             } else {
                 viewModel.hideControls()
@@ -1686,7 +1686,8 @@ final class PlayerHostController: AVPlayerViewController {
     /// Step focus through transport buttons, built dynamically so a stream missing audio/subtitle tracks has no dead stops.
     private func stepTransportFocus(direction: Int) {
         // Live has its own control row (LiveTransportBar); the VOD list does not apply.
-        let order = viewModel.isLiveSession ? viewModel.liveTransportFocusOrder : viewModel.transportFocusOrder
+        let order = viewModel.isLiveSession ? viewModel.liveTransportFocusOrder
+            : viewModel.isQuietTransport ? viewModel.barFocusOrder : viewModel.transportFocusOrder
         if let next = PlayerViewModel.steppedTransportFocus(
             order: order, current: viewModel.controlsFocus, direction: direction) {
             viewModel.controlsFocus = next
@@ -1751,11 +1752,14 @@ final class PlayerHostController: AVPlayerViewController {
                 // chain that had to be kept in step with two other copies, and drifting from them is
                 // how Up lands on a button that is not on screen. With every control hidden
                 // (Sodalite#194) there is nothing above the bar, so focus stays on it.
-                if let landing = PlayerViewModel.upLanding(in: viewModel.transportFocusOrder) {
+                let landing = viewModel.isQuietTransport
+                    ? PlayerViewModel.barLanding(in: viewModel.barFocusOrder, last: viewModel.lastMenuButton)
+                    : PlayerViewModel.upLanding(in: viewModel.transportFocusOrder)
+                if let landing {
                     viewModel.controlsFocus = landing
                 }
                 viewModel.scheduleControlsHide()
-            case .restartButton, .skipSegmentButton, .nextEpisodeButton, .chapterButton, .episodeButton, .audioButton, .subtitleButton, .qualityButton, .speedButton, .pictureButton, .upscaleButton, .pipButton, .multiviewButton, .infoButton, .returnToLiveButton:
+            case .restartButton, .skipSegmentButton, .nextEpisodeButton, .chapterButton, .episodeButton, .audioButton, .subtitleButton, .qualityButton, .speedButton, .pictureButton, .upscaleButton, .pipButton, .multiviewButton, .infoButton, .returnToLiveButton, .moreButton:
                 viewModel.scheduleControlsHide()
             }
         } else {
@@ -1851,6 +1855,10 @@ final class PlayerHostController: AVPlayerViewController {
             let count = PlaybackPreferences.PictureMode.allCases.count
             let newIdx = max(0, min(count - 1, idx + offset))
             viewModel.trackDropdown = .picture(highlighted: newIdx)
+        case .more(let idx):
+            let count = viewModel.moreMenuRows.count
+            guard count > 0 else { return }
+            viewModel.trackDropdown = .more(highlighted: max(0, min(count - 1, idx + offset)))
         case .none:
             break
         }
