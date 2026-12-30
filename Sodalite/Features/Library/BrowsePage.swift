@@ -106,6 +106,9 @@ struct BrowsePage: View {
 
     // MARK: - The top
 
+    /// Only where the service is answering, and not again inside a genre.
+    private var picksForYou: Bool { kind.genre == nil && page != nil && !store.hasFailed(kind) }
+
     private var header: some View {
         VStack(alignment: .leading, spacing: 22) {
             if let genre = kind.genre {
@@ -118,8 +121,7 @@ struct BrowsePage: View {
                 PageEntryTile(title: "home.showAll", detail: Text(tab.showAllDetail), systemImage: "square.grid.3x3") {
                     grid = LibraryGridRef(tab: tab, genre: kind.genre)
                 }
-                // Only where the service is answering, and not again inside a genre.
-                if kind.genre == nil, page != nil, !store.hasFailed(kind) {
+                if picksForYou {
                     HelpMePickTile { isPicking = true }
                 }
             }
@@ -136,6 +138,7 @@ struct BrowsePage: View {
         let hasRows = page != nil || local.state == .loaded
         return CardRowsPage(
             source: page.map { .service($0) } ?? .library(hasRows ? local : nil),
+            look: AnyHashable([picksForYou ? "picks" : "", hasRows ? "" : "\(local.state)"]),
             header: header,
             status: hasRows ? nil : AnyView(localRows)
         ) { choice in
@@ -147,6 +150,7 @@ struct BrowsePage: View {
             case .libraryRow(let row): showAll(row)
             }
         }
+        .equatable()
     }
 
     // MARK: - The service's rows

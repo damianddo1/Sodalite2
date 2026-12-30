@@ -64,7 +64,7 @@ struct RowsReturnTests {
 struct CardRowsControllerTests {
     private let style = CardPictures.Style(posterWidth: 220, scale: 1, theme: .default)
 
-    private func page(_ rows: [CardRow]) -> (CardRowsController, UIWindow) {
+    private func page(_ rows: [CardRow], scale: CGFloat = 1) -> (CardRowsController, UIWindow) {
         let page = CardRowsController(
             stage: ArtworkStage(), actions: .init(auth: { ImageAuth(bases: []) }, barHasFocus: { true }))
         page.insets = UIEdgeInsets(top: 157, left: 80, bottom: 60, right: 80)
@@ -72,7 +72,9 @@ struct CardRowsControllerTests {
         window.rootViewController = page
         window.isHidden = false
         page.set(header: AnyView(Color.clear.frame(height: 136)), status: nil)
-        page.set(rows: rows, metrics: .tv(scale: 1, shellPaysLeading: false), style: style)
+        page.set(
+            rows: rows, metrics: .tv(scale: scale, shellPaysLeading: false),
+            style: CardPictures.Style(posterWidth: 220, scale: scale, theme: .default))
         page.view.layoutIfNeeded()
         return (page, window)
     }
@@ -95,6 +97,19 @@ struct CardRowsControllerTests {
         let (page, window) = page((0..<40).map { row("row\($0)") })
         for _ in 0..<40 where views(page).filter(\.isReady).count < 4 { try await Task.sleep(for: .milliseconds(100)) }
         #expect(views(page).filter(\.isReady).map(\.row.id) == ["row0", "row1", "row2", "row3"])
+        window.isHidden = true
+    }
+
+    /// A Top 10's cards are of different widths, and still stand one spacing apart.
+    @Test(arguments: [1, 1.3] as [CGFloat])
+    func cardsStandOneSpacingApart(scale: CGFloat) throws {
+        var ranked = row("top", 6)
+        for index in ranked.cards.indices { ranked.cards[index].kind = .ranked(index + 1) }
+        let (page, window) = page([ranked], scale: scale)
+        let view = try #require(views(page).first)
+        let frames = (0..<3).compactMap { view.cell(at: $0)?.frame }
+        #expect(frames.count == 3)
+        for (left, right) in zip(frames, frames.dropFirst()) { #expect(abs(right.minX - left.maxX - 30) < 1) }
         window.isHidden = true
     }
 

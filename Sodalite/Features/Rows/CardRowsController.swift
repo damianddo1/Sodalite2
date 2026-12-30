@@ -125,6 +125,7 @@ final class CardRowsController: UIViewController, UIScrollViewDelegate {
     }
 
     private func ready(_ row: CardRowView) {
+        guard !row.isReady || !row.showsPictures else { return }
         row.prepare()
         row.showsPictures = true
         actions.near(row.row)
@@ -358,7 +359,11 @@ final class CardRowsController: UIViewController, UIScrollViewDelegate {
             forgetPlaces(scrollsBack: true)
             scroll.contentOffset.y = top
             // Kept: the first screen, for the next visit.
-            for row in rows.dropFirst(2) { row.showsPictures = false }
+            for row in rows.dropFirst(2) where row.showsPictures {
+                row.showsPictures = false
+                try? await Task.sleep(for: Self.step)
+                guard !Task.isCancelled else { return }
+            }
         }
     }
 }
@@ -366,7 +371,7 @@ final class CardRowsController: UIViewController, UIScrollViewDelegate {
 // MARK: - One row
 
 /// A row's title and its cards.
-final class CardRowView: UIView, UICollectionViewDataSource, UICollectionViewDelegateFlowLayout {
+final class CardRowView: UIView, UICollectionViewDataSource, UICollectionViewDelegate {
     private(set) var row: CardRow
     private var metrics: CardRowsMetrics
     private var style: CardPictures.Style
@@ -374,6 +379,7 @@ final class CardRowView: UIView, UICollectionViewDataSource, UICollectionViewDel
 
     private let title = UILabel()
     let cards: UICollectionView
+    private let layout = CardRowLayout()
     private var fetching: Task<Void, Never>?
 
     /// Has its cards. Before that it costs nothing, and the focus passes to the next row that has.
@@ -394,10 +400,9 @@ final class CardRowView: UIView, UICollectionViewDataSource, UICollectionViewDel
         self.metrics = metrics
         self.style = style
         self.page = page
-        let layout = UICollectionViewFlowLayout()
-        layout.scrollDirection = .horizontal
         cards = UICollectionView(frame: .zero, collectionViewLayout: layout)
         super.init(frame: .zero)
+        place()
         cards.dataSource = self
         cards.delegate = self
         cards.register(CardCell.self, forCellWithReuseIdentifier: CardCell.reuseID)
@@ -420,6 +425,13 @@ final class CardRowView: UIView, UICollectionViewDataSource, UICollectionViewDel
     private var cardHeight: CGFloat { isTiles ? metrics.tile.height : metrics.poster.height + CardCell.captionHeight }
     private var titleHeight: CGFloat { CardCell.rowTitleFont.lineHeight.rounded(.up) }
     var height: CGFloat { titleHeight + CardRowsMetrics.titleGap + cardHeight + 2 * metrics.vertical }
+
+    /// Where the cards stand; a Top 10's are as wide as their numbers make them.
+    private func place() {
+        layout.place(row.cards.map {
+            CardCell.pictureX(for: $0, metrics: metrics, style: style) + metrics.size(of: $0.kind).width
+        }, height: cardHeight, spacing: metrics.spacing)
+    }
 
     private func showTitle() {
         title.attributedText = NSAttributedString(string: row.title, attributes: [
@@ -450,9 +462,10 @@ final class CardRowView: UIView, UICollectionViewDataSource, UICollectionViewDel
         self.metrics = metrics
         self.style = style
         if old.title != new.title { showTitle() }
+        let isRearranged = restyled || old.cards.map(\.id) != new.cards.map(\.id)
+        if isRearranged { place() }
         guard isReady else { return }
-        if restyled || old.cards.map(\.id) != new.cards.map(\.id) {
-            cards.collectionViewLayout.invalidateLayout()
+        if isRearranged {
             cards.reloadData()
             if restyled { setNeedsLayout() }
             return
@@ -521,16 +534,6 @@ final class CardRowView: UIView, UICollectionViewDataSource, UICollectionViewDel
         return cell
     }
 
-    func collectionView(_ collectionView: UICollectionView, layout: UICollectionViewLayout, sizeForItemAt indexPath: IndexPath) -> CGSize {
-        let card = row.cards[indexPath.item]
-        let x = CardCell.pictureX(for: card, metrics: metrics, style: style)
-        return CGSize(width: x + metrics.size(of: card.kind).width, height: cardHeight)
-    }
-
-    func collectionView(_ collectionView: UICollectionView, layout: UICollectionViewLayout, minimumLineSpacingForSectionAt section: Int) -> CGFloat {
-        metrics.spacing
-    }
-
     func indexPathForPreferredFocusedView(in collectionView: UICollectionView) -> IndexPath? {
         guard let page, !row.cards.isEmpty else { return nil }
         return IndexPath(item: page.memory.index(in: row), section: 0)
@@ -549,6 +552,36 @@ final class CardRowView: UIView, UICollectionViewDataSource, UICollectionViewDel
     }
 
     func scrollViewDidScroll(_ scrollView: UIScrollView) { page?.rowScrolled(self) }
+}
+
+/// One line of cards of given widths. UIKit's flow layout spread cards of different widths out further
+/// than the spacing it was given.
+private final class CardRowLayout: UICollectionViewLayout {
+    private var places: [UICollectionViewLayoutAttributes] = []
+    private var size = CGSize.zero
+
+    func place(_ widths: [CGFloat], height: CGFloat, spacing: CGFloat) {
+        var x: CGFloat = 0
+        places = widths.enumerated().map { index, width in
+            let place = UICollectionViewLayoutAttributes(forCellWith: IndexPath(item: index, section: 0))
+            place.frame = CGRect(x: x, y: 0, width: width, height: height)
+            x += width + spacing
+            return place
+        }
+        size = CGSize(width: max(0, x - spacing), height: height)
+        invalidateLayout()
+    }
+
+    override var collectionViewContentSize: CGSize { size }
+
+    override func layoutAttributesForElements(in rect: CGRect) -> [UICollectionViewLayoutAttributes]? {
+        guard collectionView?.numberOfItems(inSection: 0) == places.count else { return [] }
+        return places.filter { $0.frame.intersects(rect) }
+    }
+
+    override func layoutAttributesForItem(at indexPath: IndexPath) -> UICollectionViewLayoutAttributes? {
+        places.indices.contains(indexPath.item) ? places[indexPath.item] : nil
+    }
 }
 
 // MARK: - Glow

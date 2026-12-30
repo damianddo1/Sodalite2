@@ -2,11 +2,20 @@
 import SwiftUI
 
 /// The Movies page on the new rows: the same contents, header, light and backdrop as `RowsPage`.
-struct CardRowsPage<Header: View>: View {
+///
+/// Equal while it shows the same thing: a page switch must not work every card out again.
+struct CardRowsPage<Header: View>: View, Equatable {
     enum Source {
         case service(DiscoveryScreenPage)
         /// Nil while there is nothing to show yet.
         case library(LocalBrowseRows?)
+
+        var id: ObjectIdentifier? {
+            switch self {
+            case .service(let page): ObjectIdentifier(page)
+            case .library(let rows): rows.map { ObjectIdentifier($0) }
+            }
+        }
     }
 
     enum Choice {
@@ -18,9 +27,15 @@ struct CardRowsPage<Header: View>: View {
     }
 
     let source: Source
+    /// What `header` and `status` depend on.
+    let look: AnyHashable
     let header: Header
     let status: AnyView?
     let onChoose: (Choice) -> Void
+
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+        MainActor.assumeIsolated { lhs.source.id == rhs.source.id && lhs.look == rhs.look }
+    }
 
     @State private var stage = ArtworkStage()
     @Environment(\.appState) private var appState
@@ -37,7 +52,7 @@ struct CardRowsPage<Header: View>: View {
                 rows: rows, metrics: .tv(scale: scale, shellPaysLeading: shellPaysLeading),
                 style: CardPictures.Style(
                     posterWidth: LayoutMetrics.tv.posterSize.width, scale: scale, theme: theme),
-                header: header, status: status, stage: stage, safeArea: geometry.safeAreaInsets,
+                look: look, header: header, status: status, stage: stage, safeArea: geometry.safeAreaInsets,
                 libraryRevision: dependencies.discoveryStore.libraryRevision,
                 showsBadges: dependencies.appearancePreferences.showPosterBadges,
                 select: select, near: lookUp, menu: menu
@@ -231,6 +246,7 @@ private struct CardRowsHost<Header: View>: View {
     let rows: [CardRow]
     let metrics: CardRowsMetrics
     let style: CardPictures.Style
+    let look: AnyHashable
     let header: Header
     let status: AnyView?
     let stage: ArtworkStage
@@ -260,6 +276,8 @@ private struct CardRowsHost<Header: View>: View {
             var toTop: Int
             var focus: Int
             var library: AnyHashable
+            /// What the header was last handed over for.
+            var look: AnyHashable?
 
             init(toTop: Int, focus: Int, library: AnyHashable) {
                 self.toTop = toTop
@@ -291,9 +309,13 @@ private struct CardRowsHost<Header: View>: View {
             controller.insets = UIEdgeInsets(
                 top: host.safeArea.top, left: host.safeArea.leading,
                 bottom: host.safeArea.bottom, right: host.safeArea.trailing)
-            controller.set(
-                header: AnyView(host.header.environment(\.self, environment)),
-                status: host.status.map { AnyView($0.environment(\.self, environment)) })
+            let look = AnyHashable([host.look, AnyHashable(host.style)])
+            if context.coordinator.look != look {
+                context.coordinator.look = look
+                controller.set(
+                    header: AnyView(host.header.environment(\.self, environment)),
+                    status: host.status.map { AnyView($0.environment(\.self, environment)) })
+            }
             controller.set(rows: host.rows, metrics: host.metrics, style: host.style)
             controller.isShown(isShown)
 
