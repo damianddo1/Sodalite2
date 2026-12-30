@@ -1,11 +1,6 @@
 #if os(tvOS)
 import SwiftUI
 
-/// The switch for the Movies page's new rows, while both versions are being compared.
-enum MoviesRowsTrial {
-    static let key = "test.newMoviesRows"
-}
-
 /// One row of cards as `CardRowsPage` draws it. Plain values, worked out before the row is on screen, so
 /// nothing has to be looked up while it moves.
 struct CardRow: Identifiable, Equatable {
@@ -36,6 +31,8 @@ struct RowCard: Identifiable, Equatable {
     var pills: [String] = []
     var rating: Double?
     var isPlayed = false
+    /// In the picture's place until it is there.
+    var symbol = "film"
     var progress: Progress?
     /// The title for the page behind it and, with `hasMenu`, for the hold menu.
     var item: JellyfinItem?

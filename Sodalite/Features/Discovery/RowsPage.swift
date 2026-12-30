@@ -1,8 +1,8 @@
 #if os(tvOS)
 import SwiftUI
 
-/// A page of rows on Apple TV: Discover, Movies, Shows and a genre's page, with the selected title's
-/// backdrop behind it. The system scrolls it, as it does Home: a page that moved itself fell behind a
+/// Discover's rows on Apple TV, with the selected title's backdrop behind them (Movies, Shows and a
+/// genre's page are a `CardRowsPage`). The system scrolls it, as it does Home: a page that moved itself fell behind a
 /// held or quickly repeated Down, and the focus was lost in rows that were not on screen yet.
 ///
 /// Each row wears `.drawnNearScreen()`. What stands above the first row is `.titlePageSection(.hero)`; focus in it takes the page to its top.

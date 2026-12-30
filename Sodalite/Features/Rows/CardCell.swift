@@ -58,7 +58,7 @@ final class CardCell: UICollectionViewCell {
         picture.layer.borderWidth = 1
         lift.addSubview(picture)
 
-        icon.image = UIImage(systemName: "film", withConfiguration: UIImage.SymbolConfiguration(pointSize: 40))
+        icon.preferredSymbolConfiguration = UIImage.SymbolConfiguration(pointSize: 40)
         icon.tintColor = .tertiaryLabel
         icon.contentMode = .center
         lift.addSubview(icon)
@@ -101,6 +101,7 @@ final class CardCell: UICollectionViewCell {
         lift.frame = CGRect(x: x, y: 0, width: size.width, height: bounds.height)
         picture.frame = CGRect(origin: .zero, size: size)
         icon.frame = picture.frame
+        icon.image = UIImage(systemName: card.symbol)
         titleLabel.isHidden = isTile || isShowAll
         subtitleLabel.isHidden = titleLabel.isHidden
         if !titleLabel.isHidden {

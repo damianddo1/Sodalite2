@@ -99,9 +99,6 @@ struct DiscoveryRowView: View {
     let row: DiscoveryRow
     let onSelect: (DiscoveryEntry) -> Void
     let onOpenList: (DiscoveryListRef) -> Void
-    /// The page this row is on, which its full list is asked for with.
-    var page: DiscoveryStore.PageKind = .discover
-    var onOpenGenre: (String) -> Void = { _ in }
 
     @Environment(\.dependencies) private var dependencies
     @Environment(\.drawsCards) private var drawsCards
@@ -130,9 +127,7 @@ struct DiscoveryRowView: View {
                                 size: metrics.tileSize(cardScale: scale)
                             ) {
                                 if let rowID = tile.rowId {
-                                    onOpenList(list(rowID, title: tile.title))
-                                } else if let genre = tile.genre {
-                                    onOpenGenre(genre)
+                                    onOpenList(DiscoveryListRef(id: rowID, title: tile.title))
                                 }
                             } fallback: {
                                 ArtworkTileSurface()
@@ -164,15 +159,11 @@ struct DiscoveryRowView: View {
         }
     }
 
-    private func list(_ id: String, title: String) -> DiscoveryListRef {
-        DiscoveryListRef(id: id, title: title, type: page.type, genre: page.genre)
-    }
-
     @ViewBuilder
     private var showAll: some View {
         if row.hasMore {
             FocusableCard(
-                action: { onOpenList(list(row.id, title: row.title)) },
+                action: { onOpenList(DiscoveryListRef(id: row.id, title: row.title)) },
                 exposesButtonSemantics: true
             ) { isFocused in
                 ShowAllCard(style: .poster, isFocused: isFocused)

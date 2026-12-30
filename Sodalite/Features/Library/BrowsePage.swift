@@ -35,8 +35,6 @@ struct BrowsePage: View {
     @State private var grid: LibraryGridRef?
     @State private var isPicking = false
 
-    @AppStorage(MoviesRowsTrial.key) private var triesNewRows = false
-
     private struct GenreRef: Identifiable, Hashable {
         let name: String
         var id: String { name }
@@ -62,20 +60,7 @@ struct BrowsePage: View {
     }
 
     var body: some View {
-        Group {
-            if triesNewRows, kind == .movies {
-                newRows
-            } else {
-                RowsPage {
-                    header.titlePageSection(.hero)
-                    if let page {
-                        serviceRows(page)
-                    } else {
-                        localRows
-                    }
-                }
-            }
-        }
+        rows
         .detailCover(item: $selected) { DiscoveryDestination(entry: $0) }
         .detailCover(item: $item) { DetailRouterView(item: $0) }
         .detailCover(item: $list) { DiscoveryGridView(list: $0) }
@@ -132,15 +117,15 @@ struct BrowsePage: View {
         .focusSection()
     }
 
-    // MARK: - The new rows
+    // MARK: - The rows
 
-    private var newRows: some View {
+    private var rows: some View {
         let hasRows = page != nil || local.state == .loaded
         return CardRowsPage(
             source: page.map { .service($0) } ?? .library(hasRows ? local : nil),
-            look: AnyHashable([picksForYou ? "picks" : "", hasRows ? "" : "\(local.state)"]),
+            look: AnyHashable([picksForYou ? "picks" : "", hasRows ? "" : "\(local.state) \(trouble)"]),
             header: header,
-            status: hasRows ? nil : AnyView(localRows)
+            status: hasRows ? nil : AnyView(waiting)
         ) { choice in
             switch choice {
             case .entry(let entry): selected = entry
@@ -153,23 +138,6 @@ struct BrowsePage: View {
         .equatable()
     }
 
-    // MARK: - The service's rows
-
-    private func serviceRows(_ page: DiscoveryScreenPage) -> some View {
-        ForEach(page.rows) { shelf in
-            if let row = shelf.row {
-                DiscoveryRowView(
-                    shelf: shelf, row: row,
-                    onSelect: { selected = $0 },
-                    onOpenList: { open($0) },
-                    page: kind,
-                    onOpenGenre: { genre = GenreRef(name: $0) }
-                )
-                .drawnNearScreen()
-            }
-        }
-    }
-
     /// Two rows of a genre's page exist only there, so their full list is the library's own grid.
     private func open(_ ref: DiscoveryListRef) {
         guard let genre = kind.genre, let order = GenrePageRows.gridSort(for: ref.id) else {
@@ -179,29 +147,17 @@ struct BrowsePage: View {
         grid = LibraryGridRef(tab: tab, genre: genre, sort: order)
     }
 
-    // MARK: - Jellyfin's rows
+    private var trouble: ServerReachability {
+        appState.serverReachability.blockingState(hasContent: false, loadFailedEntirely: true) ?? .unreachable
+    }
 
+    /// In the rows' place while there are none.
     @ViewBuilder
-    private var localRows: some View {
+    private var waiting: some View {
         switch local.state {
-        case .loaded:
-            if !local.genres.isEmpty {
-                genreTiles
-            }
-            ForEach(local.rows) { row in
-                HorizontalMediaRow(
-                    title: "browse.row.topRated",
-                    verbatimTitle: row.kind.title,
-                    items: row.items,
-                    imageURLProvider: { dependencies.jellyfinImageService.posterURL(for: $0) },
-                    onItemSelected: { item = $0 },
-                    onShowAll: row.items.count < LocalBrowseRows.rowLength ? nil : { showAll(row) }
-                )
-                .drawnNearScreen()
-            }
         case .failed:
             ServerUnreachableView(
-                state: appState.serverReachability.blockingState(hasContent: false, loadFailedEntirely: true) ?? .unreachable,
+                state: trouble,
                 serverName: appState.activeServer?.name ?? "",
                 onAddExternalAddress: nil,
                 onRetry: {
@@ -211,35 +167,8 @@ struct BrowsePage: View {
                 onOpenDownloads: dependencies.downloadStore.items.isEmpty ? nil : { appState.requestedTab = .downloads }
             )
             .frame(maxWidth: .infinity, minHeight: 500)
-        case .idle, .loading:
+        case .idle, .loading, .loaded:
             NexusLoader(.page).frame(maxWidth: .infinity, minHeight: 500)
-        }
-    }
-
-    private var genreTiles: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("library.filter.group.genres")
-                .rowTitleStyle()
-                .padding(.leading, leading)
-            RowScrollView(leading: leading, trailing: metrics.rowInset, vertical: metrics.rowVerticalPadding) {
-                LazyHStack(spacing: metrics.itemSpacing) {
-                    ForEach(local.genres) { tile in
-                        ArtworkTile(
-                            title: tile.name,
-                            artworkURL: tile.art.flatMap {
-                                dependencies.jellyfinImageService.backdropURL(for: $0, maxWidth: ImageWidth.wideCard)
-                                    ?? dependencies.jellyfinImageService.posterURL(for: $0, maxWidth: ImageWidth.wideCard)
-                            },
-                            size: metrics.tileSize(cardScale: dependencies.appearancePreferences.cardScale)
-                        ) {
-                            genre = GenreRef(name: tile.name)
-                        } fallback: {
-                            ArtworkTileSurface()
-                        }
-                    }
-                }
-            }
-            .focusSection()
         }
     }
 

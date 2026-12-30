@@ -1,7 +1,8 @@
 #if os(tvOS)
 import SwiftUI
 
-/// The Movies page on the new rows: the same contents, header, light and backdrop as `RowsPage`.
+/// Movies, Shows and a genre's page: a header and rows of cards, drawn by UIKit, with the selected title's
+/// light and backdrop behind them.
 ///
 /// Equal while it shows the same thing: a page switch must not work every card out again.
 struct CardRowsPage<Header: View>: View, Equatable {
@@ -235,6 +236,7 @@ struct RowCardMaker {
             playbackPositionTicks: marks?.playbackPositionTicks
         ).map { RowCard.Progress(fraction: $0, remaining: item.resumeRemainingTicks?.ticksToDurationDisplay) }
         card.item = item
+        if item.type == .series { card.symbol = "tv" }
         return card
     }
 }

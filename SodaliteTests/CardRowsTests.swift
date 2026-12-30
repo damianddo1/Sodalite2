@@ -167,6 +167,25 @@ struct RowCardLightTests {
         """.utf8))
     }
 
+    /// Shows and genre pages: their genre tiles, and the picture a show has before its poster is there.
+    @Test func tilesAndShowsAreDrawnAsWhatTheyAre() throws {
+        let row = try JSONDecoder().decode(DiscoveryRow.self, from: Data("""
+        {"id":"genres","title":"Genres","style":"tiles","total":1,"items":[],
+         "tiles":[{"genre":"Drama","title":"Drama","total":3}]}
+        """.utf8))
+        let shelf = DiscoveryShelf(id: "genres", row: row, items: [], serverID: "s")
+        let tiles = maker.row(shelf, row, showAllID: "all").cards
+        #expect(tiles.map(\.kind) == [.tile])
+        #expect(tiles.first?.title == "Drama")
+
+        let show = try JSONDecoder().decode(DiscoveryRow.self, from: Data("""
+        {"id":"r","title":"Row","style":"poster","total":1,"tiles":[],
+         "items":[{"key":"tv:1","type":"series","title":"One","owned":false,"tmdbId":1,"status":"available"}]}
+        """.utf8))
+        let shows = DiscoveryShelf(id: "r", row: show, items: show.items, serverID: "s")
+        #expect(maker.row(shows, show, showAllID: "all").cards.map(\.symbol) == ["tv"])
+    }
+
     @Test(arguments: ["poster", "ranked"])
     func titlesCarryTheirArtworkAndSeeAllHasNone(style: String) throws {
         let row = try discoveryRow(style)
