@@ -8,6 +8,9 @@ struct FocusableCard<Content: View>: View {
     let action: () -> Void
     var highlightsOnPress = false
     var exposesButtonSemantics = false
+    /// Apple TV only: the card has no `MediaFocusRing`, which otherwise brings the lift's shadow along
+    /// as a finished picture, so the shadow has to be drawn live.
+    var castsLiveShadow = false
     @ViewBuilder let content: (_ isFocused: Bool) -> Content
 
     @Environment(\.drawsCards) private var drawsCards
@@ -37,13 +40,25 @@ struct FocusableCard<Content: View>: View {
             #if os(tvOS)
             .onGeometryChange(for: CGSize.self) { $0.size } action: { if drawsCards { measured.size = $0 } }
             #endif
-            .focusResponse(.card.lifted(width: measured.size.width), isFocused: isHighlighted)
+            .focusResponse(response, isFocused: isHighlighted)
+    }
+
+    private var response: FocusResponse {
+        let lifted = FocusResponse.card.lifted(width: measured.size.width)
+        #if os(tvOS)
+        return castsLiveShadow ? lifted : lifted.flat
+        #else
+        return lifted
+        #endif
     }
 
     @ViewBuilder
     private var card: some View {
         if drawsCards {
             content(isHighlighted)
+                #if os(tvOS)
+                .environment(\.ringCastsShadow, !castsLiveShadow)
+                #endif
         } else {
             let size = measured.size == .zero ? LayoutMetrics.tv.posterSize : measured.size
             Color.clear.frame(width: size.width, height: size.height)
@@ -86,4 +101,19 @@ struct FocusableCard<Content: View>: View {
 extension EnvironmentValues {
     /// False in a row far from the screen: its cards can take the focus but show nothing.
     @Entry var drawsCards = true
+    /// Whether a `MediaFocusRing` also draws the shadow its card lifts over (Apple TV).
+    @Entry var ringCastsShadow = false
+}
+
+extension View {
+    /// The lift of a card that wears a `MediaFocusRing` but has its own button style. On Apple TV the
+    /// ring brings the shadow along as a finished picture.
+    @ViewBuilder
+    func ringedCardLift(isFocused: Bool) -> some View {
+        #if os(tvOS)
+        focusResponse(.card.flat, isFocused: isFocused).environment(\.ringCastsShadow, true)
+        #else
+        focusResponse(.card, isFocused: isFocused)
+        #endif
+    }
 }

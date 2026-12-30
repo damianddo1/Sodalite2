@@ -140,10 +140,8 @@ extension View {
     /// Applies the lift, the shadow and the settle of a focus role in one place, so a control cannot
     /// pick up one half of the gesture and hand-roll the other.
     ///
-    /// The shadow is applied unconditionally, at zero opacity where the role carries none. Every
-    /// site in the app already draws a zero-opacity shadow in its resting state, so this is inert,
-    /// and it keeps one code path instead of a `_ConditionalContent` whose branch would depend on a
-    /// token rather than on state.
+    /// A role without a shadow gets none at all. One at zero opacity is not free: on Apple TV every
+    /// card at rest cost the graphics chip extra passes for a shadow nobody could see.
     /// `pressedScale` is a second gesture and not part of the role: a click shrinks a control that
     /// focus may already have raised. Focus wins where both are true, which is what the call sites
     /// wrote by hand. Passing it here rather than stacking a second `scaleEffect` keeps that, since
@@ -174,13 +172,18 @@ private struct FocusResponseModifier: ViewModifier {
     }
 
     func body(content: Content) -> some View {
-        content
-            .scaleEffect(isFocused ? response.scale : (isPressed ? pressedScale : 1.0))
-            .shadow(
-                color: .black.opacity(isFocused ? (response.shadow?.opacity ?? 0) : 0),
-                radius: response.shadow?.radius ?? 0,
-                y: response.shadow?.y ?? 0
-            )
+        lifted(content)
             .animation(animation, value: isFocused)
+    }
+
+    /// A site's role never changes while it is on screen, so neither does the branch taken here.
+    @ViewBuilder
+    private func lifted(_ content: Content) -> some View {
+        let scaled = content.scaleEffect(isFocused ? response.scale : (isPressed ? pressedScale : 1.0))
+        if let shadow = response.shadow {
+            scaled.shadow(color: .black.opacity(isFocused ? shadow.opacity : 0), radius: shadow.radius, y: shadow.y)
+        } else {
+            scaled
+        }
     }
 }

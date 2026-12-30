@@ -209,7 +209,7 @@ struct TitleBackdrop: View {
         // A poster only lends its colours. Stretched over the screen it would be a blur.
         var light: ArtworkLight?
         if url == nil, let posterURL { light = await ArtworkReadings.reading(of: [posterURL], card: nil)?.light }
-        let made = await HomeBackdropPicture.make(art: url, light: light)
+        let made = await HomeBackdropPicture.make(art: url, light: light, opens: true)
         guard !Task.isCancelled else { return }
         onLight(made.light)
         if picture != nil, shownURL == url {

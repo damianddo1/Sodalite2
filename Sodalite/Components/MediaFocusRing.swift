@@ -31,6 +31,7 @@ struct MediaFocusRing<Shape: InsettableShape>: View {
 
     #if os(tvOS)
     @Environment(\.artworkLight) private var light
+    @Environment(\.ringCastsShadow) private var castsShadow
     /// Mostly white, with about a third of the artwork's own colour.
     private var color: Color { light.one.overWhite(0.35) }
     #else
@@ -38,7 +39,22 @@ struct MediaFocusRing<Shape: InsettableShape>: View {
     private var color: Color { appearanceTheme.palette.focus.color }
     #endif
 
+    @ViewBuilder
     var body: some View {
+        #if os(tvOS)
+        if let rectangle = shape as? RoundedRectangle {
+            PreparedFocusRing(
+                radius: rectangle.cornerSize.width, outset: Self.outset, color: color,
+                castsShadow: castsShadow, isFocused: isFocused)
+        } else {
+            drawn
+        }
+        #else
+        drawn
+        #endif
+    }
+
+    private var drawn: some View {
         shape
             .strokeBorder(
                 color,
@@ -92,3 +108,112 @@ extension View {
         focusStroke(RoundedRectangle(cornerRadius: cornerRadius), isFocused: isFocused)
     }
 }
+
+#if os(tvOS)
+/// The ring, its halo and the shadow under the lifted card as finished pictures, and nothing at all on a
+/// card without the focus. Live, each card on screen cost the graphics chip about three extra passes on
+/// every frame, for shadows that only one of them showed.
+private struct PreparedFocusRing: View {
+    let radius: CGFloat
+    let outset: CGFloat
+    let color: Color
+    let castsShadow: Bool
+    let isFocused: Bool
+
+    var body: some View {
+        Color.clear
+            .overlay {
+                if isFocused {
+                    ZStack {
+                        if castsShadow { FocusRingPicture(kind: .shadow, radius: radius, color: .black) }
+                        // A new picture for a new colour, so that one fades into the other.
+                        FocusRingPicture(kind: .ring, radius: radius, color: color)
+                            .id(color)
+                            .transition(.opacity)
+                    }
+                    .padding(-(outset + FocusRingPicture.margin))
+                    .transition(.opacity)
+                }
+            }
+            .animation(FocusResponse.card.animation, value: isFocused)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+}
+
+/// One stretchable picture around a rounded rectangle of any size. Stretched by the graphics chip, like
+/// the top bar's droplet.
+struct FocusRingPicture: UIViewRepresentable {
+    enum Kind: Hashable { case ring, shadow }
+
+    let kind: Kind
+    let radius: CGFloat
+    let color: Color
+
+    /// Room for the halo and the shadow around the shape.
+    static let margin: CGFloat = 48
+    /// From the corner's end to where the edge looks the same all along.
+    private static let settle: CGFloat = 27
+    private struct Key: Hashable {
+        let kind: Kind
+        let radius: CGFloat
+    }
+    private static var known: [Key: UIImage] = [:]
+
+    func makeUIView(context: Context) -> UIImageView {
+        let view = UIImageView()
+        view.contentMode = .scaleToFill
+        view.isUserInteractionEnabled = false
+        view.image = Self.picture(kind, radius: radius)
+        return view
+    }
+
+    func updateUIView(_ view: UIImageView, context: Context) {
+        view.tintColor = UIColor(color)
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: UIImageView, context: Context) -> CGSize? {
+        proposal.replacingUnspecifiedDimensions()
+    }
+
+    static func picture(_ kind: Kind, radius: CGFloat) -> UIImage? {
+        let key = Key(kind: kind, radius: radius)
+        if let picture = known[key] { return picture }
+        let side = 2 * (radius + settle) + 2
+        let renderer = ImageRenderer(content: Art(kind: kind, radius: radius)
+            .frame(width: side, height: side)
+            .padding(margin))
+        renderer.scale = 2
+        let cap = margin + radius + settle
+        let picture = renderer.uiImage?
+            .resizableImage(withCapInsets: UIEdgeInsets(top: cap, left: cap, bottom: cap, right: cap), resizingMode: .stretch)
+            .withRenderingMode(.alwaysTemplate)
+        known[key] = picture
+        return picture
+    }
+
+    private struct Art: View {
+        let kind: Kind
+        let radius: CGFloat
+
+        var body: some View {
+            let shape = RoundedRectangle(cornerRadius: radius)
+            switch kind {
+            case .ring:
+                shape.strokeBorder(.white, lineWidth: MediaFocusRing<RoundedRectangle>.outset)
+                    .shadow(color: .white.opacity(0.32), radius: 9)
+            case .shadow:
+                // Cut out under the card, so it can lie over the artwork with the ring. A little
+                // smaller than the role says: it grows with the card.
+                if let shadow = FocusResponse.card.shadow {
+                    let growth = (1 + FocusResponse.card.scale) / 2
+                    shape.fill(.black)
+                        .shadow(color: .black.opacity(shadow.opacity), radius: shadow.radius / growth, y: shadow.y / growth)
+                        .overlay { shape.fill(.black).blendMode(.destinationOut) }
+                        .compositingGroup()
+                }
+            }
+        }
+    }
+}
+#endif

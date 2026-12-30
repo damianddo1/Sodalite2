@@ -213,15 +213,17 @@ struct TopBarCorner: View {
     var body: some View {
         HStack(spacing: 18) {
             TimelineView(.everyMinute) { context in
-                Text(context.date, format: .dateTime.hour().minute())
-                    .font(AppType.clock)
-                    .monospacedDigit()
-                    .foregroundStyle(.white.opacity(0.78))
+                if let clock = TopBarShadows.clock(context.date.formatted(.dateTime.hour().minute())) {
+                    Image(uiImage: clock).padding(-TopBarShadows.margin)
+                }
             }
             .accessibilityHidden(true)
             if let user = appState.activeUser {
                 let avatar = SidebarProfileAvatar(user: user)
                     .frame(width: TopBarMetrics.avatarDiameter, height: TopBarMetrics.avatarDiameter)
+                    .background {
+                        if let shadow = TopBarShadows.avatar { Image(uiImage: shadow) }
+                    }
                 if switchesProfiles {
                     avatar
                         .overlay {
@@ -241,8 +243,39 @@ struct TopBarCorner: View {
                 }
             }
         }
-        .shadow(color: .black.opacity(0.4), radius: 6)
         .frame(height: TopBarMetrics.barHeight)
+    }
+}
+
+/// The corner's soft shadows as finished pictures. The bar is on screen all the time, and drawn live they
+/// took six passes of the graphics chip on every frame of every page.
+@MainActor
+enum TopBarShadows {
+    static let margin: CGFloat = 20
+    private static var shown: (text: String, picture: UIImage?)?
+
+    static func clock(_ text: String) -> UIImage? {
+        if let shown, shown.text == text { return shown.picture }
+        let picture = render(Text(verbatim: text)
+            .font(AppType.clock)
+            .monospacedDigit()
+            .foregroundStyle(.white.opacity(0.78))
+            .shadow(color: .black.opacity(0.4), radius: 6))
+        shown = (text, picture)
+        return picture
+    }
+
+    /// Only what falls outside the round picture it lies behind.
+    static let avatar = render(Circle()
+        .frame(width: TopBarMetrics.avatarDiameter, height: TopBarMetrics.avatarDiameter)
+        .shadow(color: .black.opacity(0.4), radius: 6)
+        .overlay { Circle().blendMode(.destinationOut) }
+        .compositingGroup())
+
+    private static func render(_ view: some View) -> UIImage? {
+        let renderer = ImageRenderer(content: view.padding(margin).fixedSize())
+        renderer.scale = 2
+        return renderer.uiImage
     }
 }
 #endif

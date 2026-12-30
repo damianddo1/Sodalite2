@@ -31,7 +31,7 @@ struct HomeBackdrop: View {
 
     @Environment(\.dependencies) private var dependencies
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    /// Oldest first. Every layer is opaque, so the newest simply fades in over the rest.
+    /// Oldest first, never more than two: the one shown and the one fading in over it.
     @State private var layers: [Layer] = []
 
     private var request: Request {
@@ -69,8 +69,15 @@ struct HomeBackdrop: View {
             await HomeBackdropPicture.load(url, auth: ImageAuth.snapshot(dependencies.sessionRegistry))
         }
         guard !Task.isCancelled else { return }
-        let picture = await HomeBackdropPicture.make(art: request.art, light: request.light)
+        // Only the banner is ever seen in full: a selected title's art always stands back.
+        let picture = await HomeBackdropPicture.make(
+            art: request.art, light: request.light, opens: request.light == nil || !isDeep)
+        // A title picked during a fade waits for its end, and only the last one picked is shown.
+        for _ in 0..<30 where layers.count > 1 && !Task.isCancelled {
+            try? await Task.sleep(for: .milliseconds(40))
+        }
         guard !Task.isCancelled else { return }
+        if layers.count > 1 { layers.removeFirst(layers.count - 1) }
         onLight(picture.light)
         let layer = Layer(request: request, picture: picture)
         withAnimation(.easeInOut(duration: reduceMotion ? 0.2 : 0.6)) {
@@ -87,32 +94,37 @@ struct HomeBackdropLayer: View {
     let isDeep: Bool
 
     var body: some View {
+        // Both are opaque, so at rest the screen draws one. One laid over the other in part is exactly
+        // the art at a strength in between.
         ZStack {
-            Color(cgColor: HomeBackdrop.base)
-            if let art = picture.art {
-                Image(decorative: art, scale: 1)
-                    .resizable()
-                    .opacity(isDeep ? 0.16 : 1)
-                    .animation(.easeInOut(duration: 0.5), value: isDeep)
+            if let open = picture.open {
+                Image(decorative: open, scale: 1).resizable()
             }
-            if let pools = picture.pools {
-                Image(decorative: pools, scale: 1)
+            if let deep = picture.deep {
+                Image(decorative: deep, scale: 1)
                     .resizable()
-                    .interpolation(.high)
+                    .opacity(isDeep || picture.open == nil ? 1 : 0)
+                    .animation(.easeInOut(duration: 0.5), value: isDeep)
             }
         }
     }
 }
 
-/// One title's page, finished off the main thread: the art with its fades already in it, and the
-/// colour pools. Two pictures to blend instead of seven full-screen gradients.
+/// One title's page, finished off the main thread: ground, art, fades and colour pools in one opaque
+/// picture. Blended live, the three screen-sized layers of each title were most of what the Apple TV's
+/// graphics chip had to do, and after some twelve seconds without a rest it fell far behind.
 nonisolated struct HomeBackdropPicture: @unchecked Sendable {
-    let art: CGImage?
-    let pools: CGImage?
+    /// The art at full strength, where the page has a place that shows it so.
+    let open: CGImage?
+    /// The art standing back behind the rows.
+    let deep: CGImage?
     let light: ArtworkLight
 
+    /// How much of the art is left behind the rows.
+    static let deepStrength: CGFloat = 0.16
     private static let size = CGSize(width: 1920, height: 1080)
-    private static let poolSize = CGRect(x: 0, y: 0, width: 240, height: 135)
+    /// About one step of 8 bits. The filter's own default is some twelve, which shows as grain.
+    private static let ditherIntensity = 0.006
     private static let space = CGColorSpace(name: CGColorSpace.sRGB)!
     private static let context = CIContext(options: [
         .workingColorSpace: space, .workingFormat: CIFormat.RGBAh.rawValue, .cacheIntermediates: false,
@@ -131,24 +143,34 @@ nonisolated struct HomeBackdropPicture: @unchecked Sendable {
     }
 
     @concurrent
-    static func make(art url: URL?, light known: ArtworkLight?) async -> HomeBackdropPicture {
+    static func make(art url: URL?, light known: ArtworkLight?, opens: Bool) async -> HomeBackdropPicture {
         let source = url.flatMap { ImageCache.shared.image(for: $0)?.cgImage }
-        let light = known ?? source.map(ArtworkLight.read) ?? .neutral
-        return HomeBackdropPicture(art: source.flatMap(shaded), pools: pools(light), light: light)
+        return make(source: source, light: known ?? source.map(ArtworkLight.read) ?? .neutral, opens: opens)
+    }
+
+    static func make(source: CGImage?, light: ArtworkLight, opens: Bool) -> HomeBackdropPicture {
+        let art = source.flatMap(shaded)
+        return HomeBackdropPicture(
+            open: opens ? finished(art, strength: 1, light: light) : nil,
+            deep: finished(art, strength: deepStrength, light: light), light: light)
     }
 
     /// The same page at a sixth of the size, for one that is covered by another: enough to come back
     /// to, at a thirty-sixth of the memory.
     @concurrent
     func thumbnail() async -> HomeBackdropPicture {
-        let small = CGSize(width: Self.size.width / 6, height: Self.size.height / 6)
-        guard let art, art.width > Int(small.width), let context = CGContext(
+        HomeBackdropPicture(open: Self.small(open), deep: Self.small(deep), light: light)
+    }
+
+    private static func small(_ picture: CGImage?) -> CGImage? {
+        let small = CGSize(width: size.width / 6, height: size.height / 6)
+        guard let picture, picture.width > Int(small.width), let context = CGContext(
             data: nil, width: Int(small.width), height: Int(small.height), bitsPerComponent: 8, bytesPerRow: 0,
-            space: Self.space, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
-        ) else { return self }
+            space: space, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
+        ) else { return picture }
         context.interpolationQuality = .medium
-        context.draw(art, in: CGRect(origin: .zero, size: small))
-        return HomeBackdropPicture(art: context.makeImage(), pools: pools, light: light)
+        context.draw(picture, in: CGRect(origin: .zero, size: small))
+        return context.makeImage()
     }
 
     /// The art fading out toward the bottom and the left, with a little shade under the bar.
@@ -181,8 +203,24 @@ nonisolated struct HomeBackdropPicture: @unchecked Sendable {
         (0.62, 1.18, 0.74 * 0.70, 0.62 * 0.70, true),
     ]
 
-    private static func pools(_ light: ArtworkLight) -> CGImage? {
-        var result = CIImage(color: .clear).cropped(to: poolSize)
+    /// Everything in one, worked out in half floats and dithered on the way down to 8 bits: the pools
+    /// are long and dark, and would show as bands on a large TV.
+    private static func finished(_ art: CGImage?, strength: CGFloat, light: ArtworkLight) -> CGImage? {
+        let page = CGRect(origin: .zero, size: size)
+        var result = CIImage(color: CIColor(cgColor: HomeBackdrop.base)).cropped(to: page)
+        if let art {
+            result = CIImage(cgImage: art)
+                .applyingFilter("CIColorMatrix", parameters: ["inputAVector": CIVector(x: 0, y: 0, z: 0, w: strength)])
+                .composited(over: result)
+        }
+        result = pools(light, over: result, page: page)
+            .applyingFilter("CIDither", parameters: ["inputIntensity": ditherIntensity])
+            .cropped(to: page)
+        return context.createCGImage(result, from: page, format: .RGBX8, colorSpace: space)
+    }
+
+    private static func pools(_ light: ArtworkLight, over ground: CIImage, page: CGRect) -> CIImage {
+        var result = ground
         for pool in layout {
             let tone = pool.usesFirst ? light.one : light.two
             guard let lit = CIColor(red: tone.red, green: tone.green, blue: tone.blue, alpha: 0.5, colorSpace: space),
@@ -193,11 +231,11 @@ nonisolated struct HomeBackdropPicture: @unchecked Sendable {
                   ])?.outputImage
             else { continue }
             let placed = CGAffineTransform(
-                translationX: pool.x * poolSize.width, y: (1 - pool.y) * poolSize.height
-            ).scaledBy(x: pool.width * poolSize.width / 100, y: pool.height * poolSize.height / 100)
-            result = circle.transformed(by: placed).composited(over: result).cropped(to: poolSize)
+                translationX: pool.x * page.width, y: (1 - pool.y) * page.height
+            ).scaledBy(x: pool.width * page.width / 100, y: pool.height * page.height / 100)
+            result = circle.transformed(by: placed).composited(over: result).cropped(to: page)
         }
-        return context.createCGImage(result, from: poolSize, format: .RGBAh, colorSpace: space)
+        return result
     }
 }
 #endif

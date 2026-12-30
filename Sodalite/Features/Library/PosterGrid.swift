@@ -131,7 +131,7 @@ struct PosterGrid<Card: View>: View {
                             .background(alignment: .top) {
                                 RoundedRectangle(cornerRadius: ArtworkCorner.radius).fill(.black).padding(-6)
                             }
-                            .focusResponse(.card, isFocused: true)
+                            .ringedCardLift(isFocused: true)
                     } else {
                         Color.clear
                     }

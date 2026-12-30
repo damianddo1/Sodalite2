@@ -1356,7 +1356,7 @@ struct GridCardButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         // Stroke drawn inside MediaCard (poster only), keeping the title below outside the outline.
         configuration.label
-            .focusResponse(.card, isFocused: isFocused)
+            .ringedCardLift(isFocused: isFocused)
     }
 }
 

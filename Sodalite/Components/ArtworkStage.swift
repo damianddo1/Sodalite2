@@ -97,11 +97,17 @@ final class ArtworkStage {
         selection = Selection(card: card, source: source, light: reading.light)
         guard let image = reading.glow else { return }
         for glow in glows where glow.id != card { glow.isOn = false }
+        // One glow and the one it takes over from: each covers most of the screen.
+        if let last = glows.last(where: { $0.id != card })?.id {
+            glows.removeAll { $0.id != card && $0.id != last }
+        }
         if let existing = glows.first(where: { $0.id == card }) {
             existing.center = CGPoint(x: frame.midX, y: frame.midY)
             existing.isOn = true
         } else {
-            glows.append(Glow(id: card, image: image, card: size, center: CGPoint(x: frame.midX, y: frame.midY)))
+            let glow = Glow(id: card, image: image, card: size, center: CGPoint(x: frame.midX, y: frame.midY))
+            glow.isOn = true
+            glows.append(glow)
         }
     }
 
@@ -255,10 +261,8 @@ private struct GlowView: View {
             .opacity(glow.isOn && hasAppeared ? 0.95 : 0)
             .animation(.linear(duration: ArtworkLightTiming.glow), value: glow.isOn && hasAppeared)
             .offset(x: glow.center.x - width / 2, y: glow.center.y - height / 2)
-            .onAppear {
-                hasAppeared = true
-                glow.isOn = true
-            }
+            // Only this: switched on here, a glow whose card had already been left stayed for good.
+            .onAppear { hasAppeared = true }
     }
 }
 #endif

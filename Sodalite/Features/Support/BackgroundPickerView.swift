@@ -63,7 +63,8 @@ struct BackgroundPickerView: View {
                         FocusableCard(
                             action: { select(style) },
                             highlightsOnPress: true,
-                            exposesButtonSemantics: true
+                            exposesButtonSemantics: true,
+                            castsLiveShadow: true
                         ) { focused in
                             BackgroundStyleTile(
                                 style: style,

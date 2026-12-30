@@ -124,7 +124,8 @@ struct AccentColorPickerView: View {
                                     preferences.accentChoice = preset
                                 }
                             },
-                            exposesButtonSemantics: true
+                            exposesButtonSemantics: true,
+                            castsLiveShadow: true
                         ) { focused in
                             AccentPresetTile(
                                 preset: preset,

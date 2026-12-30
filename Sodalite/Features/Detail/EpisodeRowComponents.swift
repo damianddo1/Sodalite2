@@ -67,7 +67,7 @@ struct EpisodeCardButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         // Stroke drawn inside EpisodeLandscapeCard so it hugs the thumbnail only, not the caption below.
         configuration.label
-            .focusResponse(.card, isFocused: isFocused)
+            .ringedCardLift(isFocused: isFocused)
     }
 }
 
