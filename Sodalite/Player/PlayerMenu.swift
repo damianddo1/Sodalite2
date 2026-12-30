@@ -65,21 +65,19 @@ extension PlayerViewModel {
         if case .menu(let menu) = trackDropdown { menu } else { nil }
     }
 
-    /// What the open menu takes from the right edge, with some air, so subtitles can make room.
-    var menuClearance: CGFloat { menu.map { $0.width + 120 } ?? 0 }
-
     // MARK: - What each page lists
 
     var menuRows: [PlayerMenuRow] { menu.map { menuRows(on: $0.page) } ?? [] }
 
+    /// The options of a list of tracks come first: under it, a file with forty languages hides them.
     func menuRows(on page: PlayerMenu.Page) -> [PlayerMenuRow] {
         switch page {
         case .subtitles:
-            [.subtitlesOff] + menuSubtitleStreams.map { .subtitle($0.index) } + [.style]
-                + (supportsSubtitleSearch ? [.searchOnline] : [])
+            [.style] + (supportsSubtitleSearch ? [.searchOnline] : [])
+                + [.subtitlesOff] + menuSubtitleStreams.map { .subtitle($0.index) }
         case .style: styleRows
         case .secondSubtitle: [.secondOff] + secondarySubtitleCandidates.map { .second($0.index) }
-        case .audio: displayAudioTracks.map { .audio($0.id) } + (supportsAudioShaping ? [.sound] : [])
+        case .audio: (supportsAudioShaping ? [.sound] : []) + displayAudioTracks.map { .audio($0.id) }
         case .sound: [.nightMode, .dialogue, .speakers, .audioDelay]
         case .more(.episodes): seasonEpisodes.indices.map { .episode($0) }
         case .more(.chapters): chapters.indices.map { .chapter($0) }
@@ -149,6 +147,12 @@ extension PlayerViewModel {
             .map(\.element.index)
     }
 
+    /// How many rows above the tracks of a list are options.
+    static func optionCount(in rows: [PlayerMenuRow], on page: PlayerMenu.Page) -> Int {
+        guard page == .subtitles || page == .audio else { return 0 }
+        return rows.prefix { $0.isLink || $0 == .searchOnline }.count
+    }
+
     // MARK: - Opening and leaving
 
     func openMenu(_ page: PlayerMenu.Page) {
@@ -164,7 +168,7 @@ extension PlayerViewModel {
     /// Where a page opens: on what is picked or playing.
     private func menuEntryRow(on page: PlayerMenu.Page) -> Int {
         let current: PlayerMenuRow? = switch page {
-        case .subtitles: activeSubtitleIndex.map { .subtitle($0) }
+        case .subtitles: activeSubtitleIndex.map { .subtitle($0) } ?? .subtitlesOff
         case .secondSubtitle: activeSecondarySubtitleIndex.map { .second($0) }
         case .audio: activeAudioIndex.map { .audio($0) }
         case .more(.episodes): seasonEpisodes.firstIndex { $0.id == item.id }.map { .episode($0) }
@@ -172,7 +176,8 @@ extension PlayerViewModel {
         case .quality: pickerQualities.firstIndex(of: displayedStreamingQuality).map { .rung($0) }
         default: nil
         }
-        return current.flatMap { menuRows(on: page).firstIndex(of: $0) } ?? 0
+        let rows = menuRows(on: page)
+        return current.flatMap { rows.firstIndex(of: $0) } ?? Self.optionCount(in: rows, on: page)
     }
 
     /// One step: a page returns to the row it was opened from, a menu closes.
@@ -234,6 +239,30 @@ extension PlayerViewModel {
     func holdInMenu(direction: Int) {
         guard let menu, let index = menu.row, menuRows.indices.contains(index), menuRows[index] == .timing else { return }
         stepSubtitleOffset(by: direction * 9)
+    }
+
+    /// Whether left or right still leads somewhere, so an arrow is drawn only where it does.
+    func canChange(_ row: PlayerMenuRow, by step: Int) -> Bool {
+        func fits<T: CaseIterable & Equatable>(_ value: T) -> Bool where T.AllCases == [T] {
+            T.allCases.indices.contains((T.allCases.firstIndex(of: value) ?? 0) + step)
+        }
+        switch row {
+        case .size: return fits(preferences.subtitleFontSize)
+        case .color: return fits(preferences.subtitleColor)
+        case .background: return fits(preferences.subtitleBackground)
+        case .font: return fits(preferences.subtitleFont)
+        case .weight: return fits(preferences.subtitleWeight)
+        case .position: return fits(preferences.subtitleVerticalPosition)
+        case .timing: return SubtitleOffset.stepped(itemSubtitleOffset, by: step) != itemSubtitleOffset
+        case .zoom: return fits(pictureMode)
+        case .speed: return Self.speedOptions.indices.contains(activeSpeedIndex + step)
+        case .speakers: return fits(preferences.speakerLayout)
+        case .dialogue: return fits(preferences.dialogueBoost)
+        case .nightMode: return fits(preferences.nightMode)
+        case .audioDelay:
+            return AudioDelay.stepped(preferences.audioDelayMilliseconds, by: step) != preferences.audioDelayMilliseconds
+        default: return false
+        }
     }
 
     private func change(_ row: PlayerMenuRow, by steps: Int, wraps: Bool = false) {

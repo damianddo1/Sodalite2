@@ -189,7 +189,7 @@ struct PlayerOverlayView: View {
                 }
             }
             .animation(controlsOverlayVisible
-                       ? .easeInOut(duration: 0.3)
+                       ? (viewModel.isQuietTransport ? .easeOut(duration: 0.15) : .easeInOut(duration: 0.3))
                        : .linear(duration: ControlScrimLayer.fadeOutDuration),
                        value: controlsOverlayVisible)
             #else
@@ -314,7 +314,7 @@ struct PlayerOverlayView: View {
         #endif
         .animation(.easeInOut(duration: 0.3), value: viewModel.isLoading)
         .animation(.easeInOut(duration: 0.3), value: viewModel.showsConnectionNotice)
-        .animation(.easeInOut(duration: 0.3), value: viewModel.showControls)
+        .animation(viewModel.isQuietTransport ? .easeOut(duration: 0.15) : .easeInOut(duration: 0.3), value: viewModel.showControls)
         .animation(.easeInOut(duration: 0.3), value: viewModel.showNextEpisodeOverlay)
         .animation(.easeInOut(duration: 0.25), value: viewModel.activeSkipSegment)
         .animation(.easeInOut(duration: 0.25), value: viewModel.showStatsOverlay)
@@ -905,8 +905,6 @@ struct PlayerOverlayView: View {
                     // Clock values (progress/currentTime/remainingTime/isScrubbing/scrubTime) are read
                     // inside TransportBar from this view model, so they don't re-evaluate the parent body.
                     viewModel: viewModel,
-                    controlsFocus: viewModel.controlsFocus,
-                    isMenuOpen: viewModel.isDropdownOpen,
                     skipSegmentLabel: viewModel.activeSkipSegment?.kind.buttonLabel,
                     nextEpisodeLabel: viewModel.nextEpisode.map { nextEpisodeLabel(for: $0) } ?? "",
                     nextEpisodeCountdownProgress: NextEpisodeCountdown.ringTarget(

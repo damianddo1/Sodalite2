@@ -14,8 +14,6 @@ struct TransportBar: View {
     // than passed down as scalars, so the parent PlayerOverlayView body does not re-evaluate every tick
     // while the controls are visible; only this transport bar does. (perf: observation altitude)
     let viewModel: PlayerViewModel
-    let controlsFocus: PlayerViewModel.ControlsFocus
-    let isMenuOpen: Bool
     /// Label of the skippable segment (intro or recap) at the leftmost slot, nil when there is nothing
     /// to skip; the floating glass version is suppressed while the transport is open.
     let skipSegmentLabel: String?
@@ -46,7 +44,8 @@ struct TransportBar: View {
                 PlayerBarTitle(lines: PlayerBarLines(item: viewModel.item, spoilerPolicy: viewModel.spoilerPolicy))
                 Spacer(minLength: 40)
 
-                buttons
+                // The focus is read in here only, so moving it redraws the buttons and nothing around them.
+                PlayerBarScope { buttons }
             }
             .padding(.bottom, PlayerBarMetrics.titleGap)
             .opacity(viewModel.isSeekBrowsing ? 0 : 1)
@@ -59,9 +58,6 @@ struct TransportBar: View {
         .padding(.horizontal, PlayerBarMetrics.marginX)
         .padding(.bottom, PlayerBarMetrics.marginBottom)
         .animation(.easeInOut(duration: 0.2), value: viewModel.isSeekBrowsing)
-        // Quick, and fastest at the start: a film leaves the interface 24 pictures a second.
-        .animation(.easeOut(duration: 0.13), value: controlsFocus)
-        .animation(.easeOut(duration: 0.17), value: isMenuOpen)
     }
     #endif
 
@@ -104,8 +100,8 @@ struct TransportBar: View {
     private var buttons: some View {
         PlayerBarButtonRow(
             order: controlsOrder,
-            focus: controlsFocus,
-            isMenuOpen: isMenuOpen,
+            focus: viewModel.controlsFocus,
+            isMenuOpen: viewModel.isDropdownOpen,
             light: viewModel.artworkLight,
             skipLabel: skipSegmentLabel ?? "",
             nextLabel: nextEpisodeLabel,
@@ -113,13 +109,15 @@ struct TransportBar: View {
         )
         .equatable()
         .overlay(alignment: .bottomTrailing) {
-            if isMenuOpen {
+            if viewModel.isDropdownOpen {
                 PlayerMenuPanel(viewModel: viewModel, episodeImageURL: episodeImageURL)
                     .padding(.bottom, PlayerBarMetrics.button + PlayerBarMetrics.menuGap)
-                    // Out of the button it belongs to.
-                    .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .bottomTrailing)))
+                    // There at once: a film leaves the interface 24 pictures a second, so even a quick
+                    // fade in is three pictures late.
+                    .transition(.asymmetric(insertion: .identity, removal: .opacity))
             }
         }
+        .animation(viewModel.isDropdownOpen ? nil : .easeOut(duration: 0.12), value: viewModel.isDropdownOpen)
     }
     #endif
 }

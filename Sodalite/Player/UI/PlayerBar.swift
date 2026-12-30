@@ -116,7 +116,7 @@ struct PlayerBarTrack: View {
             .background { Capsule().fill(.white.opacity(0.07)) }
             .overlay { PlayerBarTrackRim() }
             .frame(height: geo.size.height)
-            .animation(.easeOut(duration: 0.13), value: isActive)
+            .animation(isActive ? nil : .easeOut(duration: 0.12), value: isActive)
             .animation(.smooth(duration: 0.2), value: browse != nil)
         }
         .frame(height: PlayerBarMetrics.trackRow)
@@ -219,6 +219,8 @@ struct PlayerBarButtonRow: View, Equatable {
                     .scaleEffect(focus == button ? (button == .skipSegmentButton ? 1.08 : 1.2) : 1)
                     .padding(.trailing, isAction(button) && button != order.last
                         ? PlayerBarMetrics.actionGap - PlayerBarMetrics.buttonGap : 0)
+                    // The button reached lights up at once; only the one left behind fades.
+                    .animation(focus == button ? nil : .easeOut(duration: 0.12), value: focus == button)
                     .transition(.opacity)
             }
         }

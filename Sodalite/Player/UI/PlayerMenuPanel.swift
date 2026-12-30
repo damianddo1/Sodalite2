@@ -30,7 +30,6 @@ struct PlayerMenuPanel: View {
         }
         .clipShape(Self.shape)
         .foregroundStyle(.white)
-        .animation(.easeOut(duration: 0.15), value: menu?.page)
         .onChange(of: viewModel.menu, initial: true) { _, new in if let new { lastMenu = new } }
         .task { await warmEpisodes() }
     }
@@ -48,7 +47,7 @@ struct PlayerMenuPanel: View {
                     .padding(.bottom, 16)
                     .frame(maxWidth: .infinity)
             } else {
-                Text(title(menu.page))
+                Text(Self.title(menu.page))
                     .font(AppType.font(size: 34, weight: 660))
                     .tracking(-0.5)
                     .padding(EdgeInsets(top: 10, leading: 22, bottom: 12, trailing: 22))
@@ -56,40 +55,44 @@ struct PlayerMenuPanel: View {
             switch menu.page {
             case .more(.episodes), .more(.chapters):
                 PlayerMenuWindow(rows: rows, focus: menu.row, rowHeight: Self.cardHeight, visible: 4) { row, isFocused in
-                    card(row, isFocused: isFocused)
+                    PlayerMenuPictureRow(viewModel: viewModel, row: row, isFocused: isFocused,
+                                         episodeImageURL: episodeImageURL)
+                        .equatable()
                 }
                 .id(menu.page == .more(.episodes))
             case .more(.info):
                 info
                 line
-                text(.technical, isFocused: menu.row == 0)
+                text(.technical, on: menu.page, isFocused: menu.row == 0)
             default:
-                // The doors to other pages stay in place under a list that scrolls.
-                let doors = rows.reversed().prefix { $0.isLink || $0 == .searchOnline }.count
-                let isTracks = menu.page == .subtitles || menu.page == .audio
-                let listed = isTracks ? Array(rows.dropLast(doors)) : rows
-                PlayerMenuWindow(rows: listed, focus: menu.row, rowHeight: Self.rowHeight,
-                                 visible: isTracks ? 9 - doors - 1 : 9) { row, isFocused in
-                    text(row, isFocused: isFocused)
-                }
-                if isTracks, doors > 0 {
-                    line
-                    ForEach(Array(rows.enumerated()).suffix(doors), id: \.element) { index, row in
-                        text(row, isFocused: menu.row == index)
+                // The options stay in place above a list that scrolls.
+                let options = PlayerViewModel.optionCount(in: rows, on: menu.page)
+                if options > 0 {
+                    ForEach(Array(rows.prefix(options).enumerated()), id: \.element) { index, row in
+                        text(row, on: menu.page, isFocused: menu.row == index)
                     }
+                    line
+                }
+                PlayerMenuWindow(rows: Array(rows.dropFirst(options)),
+                                 focus: menu.row.flatMap { $0 < options ? nil : $0 - options },
+                                 rowHeight: Self.rowHeight,
+                                 visible: options > 0 ? 9 - options - 1 : 9) { row, isFocused in
+                    text(row, on: menu.page, isFocused: isFocused)
                 }
             }
         }
-        // A new page fades in over the old one; it never slides through it.
         .id(menu.page)
-        .transition(.opacity)
+    }
+
+    private func text(_ row: PlayerMenuRow, on page: PlayerMenu.Page, isFocused: Bool) -> some View {
+        PlayerMenuTrackRow(viewModel: viewModel, row: row, page: page, isFocused: isFocused).equatable()
     }
 
     private var line: some View {
         Rectangle().fill(.white.opacity(0.15)).frame(height: 1.5).padding(.horizontal, 22).padding(.vertical, 13)
     }
 
-    private func title(_ page: PlayerMenu.Page) -> String {
+    static func title(_ page: PlayerMenu.Page) -> String {
         switch page {
         case .subtitles: String(localized: "player.subtitles", defaultValue: "Subtitles")
         case .style: String(localized: "player.menu.style", defaultValue: "Style and Timing")
@@ -99,119 +102,6 @@ struct PlayerMenuPanel: View {
         case .quality: String(localized: "player.menu.quality", defaultValue: "Quality")
         case .more: ""
         }
-    }
-
-    // MARK: - Text rows
-
-    private func text(_ row: PlayerMenuRow, isFocused: Bool) -> some View {
-        var view = PlayerMenuTextRow(title: "", isFocused: isFocused, isLink: row.isLink, isValue: row.isValue)
-        fill(&view, row)
-        return view.equatable()
-    }
-
-    private func fill(_ view: inout PlayerMenuTextRow, _ row: PlayerMenuRow) {
-        let prefs = viewModel.preferences
-        func key(_ key: String) -> String { String(localized: String.LocalizationValue(key)) }
-        func pick(_ name: String, _ detail: String?, _ isOn: Bool) {
-            view.title = name; view.detail = detail; view.isPicked = isOn
-        }
-        func value(_ name: String, _ value: String) { view.title = name; view.value = value }
-        func subtitle(_ index: Int, isOn: Bool) {
-            guard let stream = viewModel.subtitleStreams.first(where: { $0.index == index }) else { return }
-            let parts = TrackDisplayFormatter.subtitleParts(for: stream)
-            let hint = view.isFocused && stream.isExternal == true && viewModel.menu?.page == .subtitles
-            pick(parts.name, hint ? key("player.subtitle.delete.hint") : parts.detail, isOn)
-        }
-        switch row {
-        case .subtitlesOff: pick(key("player.subtitles.off"), nil, viewModel.activeSubtitleIndex == nil)
-        case .subtitle(let index): subtitle(index, isOn: index == viewModel.activeSubtitleIndex)
-        case .secondOff: pick(key("player.subtitles.off"), nil, viewModel.activeSecondarySubtitleIndex == nil)
-        case .second(let index): subtitle(index, isOn: index == viewModel.activeSecondarySubtitleIndex)
-        case .audio(let id):
-            guard let track = viewModel.displayAudioTracks.first(where: { $0.id == id }) else { return }
-            let parts = TrackDisplayFormatter.audioParts(for: track)
-            pick(parts.name, parts.detail, id == viewModel.activeAudioIndex)
-        case .rung(let index):
-            guard viewModel.pickerQualities.indices.contains(index) else { return }
-            let quality = viewModel.pickerQualities[index]
-            pick(key(quality.titleKey), viewModel.qualityPickerHint(quality), quality == viewModel.displayedStreamingQuality)
-        case .style: view.title = title(.style)
-        case .sound: view.title = title(.sound)
-        case .searchOnline: view.title = key("player.subtitle.searchOnline")
-        case .secondSubtitle:
-            let stream = viewModel.subtitleStreams.first { $0.index == viewModel.activeSecondarySubtitleIndex }
-            value(title(.secondSubtitle),
-                  stream.map { TrackDisplayFormatter.subtitleParts(for: $0).name } ?? key("player.subtitles.off"))
-        case .size: value(key("settings.playback.subtitle.size"), key(prefs.subtitleFontSize.titleKey))
-        case .color: value(key("settings.playback.subtitle.color"), key(prefs.subtitleColor.titleKey))
-        case .background: value(key("settings.playback.subtitle.background"), key(prefs.subtitleBackground.titleKey))
-        case .font: value(String(localized: "player.menu.font", defaultValue: "Font"), key(prefs.subtitleFont.titleKey))
-        case .weight: value(String(localized: "player.menu.weight", defaultValue: "Weight"), key(prefs.subtitleWeight.titleKey))
-        case .position:
-            value(String(localized: "player.menu.position", defaultValue: "Position"), prefs.subtitleVerticalPosition.label)
-        case .timing:
-            value(String(localized: "player.menu.timing", defaultValue: "Timing"),
-                  PlaybackSettingsView.formatSubtitleDelay(viewModel.itemSubtitleOffset))
-        case .nightMode: value(key("settings.playback.nightMode"), key(prefs.nightMode.titleKey))
-        case .dialogue: value(key("settings.playback.dialogueBoost"), key(prefs.dialogueBoost.titleKey))
-        case .speakers: value(key("settings.playback.speakers"), key(prefs.speakerLayout.titleKey))
-        case .audioDelay:
-            value(String(localized: "player.menu.audioSync", defaultValue: "Audio Sync"),
-                  AudioDelay.label(prefs.audioDelayMilliseconds))
-        case .quality: value(title(.quality), viewModel.displayedStreamingQuality.shortLabel)
-        case .speed:
-            value(String(localized: "player.menu.speed", defaultValue: "Speed"),
-                  TransportBar.speedLabel(for: viewModel.activeSpeedIndex))
-        case .zoom:
-            value(String(localized: "player.menu.zoom", defaultValue: "Zoom"), key(viewModel.pictureMode.titleKey))
-        case .upscaling:
-            value(String(localized: "player.menu.upscaling", defaultValue: "Upscaling"),
-                  key(viewModel.upscaleToggleState == .off ? "common.off" : "common.on"))
-        case .pip: view.title = key("player.pip")
-        case .startOver: view.title = key("pick.startOver")
-        case .technical: view.title = key("detail.techInfo")
-        case .episode, .chapter: break
-        }
-    }
-
-    // MARK: - Cards
-
-    @ViewBuilder
-    private func card(_ row: PlayerMenuRow, isFocused: Bool) -> some View {
-        switch row {
-        case .episode(let index) where viewModel.seasonEpisodes.indices.contains(index):
-            let episode = viewModel.seasonEpisodes[index]
-            let isPlaying = episode.id == viewModel.item.id
-            PlayerMenuCard(
-                title: episodeTitle(episode),
-                detail: isPlaying ? String(localized: "player.menu.playingNow", defaultValue: "Playing now")
-                    : episode.runTimeTicks.flatMap { $0 > 0 ? $0.ticksToDurationDisplay : nil } ?? "",
-                progress: isPlaying ? Double(viewModel.progress)
-                    : episode.userData?.played == true ? 1 : episode.userData?.playedPercentage.map { $0 / 100 },
-                isFocused: isFocused
-            ) {
-                AsyncCachedImage(url: episodeImageURL(episode)) {
-                    $0.resizable().aspectRatio(contentMode: .fill)
-                } placeholder: { Color.white.opacity(0.08) }
-            }
-        case .chapter(let index) where viewModel.chapters.indices.contains(index):
-            let chapter = viewModel.chapters[index]
-            PlayerMenuCard(
-                title: chapter.name.flatMap { $0.isEmpty ? nil : $0 }
-                    ?? String(localized: "player.chapter.fallback", defaultValue: "Chapter \(index + 1)"),
-                detail: chapter.startSeconds.clockDisplay(),
-                progress: nil, isFocused: isFocused
-            ) {
-                PlayerMenuChapterImage(index: index) { await viewModel.chapterThumbnail(forIndex: $0) }
-            }
-        default: EmptyView()
-        }
-    }
-
-    private func episodeTitle(_ episode: JellyfinItem) -> String {
-        let name = viewModel.spoilerPolicy.visibleTitle(of: episode).flatMap { $0.isEmpty ? nil : $0 }
-        guard let number = episode.indexNumber else { return name ?? viewModel.spoilerPolicy.displayName(of: episode) }
-        return name.map { "\(number). \($0)" } ?? viewModel.spoilerPolicy.displayName(of: episode)
     }
 
     /// The pictures around the current episode, so More opens with them in place.
@@ -340,11 +230,144 @@ private struct PlayerMenuWindow<Row: View>: View {
                     .frame(height: rowHeight)
                     .offset(y: CGFloat(index - first) * rowHeight)
             }
-            .animation(.easeOut(duration: 0.15), value: first)
         }
         .frame(height: CGFloat(min(rows.count, visible)) * rowHeight)
         .clipped()
         .onChange(of: first, initial: true) { _, new in top = new }
+    }
+}
+
+/// One row of text. It works out its own words, so a move redraws the row left and the row reached and
+/// nothing else, however many languages a file has.
+private struct PlayerMenuTrackRow: View, Equatable {
+    let viewModel: PlayerViewModel
+    let row: PlayerMenuRow
+    let page: PlayerMenu.Page
+    let isFocused: Bool
+
+    static func == (a: Self, b: Self) -> Bool {
+        a.row == b.row && a.page == b.page && a.isFocused == b.isFocused
+    }
+
+    var body: some View {
+        var view = PlayerMenuTextRow(title: "", isFocused: isFocused, isLink: row.isLink)
+        if row.isValue {
+            view.leads = .init(back: viewModel.canChange(row, by: -1), on: viewModel.canChange(row, by: 1))
+        }
+        fill(&view, row)
+        return view.equatable()
+    }
+
+    private func fill(_ view: inout PlayerMenuTextRow, _ row: PlayerMenuRow) {
+        let prefs = viewModel.preferences
+        func key(_ key: String) -> String { String(localized: String.LocalizationValue(key)) }
+        func pick(_ name: String, _ detail: String?, _ isOn: Bool) {
+            view.title = name; view.detail = detail; view.isPicked = isOn
+        }
+        func value(_ name: String, _ value: String) { view.title = name; view.value = value }
+        func subtitle(_ index: Int, isOn: Bool) {
+            guard let stream = viewModel.subtitleStreams.first(where: { $0.index == index }) else { return }
+            let parts = TrackDisplayFormatter.subtitleParts(for: stream)
+            let hint = view.isFocused && stream.isExternal == true && page == .subtitles
+            pick(parts.name, hint ? key("player.subtitle.delete.hint") : parts.detail, isOn)
+        }
+        switch row {
+        case .subtitlesOff: pick(key("player.subtitles.off"), nil, viewModel.activeSubtitleIndex == nil)
+        case .subtitle(let index): subtitle(index, isOn: index == viewModel.activeSubtitleIndex)
+        case .secondOff: pick(key("player.subtitles.off"), nil, viewModel.activeSecondarySubtitleIndex == nil)
+        case .second(let index): subtitle(index, isOn: index == viewModel.activeSecondarySubtitleIndex)
+        case .audio(let id):
+            guard let track = viewModel.displayAudioTracks.first(where: { $0.id == id }) else { return }
+            let parts = TrackDisplayFormatter.audioParts(for: track)
+            pick(parts.name, parts.detail, id == viewModel.activeAudioIndex)
+        case .rung(let index):
+            guard viewModel.pickerQualities.indices.contains(index) else { return }
+            let quality = viewModel.pickerQualities[index]
+            pick(key(quality.titleKey), viewModel.qualityPickerHint(quality), quality == viewModel.displayedStreamingQuality)
+        case .style: view.title = PlayerMenuPanel.title(.style)
+        case .sound: view.title = PlayerMenuPanel.title(.sound)
+        case .searchOnline: view.title = key("player.subtitle.searchOnline")
+        case .secondSubtitle:
+            let stream = viewModel.subtitleStreams.first { $0.index == viewModel.activeSecondarySubtitleIndex }
+            value(PlayerMenuPanel.title(.secondSubtitle),
+                  stream.map { TrackDisplayFormatter.subtitleParts(for: $0).name } ?? key("player.subtitles.off"))
+        case .size: value(key("settings.playback.subtitle.size"), key(prefs.subtitleFontSize.titleKey))
+        case .color: value(key("settings.playback.subtitle.color"), key(prefs.subtitleColor.titleKey))
+        case .background: value(key("settings.playback.subtitle.background"), key(prefs.subtitleBackground.titleKey))
+        case .font: value(String(localized: "player.menu.font", defaultValue: "Font"), key(prefs.subtitleFont.titleKey))
+        case .weight: value(String(localized: "player.menu.weight", defaultValue: "Weight"), key(prefs.subtitleWeight.titleKey))
+        case .position:
+            value(String(localized: "player.menu.position", defaultValue: "Position"), prefs.subtitleVerticalPosition.label)
+        case .timing:
+            value(String(localized: "player.menu.timing", defaultValue: "Timing"),
+                  PlaybackSettingsView.formatSubtitleDelay(viewModel.itemSubtitleOffset))
+        case .nightMode: value(key("settings.playback.nightMode"), key(prefs.nightMode.titleKey))
+        case .dialogue: value(key("settings.playback.dialogueBoost"), key(prefs.dialogueBoost.titleKey))
+        case .speakers: value(key("settings.playback.speakers"), key(prefs.speakerLayout.titleKey))
+        case .audioDelay:
+            value(String(localized: "player.menu.audioSync", defaultValue: "Audio Sync"),
+                  AudioDelay.label(prefs.audioDelayMilliseconds))
+        case .quality: value(PlayerMenuPanel.title(.quality), viewModel.displayedStreamingQuality.shortLabel)
+        case .speed:
+            value(String(localized: "player.menu.speed", defaultValue: "Speed"),
+                  TransportBar.speedLabel(for: viewModel.activeSpeedIndex))
+        case .zoom:
+            value(String(localized: "player.menu.zoom", defaultValue: "Zoom"), key(viewModel.pictureMode.titleKey))
+        case .upscaling:
+            value(String(localized: "player.menu.upscaling", defaultValue: "Upscaling"),
+                  key(viewModel.upscaleToggleState == .off ? "common.off" : "common.on"))
+        case .pip: view.title = key("player.pip")
+        case .startOver: view.title = key("pick.startOver")
+        case .technical: view.title = key("detail.techInfo")
+        case .episode, .chapter: break
+        }
+    }
+}
+
+/// An episode or a chapter, with the same rule.
+private struct PlayerMenuPictureRow: View, Equatable {
+    let viewModel: PlayerViewModel
+    let row: PlayerMenuRow
+    let isFocused: Bool
+    let episodeImageURL: (JellyfinItem) -> URL?
+
+    static func == (a: Self, b: Self) -> Bool { a.row == b.row && a.isFocused == b.isFocused }
+
+    var body: some View {
+        switch row {
+        case .episode(let index) where viewModel.seasonEpisodes.indices.contains(index):
+            let episode = viewModel.seasonEpisodes[index]
+            let isPlaying = episode.id == viewModel.item.id
+            PlayerMenuCard(
+                title: episodeTitle(episode),
+                detail: isPlaying ? String(localized: "player.menu.playingNow", defaultValue: "Playing now")
+                    : episode.runTimeTicks.flatMap { $0 > 0 ? $0.ticksToDurationDisplay : nil } ?? "",
+                progress: isPlaying ? Double(viewModel.progress)
+                    : episode.userData?.played == true ? 1 : episode.userData?.playedPercentage.map { $0 / 100 },
+                isFocused: isFocused
+            ) {
+                AsyncCachedImage(url: episodeImageURL(episode)) {
+                    $0.resizable().aspectRatio(contentMode: .fill)
+                } placeholder: { Color.white.opacity(0.08) }
+            }
+        case .chapter(let index) where viewModel.chapters.indices.contains(index):
+            let chapter = viewModel.chapters[index]
+            PlayerMenuCard(
+                title: chapter.name.flatMap { $0.isEmpty ? nil : $0 }
+                    ?? String(localized: "player.chapter.fallback", defaultValue: "Chapter \(index + 1)"),
+                detail: chapter.startSeconds.clockDisplay(),
+                progress: nil, isFocused: isFocused
+            ) {
+                PlayerMenuChapterImage(index: index) { await viewModel.chapterThumbnail(forIndex: $0) }
+            }
+        default: EmptyView()
+        }
+    }
+
+    private func episodeTitle(_ episode: JellyfinItem) -> String {
+        let name = viewModel.spoilerPolicy.visibleTitle(of: episode).flatMap { $0.isEmpty ? nil : $0 }
+        guard let number = episode.indexNumber else { return name ?? viewModel.spoilerPolicy.displayName(of: episode) }
+        return name.map { "\(number). \($0)" } ?? viewModel.spoilerPolicy.displayName(of: episode)
     }
 }
 
@@ -356,7 +379,13 @@ struct PlayerMenuTextRow: View, Equatable {
     var isPicked: Bool?
     let isFocused: Bool
     let isLink: Bool
-    let isValue: Bool
+    /// Where left and right still lead, for a value changed in place.
+    var leads: Leads?
+
+    struct Leads: Equatable {
+        let back: Bool
+        let on: Bool
+    }
 
     var body: some View {
         HStack(spacing: 18) {
@@ -375,9 +404,9 @@ struct PlayerMenuTextRow: View, Equatable {
             Spacer(minLength: 12)
             if let value {
                 HStack(spacing: 14) {
-                    if isValue { arrow("chevron.left") }
+                    if let leads { arrow("chevron.left", isShown: leads.back) }
                     Text(value).monospacedDigit()
-                    if isValue { arrow("chevron.right") }
+                    if let leads { arrow("chevron.right", isShown: leads.on) }
                 }
                 .foregroundStyle(isFocused ? .black.opacity(0.75) : .white.opacity(0.66))
             }
@@ -394,8 +423,9 @@ struct PlayerMenuTextRow: View, Equatable {
         .accessibilityAddTraits(isPicked == true ? .isSelected : [])
     }
 
-    private func arrow(_ name: String) -> some View {
-        Image(systemName: name).font(.system(size: 20, weight: .semibold)).opacity(isFocused ? 0.8 : 0)
+    /// Keeps its place when there is nothing further that way, so the value does not jump.
+    private func arrow(_ name: String, isShown: Bool) -> some View {
+        Image(systemName: name).font(.system(size: 20, weight: .semibold)).opacity(isFocused && isShown ? 0.8 : 0)
     }
 }
 

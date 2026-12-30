@@ -32,5 +32,24 @@ struct TransportPressDownTests {
         #expect(!acts(.leftArrow, quiet: false, buttons: true))
         for type in [UIPress.PressType.select, .menu, .playPause] { #expect(!acts(type, buttons: true)) }
     }
+
+    @Test("Select and Back act at once only for the menus")
+    func menus() {
+        for type in [UIPress.PressType.select, .menu] {
+            #expect(TransportPressDown.acts(on: type, isQuiet: true, isOnButtons: true, isMenuPress: true))
+            #expect(!TransportPressDown.acts(on: type, isQuiet: false, isOnButtons: true, isMenuPress: true))
+        }
+    }
+
+    @Test("A held arrow waits, then runs, then runs faster")
+    func repeats() {
+        #expect(TransportPressDown.repeatDelay(after: 0) > TransportPressDown.repeatDelay(after: 1))
+        #expect(TransportPressDown.repeatDelay(after: 1) > TransportPressDown.repeatDelay(after: 20))
+    }
+
+    @Test("A short swipe moves one row, a long one several, and a drifting thumb none")
+    func swipes() {
+        #expect([60, 130, -130, 330, 600].map { TransportPressDown.swipeSteps($0) } == [0, 1, -1, 1, 3])
+    }
 }
 #endif

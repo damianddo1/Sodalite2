@@ -120,8 +120,17 @@ final class PlayerViewModel {
 
     var controlsFocus: ControlsFocus = .progressBar
     var trackDropdown: TrackDropdown = .none {
-        didSet { if Self.isAudioMenu(oldValue) { applyAudioShapingAfterMenu() } }
+        didSet {
+            let isOpen = trackDropdown != .none, clearance = menu.map { $0.width + 120 } ?? 0
+            if isDropdownOpen != isOpen { isDropdownOpen = isOpen }
+            if menuClearance != clearance { menuClearance = clearance }
+            if Self.isAudioMenu(oldValue) { applyAudioShapingAfterMenu() }
+        }
     }
+    /// Stored, so moving through an open menu does not redraw everything that only asks if one is open.
+    private(set) var isDropdownOpen = false
+    /// What the open menu takes from the right edge, with some air, so subtitles can make room.
+    private(set) var menuClearance: CGFloat = 0
     /// The iOS audio panel, which is the touch layout's own state; see `isAudioMenuOpen`.
     var audioPanelOpen = false {
         didSet { if oldValue { applyAudioShapingAfterMenu() } }
@@ -278,7 +287,6 @@ final class PlayerViewModel {
         case menu(PlayerMenu)           // the Apple TV bar's own menus
     }
 
-    var isDropdownOpen: Bool { trackDropdown != .none }
     /// The subtitle tracks as the open menu lists them, fixed when it opens.
     @ObservationIgnored var menuSubtitleOrder: [Int] = []
 

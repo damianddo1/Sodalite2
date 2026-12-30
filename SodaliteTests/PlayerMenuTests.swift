@@ -46,7 +46,7 @@ struct PlayerMenuTests {
         #expect(vm.menuRows(on: .more(.video)) == [.quality, .speed, .zoom, .startOver])
         #expect(vm.menuRows(on: .more(.info)) == [.technical])
         #expect(vm.menuRows(on: .more(.episodes)).count == 8)
-        #expect(vm.menuRows(on: .subtitles).suffix(2) == [.style, .searchOnline])
+        #expect(vm.menuRows(on: .subtitles).prefix(3) == [.style, .searchOnline, .subtitlesOff])
         #expect(vm.menuRows(on: .sound).compactMap(\.audioSetting).count == 4)
     }
 
@@ -148,6 +148,50 @@ struct PlayerMenuTests {
         vm.activeSubtitleIndex = 4
         #expect(vm.menuRows == before)
     }
+
+    @Test("The options sit above the languages, two presses from where the menu opens, and moving down reaches the last")
+    func longList() throws {
+        let vm = try makeVM()
+        vm.subtitleStreams = try (0..<40).map { try stream($0, "fre") }
+        vm.openMenu(.subtitles)
+        #expect(focused(vm) == .subtitlesOff)
+        vm.moveInMenu(by: -2)
+        #expect(focused(vm) == .style)
+        vm.moveInMenu(by: 100)
+        #expect(focused(vm) == .subtitle(39))
+    }
+
+    @Test("An arrow shows only where a value can still go")
+    func ends() throws {
+        let vm = try makeVM()
+        func leads(_ row: PlayerMenuRow) -> [Bool] { [vm.canChange(row, by: -1), vm.canChange(row, by: 1)] }
+        vm.preferences.subtitleBackground = type(of: vm.preferences.subtitleBackground).allCases.first!
+        #expect(leads(.background) == [false, true])
+        vm.preferences.subtitleBackground = type(of: vm.preferences.subtitleBackground).allCases.last!
+        #expect(leads(.background) == [true, false])
+        vm.selectSpeed(index: 0)
+        #expect(leads(.speed) == [false, true])
+        vm.selectSpeed(index: 2)
+        #expect(leads(.speed) == [true, true])
+        vm.preferences.audioDelayMilliseconds = AudioDelay.limit
+        #expect(leads(.audioDelay) == [true, false])
+    }
+
+    @Test("Moving inside a menu leaves everything that only asks whether one is open alone")
+    func quiet() throws {
+        let vm = try makeVM()
+        vm.subtitleStreams = try (0..<5).map { try stream($0, "fre") }
+        vm.openMenu(.subtitles)
+        let changed = Flag()
+        withObservationTracking { _ = (vm.isDropdownOpen, vm.menuClearance) } onChange: { changed.isSet = true }
+        vm.moveInMenu(by: 1)
+        #expect(!changed.isSet)
+        vm.hideControls()
+        #expect(changed.isSet)
+        #expect(!vm.isDropdownOpen)
+    }
+
+    nonisolated private final class Flag: @unchecked Sendable { var isSet = false }
 
     @Test("Only a downloaded subtitle can be deleted by holding Select")
     func delete() throws {
