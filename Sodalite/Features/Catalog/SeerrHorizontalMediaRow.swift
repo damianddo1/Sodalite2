@@ -28,11 +28,12 @@ struct SeerrHorizontalMediaRow: View {
                 LazyHStack(spacing: metrics.itemSpacing) {
                     // stableKey not id: TMDB ids collide across movie/tv (trending mixes both); duplicate ForEach ids cause ghost cards and focus jumps.
                     ForEach(Array(items.enumerated()), id: \.element.stableKey) { index, media in
-                        FocusableCard {
+                        FocusableCard(opensMenuOnHold: RequestMenu.isOffered(for: RequestTitle(media))) {
                             onItemSelected?(media)
                         } content: { isFocused in
                             SeerrMediaCard(media: media, isFocused: isFocused)
                         }
+                        .requestContextMenu(for: RequestTitle(media)) { onItemSelected?(media) }
                         .onAppear {
                             if index >= items.count - prefetchThreshold {
                                 onNeedsMore?()

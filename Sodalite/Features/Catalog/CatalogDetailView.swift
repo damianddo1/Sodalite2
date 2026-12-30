@@ -1,28 +1,31 @@
 import SwiftUI
 
+/// A title Seerr knows, with everything about it and the way to ask for it.
 struct CatalogDetailView: View {
     let media: SeerrMedia
+    @Environment(\.appState) private var appState
+    @Environment(\.dependencies) private var dependencies
+
+    var body: some View {
+        CatalogDetailPage(media: media, request: TitleRequest(
+            RequestTitle(media) ?? RequestTitle(type: media.mediaType, tmdbID: media.id, name: media.displayTitle),
+            dependencies, appState))
+    }
+}
+
+private struct CatalogDetailPage: View {
+    let media: SeerrMedia
+    /// Owned here so it survives the panel being opened and closed again. Only the first one handed over counts.
+    @State private var request: TitleRequest
     @Environment(\.appState) private var appState
     @Environment(\.dependencies) private var dependencies
     @Environment(\.dismiss) private var dismiss
     @Environment(\.horizontalSizeClass) private var hSizeClass
     @Environment(\.verticalSizeClass) private var vSizeClass
 
-    @State private var movieDetail: SeerrMovieDetail?
-    @State private var tvDetail: SeerrTVDetail?
     @State private var isLoading = true
     @State private var errorMessage: String?
-
-    /// The request in the making: seasons, options, submit. Owned here so it survives the sheet being
-    /// opened and closed again, and so the page can read `didSubmit` for its post-request CTA.
-    @State private var draft: SeerrRequestDraft
-    /// Withdrawing an existing request is the page's own action, not the draft's, and so is its error.
     @State private var showCancelRequestConfirm = false
-    @State private var isCancellingRequest = false
-    /// Admin re-send of a request whose Radarr/Sonarr handover failed (Sodalite#210).
-    @State private var isRetryingRequest = false
-    /// Error of the page's own request actions, withdraw and retry.
-    @State private var requestActionError: String?
 
     /// Currently-viewed season; independent of the request set so the user can browse episodes without requesting.
     @State private var viewedSeasonNumber: Int?
@@ -30,11 +33,6 @@ struct CatalogDetailView: View {
     @State private var seasonEpisodes: [Int: [SeerrEpisode]] = [:]
     /// Per-season in-flight markers driving the episode-strip spinner.
     @State private var loadingSeasons: Set<Int> = []
-
-    /// Jellyfin ground-truth reconcile of Seerr's cached availability. Seerr's mediaInfo.status stays "available" after a Radarr/Sonarr deletion until its ~6h availability-sync runs; Sodalite is the Jellyfin client, so it cross-checks the library directly and overrides stale "available" with .deleted. .unknown = trust Seerr (no Jellyfin user, lookup failed, or Seerr never claimed availability).
-    @State private var titlePresence: JellyfinPresence = .unknown
-    /// Per-season episode-file presence in Jellyfin (seasonNumber -> hasFiles); nil until the reconcile runs for a present series. A Seerr-available season absent here (or false) was deleted server-side.
-    @State private var jellyfinSeasonHasFiles: [Int: Bool]?
 
     /// Recommendations (falling back to similar), loaded in parallel with the detail so the screen paints first.
     @State private var recommendations: [SeerrMedia] = []
@@ -54,15 +52,20 @@ struct CatalogDetailView: View {
     /// Overview box below the fold holds focus: Withdraw request leaves the focus engine for that
     /// time so an up-move can only land on the request button (Sodalite#53 follow-up).
     @State private var overviewHasFocus = false
+    #if os(tvOS)
+    @FocusState private var focusedAction: DetailAction?
+    @State private var showsStory = false
+    #endif
     private enum DetailFocus: Hashable { case request }
 
-    init(media: SeerrMedia) {
+    init(media: SeerrMedia, request: TitleRequest) {
         self.media = media
-        _draft = State(initialValue: SeerrRequestDraft(mediaType: media.mediaType, tmdbID: media.id))
+        _request = State(initialValue: request)
     }
 
-    /// Result of the Jellyfin library cross-check. .unknown degrades to trusting Seerr; never a false .absent.
-    private enum JellyfinPresence: Equatable { case unknown, present, absent }
+    private var movieDetail: SeerrMovieDetail? { request.movie }
+    private var tvDetail: SeerrTVDetail? { request.show }
+    private var draft: SeerrRequestDraft { request.draft }
 
     private var metrics: LayoutMetrics { LayoutMetrics.current(hSizeClass) }
     private var isPhonePortrait: Bool {
@@ -74,15 +77,21 @@ struct CatalogDetailView: View {
     }
 
     var body: some View {
-        ZStack {
-            DetailBackdrop(
-                imageURL: SeerrImageURL.backdrop(path: backdropPath),
-                posterFallbackURL: SeerrImageURL.poster(path: posterPath, size: .w780)
-            )
-                .id(backdropPath ?? "empty")
-                .ignoresSafeArea()
+        Group {
+            #if os(tvOS)
+            titlePage
+            #else
+            ZStack {
+                DetailBackdrop(
+                    imageURL: SeerrImageURL.backdrop(path: backdropPath),
+                    posterFallbackURL: SeerrImageURL.poster(path: posterPath, size: .w780)
+                )
+                    .id(backdropPath ?? "empty")
+                    .ignoresSafeArea()
 
-            content
+                content
+            }
+            #endif
         }
         .ignoresSafeArea(when: !isPhonePortrait)
         .hidesToolbarBackground()
@@ -108,22 +117,19 @@ struct CatalogDetailView: View {
             )
                 .detailCoverPush()
         }
+        #if !os(tvOS)
         .menuPresentation(isPresented: $showRequestSheet, panel: .plain) {
             SeerrRequestSheet(
                 draft: draft,
                 title: displayTitle,
                 subtitle: displayYear,
-                status: { seasonStatus(number: $0) },
-                onSubmitted: {
-                    showRequestSheet = false
-                    // My Requests / the admin queue hold their rows until told; without this the new request
-                    // sits invisible in those lists until an app restart.
-                    NotificationCenter.default.post(name: .seerrRequestsDidChange, object: nil)
-                    Task { await refreshDetailAfterRequest() }
-                },
+                status: request.seasonStatus,
+                submit: { await request.send() },
+                onSubmitted: { showRequestSheet = false },
                 onCancel: { showRequestSheet = false }
             )
         }
+        #endif
         .onChange(of: isLoading) { _, loading in
             // Focus the action button so nothing below the fold auto-scrolls; defer dodges the focus-commit race (as MovieDetailView).
             if loading == false {
@@ -132,6 +138,86 @@ struct CatalogDetailView: View {
         }
         .task { await load() }
     }
+
+    #if os(tvOS)
+    // MARK: - Apple TV page
+
+    /// The layout every other title has, with the way to ask for it where Play stands.
+    private var titlePage: some View {
+        TitlePage(
+            backdropURL: SeerrImageURL.backdrop(path: backdropPath, size: .w1280),
+            posterURL: SeerrImageURL.poster(path: posterPath, size: .w780),
+            rest: focusedAction != nil ? .hero : nil
+        ) {
+            titleHero
+        } rows: {
+            if request.hasLoaded { titleRows }
+        }
+        .defaultFocus($focusedAction, .request)
+        .fullScreenCoverCompat(isPresented: $showsStory) {
+            TextOverlay(text: overview ?? "", isPresented: $showsStory)
+        }
+    }
+
+    private var titleHero: some View {
+        let cast = castMembers.prefix(4).map(\.name).joined(separator: ", ")
+        let length = metadataRuntime.flatMap { $0 > 0 ? (Int64($0) * 60 * 10_000_000).ticksToDurationDisplay : nil }
+        return TitleHero(
+            scores: TitleScores(
+                imdb: imdbRating, tomatoes: rtCriticsScore, star: imdbRating == nil ? metadataRating : nil),
+            details: genres.prefix(3).map(\.name),
+            posterURL: SeerrImageURL.poster(path: posterPath, size: .w500),
+            posterIcon: media.symbol,
+            facts: [displayYear, metadataCertification, length].compactMap { $0 },
+            eyebrow: RequestButtons.notice(request, appState),
+            story: overview,
+            credits: cast.isEmpty ? [] : [TitleCreditLine(label: String(localized: "detail.starring"), names: cast)],
+            focus: $focusedAction,
+            onStory: { showsStory = true }
+        ) {
+            Text(verbatim: displayTitle)
+                .modifier(LogoStandInStyle(isSmall: false))
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .shadow(color: .black.opacity(0.55), radius: 14, y: 4)
+        } buttons: {
+            RequestButtons(request: request, focus: $focusedAction)
+        }
+    }
+
+    /// Up out of the first row goes back to the button.
+    @ViewBuilder
+    private var titleRows: some View {
+        let seasons = availableSeasons ?? []
+        let hasSeasons = media.mediaType == .tv && !seasons.isEmpty
+        let collection = movieDetail?.collection
+        if let collection {
+            SeerrCollectionBanner(collection: collection) { navigateToCollection = collection }
+                .padding(.horizontal, metrics.rowInset)
+                .onFocusMoveUp(active: true) { focusedAction = .request }
+                .titlePageSection(.titles("collection"))
+        }
+        if hasSeasons {
+            seasonSelection(seasons: seasons)
+                .padding(.horizontal, metrics.rowInset)
+                .titlePageSection(.titles("seasons"))
+        }
+        if !castMembers.isEmpty {
+            MediaCastRow(members: castMembers) { member in if member.personID != nil { selectedCastMember = member } }
+                .onFocusMoveUp(active: collection == nil && !hasSeasons) { focusedAction = .request }
+                .titlePageSection(.titles("cast"))
+        }
+        if !regionWatchProviders.isEmpty {
+            SeerrWatchProvidersRow(providers: regionWatchProviders)
+        }
+        if !recommendations.isEmpty {
+            SeerrHorizontalMediaRow(
+                title: "detail.moreLikeThis", items: recommendations, onItemSelected: { navigateToMedia = $0 }
+            )
+            .onFocusMoveUp(active: collection == nil && !hasSeasons && castMembers.isEmpty) { focusedAction = .request }
+            .titlePageSection(.titles("more"))
+        }
+    }
+    #endif
 
     @ViewBuilder
     private var content: some View {
@@ -270,7 +356,7 @@ struct CatalogDetailView: View {
     @ViewBuilder
     private var requestActionRow: some View {
         VStack(alignment: .leading, spacing: 12) {
-            if draft.didSubmit {
+            if request.didSend {
                 // Post-request CTA: nothing else focusable, so give a back-to-catalog action (else tvOS Menu exits the app).
                 GlassActionButton(
                     title: "catalog.request.sent",
@@ -287,13 +373,13 @@ struct CatalogDetailView: View {
                     HStack(spacing: 16) { requestButtons }
                 }
 
-                if showsFailedHint {
+                if request.hasFailed {
                     Label("catalog.request.failed.hint", systemImage: "exclamationmark.triangle")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
 
-                if let requestActionError {
+                if let requestActionError = request.actionError {
                     Text(requestActionError)
                         .font(.caption)
                         .foregroundStyle(.red)
@@ -306,7 +392,7 @@ struct CatalogDetailView: View {
             titleVisibility: .visible
         ) {
             Button(role: .destructive) {
-                Task { await cancelOpenRequests() }
+                Task { await request.remove() }
             } label: {
                 Text("catalog.request.cancel.confirm.action")
             }
@@ -329,24 +415,24 @@ struct CatalogDetailView: View {
         .focused($focusedField, equals: .request)
         .frame(maxWidth: isPhonePortrait ? .infinity : nil)
 
-        if canRetryFailedRequests {
+        if request.canRetry {
             GlassActionButton(
                 title: "home.retry",
                 systemImage: "arrow.clockwise",
-                isLoading: isRetryingRequest,
-                action: { Task { await retryFailedRequests() } }
+                isLoading: request.isRetrying,
+                action: { Task { await request.retry() } }
             )
             .frame(maxWidth: isPhonePortrait ? .infinity : nil)
-            .focusSuppressed(overviewHasFocus && openRequests.isEmpty)
+            .focusSuppressed(overviewHasFocus && request.removable.isEmpty)
         }
 
         // Only offered while a request is actually open. Jellyseerr never revisits a request once it stops moving (its availability sync looks at available titles only), so a title pulled out of Sonarr elsewhere keeps reporting a pipeline state with no way to clear it from here.
-        if !openRequests.isEmpty {
+        if !request.removable.isEmpty {
             GlassActionButton(
                 title: "catalog.request.cancel",
                 systemImage: "xmark.circle",
                 isDestructive: true,
-                isLoading: isCancellingRequest,
+                isLoading: request.isRemoving,
                 action: { showCancelRequestConfirm = true }
             )
             .frame(maxWidth: isPhonePortrait ? .infinity : nil)
@@ -354,72 +440,11 @@ struct CatalogDetailView: View {
         }
     }
 
-    /// Open requests on the currently loaded detail; drives both the cancel action's visibility and what it deletes.
-    private var openRequests: [SeerrRequest] {
-        let info = movieDetail?.mediaInfo ?? tvDetail?.mediaInfo
-        return (info?.requests ?? []).filter(\.isOpen)
-    }
-
-    /// Requests whose Radarr/Sonarr handover failed. Jellyseerr keeps no reason for it, the cause is only in its server log, so the page can say what happened and, for an admin, send them again.
-    private var failedRequests: [SeerrRequest] {
-        let info = movieDetail?.mediaInfo ?? tvDetail?.mediaInfo
-        return (info?.requests ?? []).filter { $0.status == .failed }
-    }
-
-    /// A failure behind a title that has since arrived is history.
-    private var showsFailedHint: Bool {
-        !failedRequests.isEmpty && mediaStatus != .available
-    }
-
-    /// `POST /request/{id}/retry` needs MANAGE_REQUESTS, the same right the admin queue is gated on.
-    private var canRetryFailedRequests: Bool {
-        showsFailedHint && appState.activeSeerrUser?.canManageRequests == true
-    }
-
-    /// Re-sends every failed request; Jellyseerr flips each back to approved and hands it to Radarr/Sonarr again.
-    private func retryFailedRequests() async {
-        isRetryingRequest = true
-        defer { isRetryingRequest = false }
-        requestActionError = nil
-        do {
-            for request in failedRequests {
-                try await dependencies.seerrRequestService.retryRequest(requestID: request.id)
-            }
-        } catch {
-            requestActionError = ErrorText.user(for: error)
-        }
-        // Also after a partial failure: the requests already re-sent are approved now, and a second press on stale state would only earn a 409 for them.
-        NotificationCenter.default.post(name: .seerrRequestsDidChange, object: nil)
-        await refreshDetailAfterRequest()
-    }
-
-    /// Deletes every open request for this title, then refreshes so the chips drop their pipeline state.
-    /// Jellyseerr rejects this with 403 for a user who may not touch the request; that message is surfaced rather than swallowed, since the row stays visible and the user would otherwise retry forever.
-    private func cancelOpenRequests() async {
-        isCancellingRequest = true
-        defer { isCancellingRequest = false }
-        requestActionError = nil
-        do {
-            for request in openRequests {
-                try await dependencies.seerrRequestService.deleteRequest(requestID: request.id)
-            }
-            // My Requests / the admin queue hold their rows until told; without this the removed request sits in the list until an app restart.
-            NotificationCenter.default.post(name: .seerrRequestsDidChange, object: nil)
-            await refreshDetailAfterRequest()
-        } catch {
-            requestActionError = ErrorText.user(for: error)
-        }
-    }
-
     /// One button, one meaning: the sheet owns the season selection, the options and the confirm.
     /// It used to scroll the page to the season chips on the first press and submit on the second,
     /// which is what Sodalite#132 reported.
     private func openRequestSheet() {
-        if let seasons = availableSeasons, !seasons.isEmpty {
-            draft.seed(seasons: seasons, status: { seasonStatus(number: $0) })
-        }
-        // A failure from a previous attempt is history the moment the sheet is opened again.
-        draft.error = nil
+        request.prepare()
         showRequestSheet = true
     }
 
@@ -636,15 +661,7 @@ struct CatalogDetailView: View {
         movieDetail?.posterPath ?? tvDetail?.posterPath ?? media.posterPath
     }
 
-    private var mediaStatus: SeerrMediaStatus? {
-        let info = movieDetail?.mediaInfo ?? tvDetail?.mediaInfo ?? media.mediaInfo
-        let seerr = info?.displayStatus
-        // Jellyfin ground truth: the whole title is gone, so override Seerr's stale "available" badge with .deleted.
-        if (seerr == .available || seerr == .partiallyAvailable), titlePresence == .absent {
-            return .deleted
-        }
-        return seerr
-    }
+    private var mediaStatus: SeerrMediaStatus? { request.status }
 
     private var availableSeasons: [SeerrSeason]? {
         tvDetail?.seasons?.filter { $0.seasonNumber > 0 }
@@ -695,23 +712,8 @@ struct CatalogDetailView: View {
         return pick?.flatrate ?? []
     }
 
-    /// Informational status for the season, or nil if untracked. Never gates requesting (status is display-only); a deleted/declined season must still be re-requestable.
-    /// Layers Seerr's cached status with the Jellyfin ground-truth override: a stale "available" is downgraded to .deleted when the season's episode files are actually gone from the library.
     private func seasonStatus(_ season: SeerrSeason) -> SeerrMediaStatus? {
-        seasonStatus(number: season.seasonNumber)
-    }
-
-    /// By number, because the request sheet asks that way: it holds season numbers, not the models.
-    private func seasonStatus(number n: Int) -> SeerrMediaStatus? {
-        let seerr = SeerrSeasonStatusResolver.status(seasonNumber: n, mediaInfo: tvDetail?.mediaInfo)
-        // Jellyfin ground truth: override Seerr's stale available/partially-available with .deleted when the show is gone entirely (titlePresence absent) or this specific season has no episode files, so the user sees it's gone (and can re-request).
-        if seerr == .available || seerr == .partiallyAvailable {
-            if titlePresence == .absent { return .deleted }
-            if let hasFiles = jellyfinSeasonHasFiles, hasFiles[n] != true {
-                return .deleted
-            }
-        }
-        return seerr
+        request.seasonStatus(season.seasonNumber)
     }
 
     // MARK: - Actions
@@ -721,130 +723,17 @@ struct CatalogDetailView: View {
         errorMessage = nil
         defer { isLoading = false }
 
-        // Fire-and-forget (not async let): detail render must not block on best-effort Radarr/Sonarr config that only feeds optional dropdowns.
-        Task {
-            await draft.options.load(
-                service: dependencies.seerrServiceConfigService,
-                mediaType: media.mediaType
-            )
-        }
         Task { await loadRecommendations() }
         Task { await loadRatings() }
 
-        do {
-            switch media.mediaType {
-            case .movie:
-                movieDetail = try await dependencies.seerrMediaService.movieDetail(tmdbID: media.id)
-                // Background: reconcile Seerr's cached availability against the Jellyfin library; patches the badge after first paint, never blocks.
-                Task { await reconcileAvailability() }
-                return
-            case .tv:
-                let detail = try await dependencies.seerrMediaService.tvDetail(tmdbID: media.id)
-                tvDetail = detail
-                Task { await reconcileAvailability() }
-                // Default to the lowest real season (skip specials/season 0) synchronously so the episode block has content the instant loading ends.
-                let realSeasons = (detail.seasons ?? [])
-                    .filter { $0.seasonNumber > 0 }
-                    .map(\.seasonNumber)
-                    .sorted()
-                if let first = realSeasons.first {
-                    viewedSeasonNumber = first
-                    // Strictly lazy (one season up front). Fanning out one tvSeasonDetail per season fired 30+ parallel HTTP/2 streams at remote Jellyseerr, saturating the pool and starving TMDB artwork loads.
-                    Task { await loadSeasonEpisodes(seasonNumber: first) }
-                }
-                return
-            case .person, .unknown:
-                return
-            }
-        } catch {
-            errorMessage = ErrorText.user(for: error)
+        await request.load()
+        errorMessage = request.loadError
+        // Default to the lowest real season (skip specials/season 0) synchronously so the episode block has content the instant loading ends.
+        if let first = request.seasons.map(\.seasonNumber).min() {
+            viewedSeasonNumber = first
+            // Strictly lazy (one season up front). Fanning out one tvSeasonDetail per season fired 30+ parallel HTTP/2 streams at remote Jellyseerr, saturating the pool and starving TMDB artwork loads.
+            Task { await loadSeasonEpisodes(seasonNumber: first) }
         }
-    }
-
-    /// Cross-checks Seerr's cached availability against the Jellyfin library (the playability ground truth). Runs only when Seerr claims available/partially-available; degrades to .unknown (trust Seerr) on any lookup failure, never a false "deleted". For series it also builds the per-season episode-file map so individually deleted seasons surface even when the show is otherwise present.
-    private func reconcileAvailability() async {
-        guard let userID = appState.activeUser?.id else { return }
-        let seerrStatus = movieDetail?.mediaInfo?.status ?? tvDetail?.mediaInfo?.status
-        guard seerrStatus == .available || seerrStatus == .partiallyAvailable else { return }
-
-        let service = dependencies.jellyfinItemService
-        switch media.mediaType {
-        case .movie:
-            do {
-                let item: JellyfinItem
-                switch try await resolveLibraryItem(userID: userID, types: [.movie]) {
-                case .found(let found): item = found
-                case .gone:
-                    titlePresence = .absent
-                    return
-                case .unresolved:
-                    // Not proven gone: leave Seerr's own status standing.
-                    titlePresence = .unknown
-                    return
-                }
-                // Present only if the matched item carries a real media source; a shell with no file counts as gone.
-                titlePresence = (item.mediaSources?.isEmpty == false) ? .present : .absent
-            } catch {
-                titlePresence = .unknown
-            }
-        case .tv:
-            do {
-                let series: JellyfinItem
-                switch try await resolveLibraryItem(userID: userID, types: [.series]) {
-                case .found(let found): series = found
-                case .gone:
-                    titlePresence = .absent
-                    return
-                case .unresolved:
-                    titlePresence = .unknown
-                    return
-                }
-                titlePresence = .present
-                // childCount rides on the seasons endpoint's ChildCount field (seasonListFields, and it has to be that exact field); a season Jellyfin lists with zero episode files, or doesn't list at all, was deleted.
-                let seasons = try await service.getSeasons(seriesID: series.id, userID: userID).items
-                var hasFiles: [Int: Bool] = [:]
-                for season in seasons {
-                    guard let n = season.indexNumber else { continue }
-                    hasFiles[n] = (season.childCount ?? 0) > 0
-                }
-                jellyfinSeasonHasFiles = hasFiles
-            } catch {
-                titlePresence = .unknown
-            }
-        case .person, .unknown:
-            break
-        }
-    }
-
-    private enum LibraryLookup {
-        case found(JellyfinItem)
-        /// Proven deleted.
-        case gone
-        /// Not found, which is not the same as gone.
-        case unresolved
-    }
-
-    /// Jellyseerr's own `jellyfinMediaId` first: it is an exact link, written by the scan that decided this title is available. A 404 on it is real proof the item is gone, which no provider-id guess can give, but only for a user who could see it (`seesWholeLibrary`): a restricted profile gets the same 404 for an item outside its reach.
-    /// Only when Seerr carries no link (Overseerr, or an unmatched title) does it fall back to the id-verified title search.
-    private func resolveLibraryItem(userID: String, types: [ItemType]) async throws -> LibraryLookup {
-        let service = dependencies.jellyfinItemService
-        let info = movieDetail?.mediaInfo ?? tvDetail?.mediaInfo
-        if let linkedID = info?.jellyfinMediaId, !linkedID.isEmpty {
-            do {
-                return .found(try await service.getItemDetail(userID: userID, itemID: linkedID))
-            } catch let error as APIError where error.isNotFound {
-                return appState.activeUser?.seesWholeLibrary == true ? .gone : .unresolved
-            }
-        }
-        let match = try await service.findByProviderIDs(
-            userID: userID,
-            tmdbID: media.id,
-            tvdbID: tvDetail?.externalIds?.tvdbId,
-            imdbID: tvDetail?.externalIds?.imdbId ?? movieDetail?.externalIds?.imdbId,
-            includeItemTypes: types,
-            searchTerm: tvDetail?.name ?? movieDetail?.title ?? media.displayTitle
-        )
-        return match.map(LibraryLookup.found) ?? .unresolved
     }
 
     private func loadRecommendations() async {
@@ -866,23 +755,5 @@ struct CatalogDetailView: View {
         ) else { return }
         if let score = ratings.rt?.criticsScore { rtCriticsScore = score }
         if let score = ratings.imdb?.criticsScore { imdbRating = score }
-    }
-
-    /// Light refresh after a successful request: replaces only the mediaInfo-carrying detail (badges/chips pick up pending state); tab selection and episode lists stay untouched. NOT load(): that flips the full-screen loading state and re-runs config/recommendations.
-    private func refreshDetailAfterRequest() async {
-        do {
-            switch media.mediaType {
-            case .movie:
-                movieDetail = try await dependencies.seerrMediaService.movieDetail(tmdbID: media.id)
-            case .tv:
-                tvDetail = try await dependencies.seerrMediaService.tvDetail(tmdbID: media.id)
-            case .person, .unknown:
-                break
-            }
-            // Re-reconcile so the Jellyfin presence verdict matches the refreshed mediaInfo; background so it doesn't extend the submit spinner, self-guards on Seerr still claiming availability.
-            Task { await reconcileAvailability() }
-        } catch {
-            // Badges stay stale until the next open; not worth an alert.
-        }
     }
 }

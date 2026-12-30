@@ -2,12 +2,23 @@ import SwiftUI
 
 /// What a title that is not in the library says about itself, in a word or a date.
 enum DiscoveryMark {
-    static func text(for item: DiscoveryItem, now: Date = Date()) -> String? {
+    /// `asked` knows of a request made or taken back since the service last looked.
+    @MainActor
+    static func text(for item: DiscoveryItem, asked: RequestStore, now: Date = Date()) -> String? {
+        guard !item.owned else { return nil }
+        guard let title = RequestTitle(item) else { return text(for: item, now: now) }
+        switch asked.status(of: title) {
+        case .pending, .processing: return String(localized: "discovery.mark.requested")
+        default: return text(for: item, isRequested: false, now: now)
+        }
+    }
+
+    static func text(for item: DiscoveryItem, isRequested: Bool = true, now: Date = Date()) -> String? {
         guard !item.owned else { return nil }
         switch item.status {
         case .owned: return nil
-        case .requested: return String(localized: "discovery.mark.requested")
-        case .upcoming:
+        case .requested where isRequested: return String(localized: "discovery.mark.requested")
+        case .upcoming, .requested:
             if let date = item.releaseDate.flatMap(day(from:)), date > now { return label(for: date, now: now) }
             return String(localized: "discovery.mark.notInLibrary")
         case .available: return String(localized: "discovery.mark.notInLibrary")
@@ -40,6 +51,8 @@ struct DiscoveryCard: View {
     /// Under the title in place of the year.
     var caption: String?
 
+    @Environment(\.dependencies) private var dependencies
+
     var body: some View {
         MediaCard(
             item: entry.card,
@@ -49,7 +62,7 @@ struct DiscoveryCard: View {
             backdropURL: artwork.backdrop(entry, width: 960)
         )
         .overlay(alignment: .topTrailing) {
-            if let mark = DiscoveryMark.text(for: entry.item) {
+            if let mark = DiscoveryMark.text(for: entry.item, asked: dependencies.requestStore) {
                 DiscoveryMarkLabel(text: mark).padding(10)
             }
         }
@@ -80,7 +93,8 @@ struct DiscoveryCardButton: View {
 
     var body: some View {
         let isInLibrary = entry.item.isInLibrary
-        let card = FocusableCard(opensMenuOnHold: isInLibrary) {
+        let request = RequestTitle(entry.item)
+        let card = FocusableCard(opensMenuOnHold: isInLibrary || RequestMenu.isOffered(for: request)) {
             onSelect(entry)
         } content: { isFocused in
             DiscoveryCard(entry: entry, artwork: artwork, isFocused: isFocused, caption: caption)
@@ -88,7 +102,7 @@ struct DiscoveryCardButton: View {
         if isInLibrary {
             card.mediaContextMenu(for: entry.card) { _ in onSelect(entry) }
         } else {
-            card
+            card.requestContextMenu(for: request) { onSelect(entry) }
         }
     }
 }

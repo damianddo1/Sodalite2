@@ -194,11 +194,12 @@ struct CatalogCollectionView: View {
             LazyVGrid(columns: columns, alignment: .leading, spacing: metrics.gridSpacing) {
                 // stableKey, not Identifiable's id: the grid shape is shared with mixed movie/tv grids where TMDB ids collide.
                 ForEach(parts, id: \.stableKey) { part in
-                    FocusableCard {
+                    FocusableCard(opensMenuOnHold: RequestMenu.isOffered(for: RequestTitle(part))) {
                         selectedMedia = part
                     } content: { focused in
                         SeerrMediaCard(media: part, isFocused: focused)
                     }
+                    .requestContextMenu(for: RequestTitle(part)) { selectedMedia = part }
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -337,7 +338,7 @@ struct CatalogCollectionView: View {
 
         for part in targets {
             do {
-                _ = try await dependencies.seerrRequestService.createRequest(
+                let sent = try await dependencies.seerrRequestService.createRequest(
                     mediaType: .movie,
                     tmdbID: part.id,
                     seasons: nil,
@@ -348,6 +349,8 @@ struct CatalogCollectionView: View {
                     tags: options.tagsPayload
                 )
                 requested += 1
+                dependencies.requestStore.requested(
+                    .init(type: .movie, tmdbID: part.id), status: sent.status == .pendingApproval ? .pending : .processing)
             } catch SeerrRequestError.noSeasonsAvailable {
                 // 202: this title turned out to be requested or available after all. Not an error, just nothing to do.
                 continue

@@ -251,18 +251,22 @@ struct RowCardMaker {
     func entry(_ entry: DiscoveryEntry, artwork: DiscoveryArtwork, policy: SpoilerPolicy) -> RowCard {
         var card = poster(entry.card, id: entry.id, picture: artwork.poster(entry), policy: policy)
         card.backdrop = artwork.backdrop(entry, width: 960)
-        card.mark = DiscoveryMark.text(for: entry.item)
+        card.mark = DiscoveryMark.text(for: entry.item, asked: dependencies.requestStore)
         card.hasMenu = entry.item.isInLibrary
+        card.request = RequestTitle(entry.item)
         return card
     }
 
     /// A title Seerr knows, as `SeerrMediaCard` shows it. `picture` is one from elsewhere.
-    static func media(_ media: SeerrMedia, id: String, picture: URL? = nil) -> RowCard {
+    static func media(_ media: SeerrMedia, id: String, picture: URL? = nil, asked: RequestStore) -> RowCard {
         let picture = picture ?? SeerrImageURL.poster(path: media.posterPath, size: .covering(ImageWidth.card))
-        let status = media.mediaInfo?.displayStatus
-        return RowCard(
+        let title = RequestTitle(media)
+        let status = title.flatMap(asked.status(of:))
+        var card = RowCard(
             id: id, title: media.displayTitle, subtitle: media.displayYear ?? "", pictures: [picture].compactMap { $0 },
             status: status == .unknown ? nil : status, symbol: media.symbol)
+        card.request = title
+        return card
     }
 
     static func provider(_ provider: CatalogProvider, picture: URL?) -> RowCard {
@@ -367,8 +371,16 @@ struct CardRowsHost<Header: View>: View {
 
         private func actions(_ environment: EnvironmentValues) -> CardRowsController.Actions {
             let registry = environment.dependencies.sessionRegistry, bar = environment.shellBarScroll
+            let dependencies = environment.dependencies, host = host
             return CardRowsController.Actions(
-                select: host.select, near: host.near, menu: host.menu,
+                select: host.select, near: host.near,
+                menu: { card, row in
+                    // The same on every page, so no page has to think of it.
+                    if let title = card.request {
+                        return RequestMenu.menu(for: title, dependencies) { host.select(row, card) }
+                    }
+                    return host.menu(card, row)
+                },
                 auth: { ImageAuth.snapshot(registry) },
                 scrolled: { offset in
                     // Clamped, so nothing changes once the page is clearly under the bar.

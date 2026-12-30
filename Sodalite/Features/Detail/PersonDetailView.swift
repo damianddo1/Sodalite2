@@ -393,11 +393,12 @@ struct PersonDetailView: View {
                     // stableKey, not Identifiable's id: a filmography mixes
                     // movie and tv credits whose TMDB ids can collide.
                     ForEach(filmography, id: \.stableKey) { media in
-                        FocusableCard {
+                        FocusableCard(opensMenuOnHold: RequestMenu.isOffered(for: RequestTitle(media))) {
                             handleTap(media)
                         } content: { focused in
                             SeerrMediaCard(media: media, isFocused: focused)
                         }
+                        .requestContextMenu(for: RequestTitle(media)) { handleTap(media) }
                     }
                 }
             }

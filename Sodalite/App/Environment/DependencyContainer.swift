@@ -70,6 +70,8 @@ final class DependencyContainer {
     let posterBadgeStore: PosterBadgeStore
     /// The rows the discovery service on the home server builds, for Home and Discover.
     let discoveryStore: DiscoveryStore
+    /// What was asked for in this session, so that every card and button says so at once.
+    let requestStore = RequestStore()
     /// The active profile's Trakt connection. Lazy because it needs the finished container as its
     /// session store.
     @ObservationIgnored @MainActor lazy var trakt: TraktService = {

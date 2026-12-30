@@ -138,6 +138,7 @@ struct CatalogView: View {
                 mediaService: dependencies.seerrMediaService,
                 cacheIdentity: appState.cacheIdentity
             )
+            vm.requestStore = dependencies.requestStore
             viewModel = vm
         }
     }

@@ -1,10 +1,29 @@
 #if os(tvOS)
 import SwiftUI
 
-/// A title that is not in the library, in the layout of the ones that are. It says where the title
-/// stands instead of playing it, and asks for nothing.
+/// A title that is not in the library, in the layout of the ones that are. Where Play would be it says
+/// how far the title is, and offers to ask for it.
 struct DiscoveryTitlePage: View {
     let entry: DiscoveryEntry
+    @Environment(\.appState) private var appState
+    @Environment(\.dependencies) private var dependencies
+
+    var body: some View {
+        DiscoveryTitleBody(entry: entry, request: RequestTitle(entry.item).map { TitleRequest($0, dependencies, appState) })
+    }
+}
+
+private struct DiscoveryTitleBody: View {
+    let entry: DiscoveryEntry
+    /// Nil for a title without the number Seerr goes by. Only the first one handed over counts.
+    @State private var request: TitleRequest?
+
+    init(entry: DiscoveryEntry, request: TitleRequest?) {
+        self.entry = entry
+        _request = State(initialValue: request)
+    }
+
+    @Environment(\.appState) private var appState
 
     @Environment(\.dependencies) private var dependencies
     @Environment(\.dismiss) private var dismiss
@@ -20,6 +39,13 @@ struct DiscoveryTitlePage: View {
 
     /// The list this page was opened from knows less than the title's own answer.
     private var item: DiscoveryItem { extras.shownTitle?.item ?? entry.item }
+    private var main: DetailAction { request == nil ? .back : .request }
+    /// What stands in the way of asking, else what the card says, unless the button says it already.
+    private var eyebrow: String? {
+        guard let request else { return DiscoveryMark.text(for: item) }
+        return RequestButtons.notice(request, appState)
+            ?? (request.state == .request ? DiscoveryMark.text(for: item, isRequested: false) : nil)
+    }
     private var story: String? { [item.overview, entry.item.overview].compactMap { $0 }.first { !$0.isEmpty } }
 
     var body: some View {
@@ -41,17 +67,17 @@ struct DiscoveryTitlePage: View {
                 } logo: {
                     logo(artwork, isSmall: true)
                 }
-                .onFocusMoveUp(active: true) { focusedAction = .back }
+                .onFocusMoveUp(active: true) { focusedAction = main }
             }
             if let shelf = extras.shownSimilar {
                 TitleSimilarRow(shelf: shelf) { similar = $0 }
-                    .onFocusMoveUp(active: groups.isEmpty) { focusedAction = .back }
+                    .onFocusMoveUp(active: groups.isEmpty) { focusedAction = main }
             }
         }
         .ignoresSafeArea()
         .hidesShellTabBar()
         .loadsTitleExtras(extras, key: entry.item.key, isDeep: isDeep, isInPeople: focusedCastID != nil)
-        .defaultFocus($focusedAction, hasOpened ? nil : .back)
+        .defaultFocus($focusedAction, hasOpened ? nil : main)
         .onChange(of: focusedAction) { _, action in if action != nil { hasOpened = true } }
         .fullScreenCoverCompat(isPresented: $showsStory) {
             TextOverlay(text: story ?? "", isPresented: $showsStory)
@@ -80,7 +106,7 @@ struct DiscoveryTitlePage: View {
             posterURL: artwork.poster(entry),
             posterIcon: entry.item.type == .movie ? "film" : "tv",
             facts: TitleFacts.line(for: entry.card, discovery: item),
-            eyebrow: DiscoveryMark.text(for: item),
+            eyebrow: eyebrow,
             story: story,
             credits: TitleCreditLine.lines(for: groups),
             focus: $focusedAction,
@@ -88,9 +114,13 @@ struct DiscoveryTitlePage: View {
         ) {
             logo(artwork, isSmall: false)
         } buttons: {
-            Button { dismiss() } label: { Label("common.back", systemImage: "chevron.left") }
-                .buttonStyle(HomeHeroButtonStyle())
-                .focused($focusedAction, equals: .back)
+            if let request {
+                RequestButtons(request: request, focus: $focusedAction)
+            } else {
+                Button { dismiss() } label: { Label("common.back", systemImage: "chevron.left") }
+                    .buttonStyle(HomeHeroButtonStyle())
+                    .focused($focusedAction, equals: .back)
+            }
         }
     }
 

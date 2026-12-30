@@ -199,6 +199,7 @@ struct AppRouter: View {
         // Keyed on who is connected, not on the flag: a switch between two Seerr profiles keeps the flag true.
         // onChange, not .task(id:), for the same reason as the Trakt hook above.
         .onChange(of: seerrIdentityKey, initial: true) { _, identity in
+            dependencies.requestStore.forget()
             if identity != nil, appState.isSeerrConnected {
                 Task { await refreshPending() }
             } else {

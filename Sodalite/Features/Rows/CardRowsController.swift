@@ -663,7 +663,7 @@ final class CardRowView: UIView, UICollectionViewDataSource, UICollectionViewDel
     func collectionView(
         _ collectionView: UICollectionView, contextMenuConfigurationForItemsAt indexPaths: [IndexPath], point: CGPoint
     ) -> UIContextMenuConfiguration? {
-        guard let index = indexPaths.first?.item, row.cards[index].hasMenu, let page else { return nil }
+        guard let index = indexPaths.first?.item, row.cards[index].hasMenu || row.cards[index].request != nil, let page else { return nil }
         let row = row
         return UIContextMenuConfiguration(actionProvider: { _ in page.actions.menu(row.cards[index], row) })
     }

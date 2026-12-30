@@ -18,6 +18,9 @@ struct SeriesDetailView: View {
     @State private var navigateToItem: JellyfinItem?
     @State private var navigateToPerson: PersonRoute?
     @State private var navigateToSeerrRequest: SeerrMedia?
+    #if os(tvOS)
+    @State private var seasonRequest: TitleRequest?
+    #endif
     @State private var backdropURL: URL?
     @State private var tallBackdropURL: URL?
     @State private var showPlayer = false
@@ -727,8 +730,22 @@ struct SeriesDetailView: View {
                 .onAppear { episodeRowScrollProxy = proxy }
             }
         }
+        .task(id: vm.item.tmdbID) { await findMissingSeasons(of: vm.item) }
         .loadsTitleExtras(
             extras, key: DiscoveryKey.make(for: vm.item), isDeep: isDeep, isInPeople: focusedCastID != nil)
+    }
+
+    private func findMissingSeasons(of item: JellyfinItem) async {
+        guard appState.isSeerrConnected, let id = item.tmdbID, seasonRequest?.title.key.tmdbID != id,
+              appState.activeSeerrUser?.canRequest(.tv) == true else { return }
+        // Nothing on the first screen waits for it.
+        try? await Task.sleep(for: .milliseconds(900))
+        guard !Task.isCancelled else { return }
+        let request = TitleRequest(
+            RequestTitle(type: .tv, tmdbID: id, name: item.name, year: item.productionYear.map(String.init)),
+            dependencies, appState)
+        await request.load()
+        if request.hasLoaded { seasonRequest = request }
     }
 
     private var pageRest: TitlePageRest? {
@@ -1494,6 +1511,15 @@ struct SeriesDetailView: View {
                 #endif
             }
 
+            #if os(tvOS)
+            // Where Seerr knows of seasons that are neither here nor on their way.
+            if !isShowingEpisode, let seasonRequest, appState.isSeerrConnected, seasonRequest.hasMissingSeasons {
+                GlassActionButton(title: "request.moreSeasons", systemImage: "tray.and.arrow.down") {
+                    RequestDesk.ask(seasonRequest, dependencies)
+                }
+                .focused($focusedAction, equals: .request)
+            }
+            #else
             if !isShowingEpisode,
                appState.isSeerrConnected,
                let tmdbID = vm.item.tmdbID,
@@ -1507,6 +1533,7 @@ struct SeriesDetailView: View {
                 )
                 .focused($focusedAction, equals: .request)
             }
+            #endif
 
             // Last of the informational controls, and the page's only route to the full synopsis
             // and the technical detail (Sodalite#146).

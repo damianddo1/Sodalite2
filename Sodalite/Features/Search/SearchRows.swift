@@ -56,7 +56,7 @@ struct SearchRows {
         return results.outside.map { title in
             switch title {
             case .discovery(let entry): cards.entry(entry, artwork: artwork, policy: policy)
-            case .catalog(let media): RowCardMaker.media(media, id: title.id)
+            case .catalog(let media): RowCardMaker.media(media, id: title.id, asked: cards.dependencies.requestStore)
             }
         }
     }

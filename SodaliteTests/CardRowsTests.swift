@@ -235,11 +235,11 @@ struct CatalogAndSearchRowsTests {
     }
 
     @Test func aTitleSaysHowFarItsRequestIs() throws {
-        let card = RowCardMaker.media(try media(1, status: .available), id: "movie-1")
+        let card = RowCardMaker.media(try media(1, status: .available), id: "movie-1", asked: RequestStore())
         #expect(card.status == .available && card.title == "Film 1" && card.subtitle == "1999" && card.symbol == "film")
         #expect(!card.hasMenu && card.pictures.count == 1)
-        #expect(RowCardMaker.media(try media(2), id: "x").status == nil)
-        #expect(RowCardMaker.media(try media(2, status: .unknown), id: "x").status == nil)
+        #expect(RowCardMaker.media(try media(2), id: "x", asked: RequestStore()).status == nil)
+        #expect(RowCardMaker.media(try media(2, status: .unknown), id: "x", asked: RequestStore()).status == nil)
     }
 
     @Test func aStreamerWithoutANumberOfItsOwnShowsItsSeriesOnly() {

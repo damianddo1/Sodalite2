@@ -33,6 +33,8 @@ final class CatalogViewModel {
     var visibleNetworks: [CatalogProvider] { CatalogProviders.networks.filter { !hiddenNetworkIDs.contains($0.id) } }
     var visibleStudios: [CatalogProvider] { CatalogProviders.studios.filter { !hiddenStudioIDs.contains($0.id) } }
     var myRequests: [SeerrRequest] = []
+    /// Told what is removed here, so the title's cards and page say so too.
+    @ObservationIgnored var requestStore: RequestStore?
     var isLoadingMoreRequests: Bool = false
     private var myRequestsTotal: Int = 0
     private var myRequestsSkip: Int = 0
@@ -380,6 +382,7 @@ final class CatalogViewModel {
                 sort: .added
             )
             myRequests = result.results
+            requestStore?.noteMine(result.results.filter(\.isOpen).compactMap(\.titleKey))
             myRequestsTotal = result.pageInfo.results
             myRequestsSkip = result.results.count
             // Background enrichment; list renders immediately with placeholders, swaps to real metadata as fetches return.
@@ -611,6 +614,7 @@ final class CatalogViewModel {
         allRequests.removeAll { $0.id == request.id }
         do {
             try await requestService.deleteRequest(requestID: request.id)
+            if let key = request.titleKey { requestStore?.removed(key) }
             lastAdminRequestOutcome = .deleted
             await refreshAllRequestsCounts()
         } catch let error as APIError where error.isUnauthorized {

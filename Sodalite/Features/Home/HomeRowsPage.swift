@@ -290,7 +290,8 @@ struct HomeCardMaker {
                     card.hasMenu = true
                 return card
             case .catalog(let listed, let media):
-                return RowCardMaker.media(media, id: entry.id, picture: listed.posterURL)
+                return RowCardMaker.media(
+                    media, id: entry.id, picture: listed.posterURL, asked: dependencies.requestStore)
             }
         })
     }

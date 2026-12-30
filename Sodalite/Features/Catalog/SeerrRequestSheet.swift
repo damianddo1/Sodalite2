@@ -20,10 +20,11 @@ struct SeerrRequestSheet: View {
     /// Resolved by the page, which owns the Jellyfin ground-truth reconcile that turns a stale
     /// Seerr "available" into `.deleted`.
     let status: (Int) -> SeerrMediaStatus?
+    /// Sends it, and says whether it went through.
+    let submit: () async -> Bool
     let onSubmitted: () -> Void
     let onCancel: () -> Void
 
-    @Environment(\.dependencies) private var dependencies
     @Environment(\.horizontalSizeClass) private var hSizeClass
     @Environment(\.verticalSizeClass) private var vSizeClass
     @FocusState private var focusedField: Field?
@@ -178,7 +179,7 @@ struct SeerrRequestSheet: View {
             systemImage: "tray.and.arrow.down",
             isProminent: true,
             isLoading: draft.isSubmitting,
-            action: submit
+            action: send
         )
         .focused($focusedField, equals: .submit)
         .disabled(draft.isSubmitting || !draft.canSubmit)
@@ -202,11 +203,7 @@ struct SeerrRequestSheet: View {
         }
     }
 
-    private func submit() {
-        Task {
-            if await draft.submit(service: dependencies.seerrRequestService) {
-                onSubmitted()
-            }
-        }
+    private func send() {
+        Task { if await submit() { onSubmitted() } }
     }
 }

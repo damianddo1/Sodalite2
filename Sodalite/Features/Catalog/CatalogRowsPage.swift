@@ -16,7 +16,7 @@ struct CatalogRowsPage: View {
         let scale = dependencies.appearancePreferences.cardScale
         GeometryReader { geometry in
             CardRowsHost(
-                rows: viewModel.isWaitingForDiscover ? CatalogRows.blank : CatalogRows.cards(viewModel),
+                rows: viewModel.isWaitingForDiscover ? CatalogRows.blank : CatalogRows.cards(viewModel, asked: dependencies.requestStore),
                 metrics: .catalog(scale: scale, shellPaysLeading: shellPaysLeading),
                 style: CardPictures.Style(
                     posterWidth: LayoutMetrics.tv.posterSize.width, scale: scale, theme: theme),
@@ -121,12 +121,13 @@ enum CatalogRows {
             cards: (0..<8).map { RowCard(id: "blank\($0)", title: " ", subtitle: " ") }, heading: .large)
     }
 
-    static func cards(_ vm: CatalogViewModel) -> [CardRow] {
+    static func cards(_ vm: CatalogViewModel, asked: RequestStore) -> [CardRow] {
         // By kind and number: a film and a show can share a TMDB number.
         var rows = Titles.allCases.map { titles in
             CardRow(
                 id: titles.rawValue, title: titles.title,
-                cards: titles.section(of: vm).items.map { RowCardMaker.media($0, id: $0.stableKey) }, heading: .large)
+                cards: titles.section(of: vm).items.map { RowCardMaker.media($0, id: $0.stableKey, asked: asked) },
+                heading: .large)
         }
         rows.append(genres(vm.movieGenres, id: movieGenres, title: String(localized: "catalog.section.movieGenres")))
         rows.append(genres(vm.tvGenres, id: tvGenres, title: String(localized: "catalog.section.tvGenres")))

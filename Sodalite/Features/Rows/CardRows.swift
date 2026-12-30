@@ -90,6 +90,8 @@ struct RowCard: Identifiable, Equatable {
     /// The title for the page behind it and, with `hasMenu`, for the hold menu.
     var item: JellyfinItem?
     var hasMenu = false
+    /// A title that is not in the library, which has a hold menu of its own.
+    var request: RequestTitle?
 
     struct Progress: Hashable {
         let fraction: Double

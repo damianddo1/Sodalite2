@@ -62,6 +62,25 @@ struct SeerrMediaInfo: Codable, Sendable, Equatable {
     let seasons: [SeerrMediaSeason]?
     /// Jellyfin item id, written by Jellyseerr's own library scan. The only exact Seerr-to-Jellyfin link there is: Jellyfin cannot filter by provider id, so resolving the title any other way is a title search plus verification. Absent on Overseerr and on titles Jellyseerr has not matched.
     let jellyfinMediaId: String?
+    /// What Radarr or Sonarr is fetching for it right now.
+    var downloadStatus: [SeerrDownload]?
+}
+
+/// One file on its way. Read leniently: it only decorates a button.
+struct SeerrDownload: Codable, Sendable, Equatable {
+    let size: Double?
+    let sizeLeft: Double?
+
+    init(size: Double?, sizeLeft: Double?) {
+        self.size = size
+        self.sizeLeft = sizeLeft
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try? decoder.container(keyedBy: CodingKeys.self)
+        size = try? c?.decode(Double.self, forKey: .size)
+        sizeLeft = try? c?.decode(Double.self, forKey: .sizeLeft)
+    }
 }
 
 struct SeerrMediaSeason: Codable, Sendable, Equatable, Identifiable {
