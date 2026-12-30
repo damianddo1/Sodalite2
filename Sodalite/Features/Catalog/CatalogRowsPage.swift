@@ -16,7 +16,7 @@ struct CatalogRowsPage: View {
         let scale = dependencies.appearancePreferences.cardScale
         GeometryReader { geometry in
             CardRowsHost(
-                rows: CatalogRows.cards(viewModel),
+                rows: viewModel.isWaitingForDiscover ? CatalogRows.blank : CatalogRows.cards(viewModel),
                 metrics: .catalog(scale: scale, shellPaysLeading: shellPaysLeading),
                 style: CardPictures.Style(
                     posterWidth: LayoutMetrics.tv.posterSize.width, scale: scale, theme: theme),
@@ -113,6 +113,13 @@ enum CatalogRows {
     }
 
     static let movieGenres = "movieGenres", tvGenres = "tvGenres", networks = "networks", studios = "studios"
+
+    /// Stands in, unseen, until the titles are there. They then only have to be put on cards that exist.
+    static let blank = Titles.allCases.map { titles in
+        CardRow(
+            id: titles.rawValue, title: titles.title,
+            cards: (0..<8).map { RowCard(id: "blank\($0)", title: " ", subtitle: " ") }, heading: .large)
+    }
 
     static func cards(_ vm: CatalogViewModel) -> [CardRow] {
         // By kind and number: a film and a show can share a TMDB number.

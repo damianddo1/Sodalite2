@@ -1,5 +1,18 @@
 import SwiftUI
 
+/// Asks Seerr once somebody is looking. A view of its own, so that arriving does not put the whole page
+/// together again.
+private struct CatalogOpening: View {
+    let viewModel: CatalogViewModel
+    @ShellPageIsShown private var pageIsShown
+
+    var body: some View {
+        Color.clear.onChange(of: pageIsShown, initial: true) { _, isShown in
+            if isShown { viewModel.openDiscover() }
+        }
+    }
+}
+
 struct CatalogView: View {
     @Environment(\.appState) private var appState
     @Environment(\.dependencies) private var dependencies
@@ -63,6 +76,7 @@ struct CatalogView: View {
             }
         }
         .onAppear(perform: bootstrap)
+        .background { if let viewModel { CatalogOpening(viewModel: viewModel).id(ObjectIdentifier(viewModel)) } }
         .onChange(of: selectedSection) { _, newValue in
             guard let vm = viewModel else { return }
             switch newValue {
@@ -123,7 +137,6 @@ struct CatalogView: View {
                 cacheIdentity: appState.cacheIdentity
             )
             viewModel = vm
-            Task { await vm.loadDiscover() }
         }
     }
 

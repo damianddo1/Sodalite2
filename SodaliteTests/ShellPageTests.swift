@@ -6,7 +6,7 @@ import Testing
 struct ShellPageTests {
 
     private let tabs: [ShellTab] = [
-        .home, .search, .browse(.library), .browse(.movies), .browse(.shows), .discover, .settings,
+        .home, .search, .browse(.library), .browse(.movies), .browse(.shows), .discover, .app(.catalog), .settings,
     ]
 
     @Test("one page is shown, and showing another takes the first away")
@@ -44,6 +44,6 @@ struct ShellPageTests {
             order.append(next)
             built.insert(next)
         }
-        #expect(order == [.search, .browse(.library), .browse(.movies), .browse(.shows), .discover])
+        #expect(order == [.search, .browse(.library), .browse(.movies), .browse(.shows), .discover, .app(.catalog)])
     }
 }

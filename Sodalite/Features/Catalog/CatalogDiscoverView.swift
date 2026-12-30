@@ -7,15 +7,29 @@ struct CatalogDiscoverView: View {
 
     var body: some View {
         Group {
-            if viewModel.isLoadingDiscover && viewModel.trending.items.isEmpty {
+            #if os(tvOS)
+            if let error = viewModel.errorMessage, viewModel.trending.items.isEmpty, !viewModel.isWaitingForDiscover {
+                errorState(message: error)
+            } else {
+                // Rows and loader are both there from the start, out of sight: making them takes a moment,
+                // which would fall into the page's fade.
+                let isLoading = viewModel.isLoadingDiscover && viewModel.trending.items.isEmpty
+                CatalogRowsPage(viewModel: viewModel, onSelect: onSelect, onSelectFilter: onSelectFilter)
+                    .opacity(viewModel.isWaitingForDiscover ? 0 : 1)
+                    .accessibilityHidden(viewModel.isWaitingForDiscover)
+                    .overlay {
+                        NexusLoader(.page, isActive: isLoading)
+                            .opacity(isLoading ? 1 : 0)
+                            .accessibilityHidden(!isLoading)
+                    }
+            }
+            #else
+            if viewModel.isWaitingForDiscover {
                 NexusLoader(.page)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if let error = viewModel.errorMessage, viewModel.trending.items.isEmpty {
                 errorState(message: error)
             } else {
-                #if os(tvOS)
-                CatalogRowsPage(viewModel: viewModel, onSelect: onSelect, onSelectFilter: onSelectFilter)
-                #else
                 ScrollView(.vertical, showsIndicators: false) {
                     LazyVStack(alignment: .leading, spacing: 40) {
                         if !viewModel.trending.items.isEmpty {
@@ -121,8 +135,8 @@ struct CatalogDiscoverView: View {
                     .padding(.vertical, 40)
                 }
                 .drivesShellBar()
-                #endif
             }
+            #endif
         }
     }
 
