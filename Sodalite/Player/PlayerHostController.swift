@@ -1480,11 +1480,10 @@ final class PlayerHostController: AVPlayerViewController {
             viewModel.commitScrub(thenPlay: viewModel.isScanLatched && !viewModel.isPlaying)
         } else {
             // Sodalite#58, unconditional since #114: a click on hidden controls pauses or resumes, the
-            // way the system player behaves. togglePlayPause raises the transport itself, so the click
-            // still gives feedback. Live differs, see `hiddenControlsSelect`.
+            // way the system player behaves, and brings up the bar. Live differs, see `hiddenControlsSelect`.
             switch Self.hiddenControlsSelect(isLive: viewModel.isLiveSession, controlsVisible: viewModel.showControls) {
             case .showControls: viewModel.showControlsTemporarily()
-            case .togglePlayback: viewModel.togglePlayPause()
+            case .togglePlayback: viewModel.togglePlayPause(raisesControls: true)
             }
         }
     }
@@ -1767,6 +1766,8 @@ final class PlayerHostController: AVPlayerViewController {
     #if os(tvOS)
     /// Sodalite#167: a thumb resting on the clickpad lands on Up's reveal from hidden.
     private func surfaceRested() {
+        // A thumb on the way to Play/Pause must not raise the bar either: Select or an arrow does.
+        guard !viewModel.isQuietTransport else { return }
         guard SiriRemoteRestingTouch.revealsTransport(
             showControls: viewModel.showControls,
             overlayCapturesInput: viewModel.isSubtitleDeletePromptVisible || viewModel.subtitleSearchVisible

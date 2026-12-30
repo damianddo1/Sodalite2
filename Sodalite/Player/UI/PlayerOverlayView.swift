@@ -194,6 +194,10 @@ struct PlayerOverlayView: View {
             }
             #endif
 
+            #if os(tvOS)
+            pauseMark
+            #endif
+
             // Stats-for-nerds panel mounted above the controls overlay so it stays readable when the transport's auto-hide fires.
             if viewModel.showStatsOverlay && viewModel.errorMessage == nil {
                 StatsOverlayView(
@@ -745,6 +749,21 @@ struct PlayerOverlayView: View {
     }
 
     #if os(tvOS)
+    /// All a pause shows over the picture. Out of the tree, not just clear, while the title plays.
+    private var pauseMark: some View {
+        ZStack(alignment: .topLeading) {
+            Color.clear
+            if viewModel.isQuietTransport, viewModel.isHeldPaused, !viewModel.showControls,
+               !viewModel.isSeekBrowsing, !viewModel.isLoading, viewModel.errorMessage == nil {
+                PauseMark(isDimmed: true)
+                    .transition(.opacity)
+            }
+        }
+        .ignoresSafeArea()
+        .animation(.easeInOut(duration: 0.4), value: viewModel.isHeldPaused)
+        .allowsHitTesting(false)
+    }
+
     /// Sodalite#168: the scrims fade on their own clock, linear over 0.5 s both ways (0.7 s out was tried and felt long on device).
     ///
     /// With Match Frame Rate on, tvOS draws the interface at the content's 23.976 Hz, and the

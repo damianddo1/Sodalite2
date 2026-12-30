@@ -16,6 +16,9 @@
 /// iOS child lock deliberately cleared it. The loading spinner is NOT among them, because it and this
 /// decision arrive from different publishers in no fixed order, and a raise skipped on a stale `true`
 /// would never be retried.
+///
+/// On Apple TV a stored title is `quiet`: no pause raises the transport, and an idle one leaves while
+/// paused too, so the still can be seen whole. A small pause mark says it is paused instead.
 enum TransportAutoHide {
     /// The idle countdown both auto-hides run on. Five seconds because three hides mid-read on a long
     /// title and ten reads as broken rather than deliberate.
@@ -38,9 +41,9 @@ enum TransportAutoHide {
     /// practice that is where focus sits after any look at the queue, so the auto-hide simply never
     /// fired again, which is how it was reported. The stranding is a job for the view, which keeps one
     /// focusable sink alive behind the hidden chrome, not for a clause that trades one bug for another.
-    static func hides(isPlaying: Bool) -> Bool { isPlaying }
+    static func hides(isPlaying: Bool, quiet: Bool = false) -> Bool { isPlaying || quiet }
 
-    static func raisesTransport(errorVisible: Bool, inputLocked: Bool) -> Bool {
-        !errorVisible && !inputLocked
+    static func raisesTransport(errorVisible: Bool, inputLocked: Bool, quiet: Bool = false) -> Bool {
+        !quiet && !errorVisible && !inputLocked
     }
 }

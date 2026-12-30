@@ -53,6 +53,16 @@ final class PlayerViewModel {
     /// Localised error headline above `errorMessage` in the overlay.
     var errorTitle: String?
     var isPlaying = false
+    /// Paused by someone, rather than by browsing thumbnails or by loading. Draws the pause mark.
+    private(set) var isHeldPaused = false
+    /// Apple TV, stored titles: pausing leaves the picture alone (see `TransportAutoHide`).
+    var isQuietTransport: Bool {
+        #if os(tvOS)
+        !isLiveSession
+        #else
+        false
+        #endif
+    }
     var showControls = false {
         // No transport over a pre-roll on tvOS (Sodalite#244), Menu leaves there and Select skips. On
         // iPhone, iPad and Mac the close button lives in the controls, so they still open.
@@ -94,7 +104,7 @@ final class PlayerViewModel {
         didSet { if !isScrubbing { seekBrowse = nil } }
     }
     /// Set while the Apple TV remote browses a paused title by thumbnail (see `SeekBrowse`).
-    @ObservationIgnored var seekBrowse: SeekBrowse?
+    var seekBrowse: SeekBrowse?
     var scrubProgress: Float = 0
     var scrubTime: String = "00:00"
     var displayedProgress: Float { isScrubbing ? scrubProgress : progress }
@@ -1994,6 +2004,12 @@ final class PlayerViewModel {
             .sink { [weak self] state in
                 guard let self else { return }
                 switch state {
+                case .paused: if !self.isSeekBrowsing { self.isHeldPaused = true }
+                // Seeking while paused comes back to paused, so the mark stays through it.
+                case .seeking: break
+                default: self.isHeldPaused = false
+                }
+                switch state {
                 case .playing:
                     self.noteEngineStateWhileHeld(state)
                     let firstPlay = !self.hasStartedPlaying
@@ -2028,7 +2044,8 @@ final class PlayerViewModel {
                     // the ones raised from outside the app. See `TransportAutoHide` for why the two
                     // exceptions are the ones they are.
                     if TransportAutoHide.raisesTransport(errorVisible: self.errorMessage != nil,
-                                                         inputLocked: self.isInputLocked) {
+                                                         inputLocked: self.isInputLocked,
+                                                         quiet: self.isQuietTransport) {
                         self.showControls = true
                     }
                 case .ended:
@@ -2423,16 +2440,19 @@ final class PlayerViewModel {
         showControlsTemporarily()
     }
 
-    func togglePlayPause() {
+    /// On a quiet transport (`isQuietTransport`) the bar stays as it is unless `raisesControls` asks
+    /// for it, which is what Select does and the Play/Pause button does not.
+    func togglePlayPause(raisesControls: Bool = false) {
         if isAwaitingBackgroundReload { userToggledDuringBackgroundReload = true }
         let stateBeforePress = player.state
         player.togglePlayPause()
         // `play()` publishes `.playing` synchronously, so a delivery that consumes the flag is already
         // queued; a press the engine ignored (seeking, ended, error) cannot leave it behind.
-        resumePressPending = stateBeforePress != .playing && player.state == .playing
+        let raises = raisesControls || !isQuietTransport
+        resumePressPending = raises && stateBeforePress != .playing && player.state == .playing
         reportProgressIfNeeded()
-        showControls = true
-        scheduleControlsHide()
+        if raises { showControls = true }
+        if showControls { scheduleControlsHide() }
     }
 
     /// Seek by the user's configured interval; direction +1 (right) or -1 (left). Wraps the seconds
@@ -4288,7 +4308,7 @@ final class PlayerViewModel {
 
     func scheduleControlsHide(after delay: Duration = TransportAutoHide.idleDelay) {
         controlsTimer?.cancel()
-        guard isPlaying else { return }
+        guard TransportAutoHide.hides(isPlaying: isPlaying, quiet: isQuietTransport) else { return }
         // Sodalite#156: hiding the transport over the remote view would reveal nothing, because there
         // is no picture on this screen to look at.
         guard ExternalPlaybackPresentation.autoHideApplies(destination: externalPlaybackDestination) else { return }
@@ -4302,7 +4322,10 @@ final class PlayerViewModel {
     /// The auto-hide's liveness check, asked at FIRE time (see `TransportAutoHide`). Explicit
     /// dismissals (Menu, PiP handoff, child lock) keep calling `hideControls()` directly.
     private func hideControlsIfPlaying() {
-        guard TransportAutoHide.hides(isPlaying: isPlaying), continuousSeekTask == nil else { return }
+        guard TransportAutoHide.hides(isPlaying: isPlaying, quiet: isQuietTransport),
+              continuousSeekTask == nil else { return }
+        // Whatever ends these arms the timer again.
+        if isQuietTransport, isDropdownOpen || isScrubbing || subtitleSearchVisible || isSubtitleDeletePromptVisible { return }
         hideControls()
     }
 

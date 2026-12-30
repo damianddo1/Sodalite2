@@ -864,6 +864,29 @@ struct PausedGlyph: View {
             .transition(.opacity.combined(with: .scale(scale: 0.6)))
     }
 }
+
+#if os(tvOS)
+/// Two short bars at the top left while a stored title is paused; dimmer once the controls are gone.
+struct PauseMark: View {
+    let isDimmed: Bool
+
+    var body: some View {
+        HStack(spacing: 9) {
+            ForEach(0..<2, id: \.self) { _ in
+                RoundedRectangle(cornerRadius: 4).frame(width: 9, height: 32)
+            }
+        }
+        .foregroundStyle(.white)
+        .shadow(color: .black.opacity(0.65), radius: 5, y: 1)
+        .opacity(isDimmed ? 0.45 : 0.85)
+        .padding(.leading, 90)
+        .padding(.top, 72)
+        .accessibilityElement()
+        .accessibilityLabel(Text("downloads.state.paused"))
+    }
+}
+#endif
+
 /// Hosts the engine's compositor preview view inside the scrub card.
 private struct ScrubPreviewViewHost: UIViewRepresentable {
     let view: AetherScrubPreviewView
