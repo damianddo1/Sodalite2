@@ -179,13 +179,61 @@ struct DiscoveryStoreTests {
             .appendingPathComponent("discovery-\(UUID().uuidString)"))
     }
 
-    private func makeStore() -> DiscoveryStore {
+    private func makeStore(
+        library: @escaping (CacheIdentity, [String]) async -> [JellyfinItem]? = { _, _ in nil }
+    ) -> DiscoveryStore {
         let clock = clock
         return DiscoveryStore(
             client: DiscoveryClient(http: DiscoveryClient.makeHTTPClient(protocolClasses: [DiscoveryStub.self])),
             cache: cache, defaults: defaults, now: { clock.now },
-            connect: { .init(jellyfin: URL(string: "http://192.168.1.2:8096")!, authorization: "Token=\($0.userID)") }
+            connect: { .init(jellyfin: URL(string: "http://192.168.1.2:8096")!, authorization: "Token=\($0.userID)") },
+            library: library
         )
+    }
+
+    private static func copy() throws -> JellyfinItem {
+        try JSONDecoder().decode(
+            JellyfinItem.self, from: Data(#"{"Id":"abc123","Name":"T","Type":"Movie","Overview":"From the library"}"#.utf8))
+    }
+
+    @Test("asks the library again when it could not answer")
+    func libraryOutOfReach() async throws {
+        DiscoveryStub.reset(Self.works)
+        let copy = try Self.copy()
+        var asked = 0
+        let store = makeStore { _, _ in
+            asked += 1
+            return asked < 3 ? nil : [copy]
+        }
+        store.libraryRetries = [.zero, .zero, .zero]
+        store.pageAppears(.home, for: anna)
+        await store.refresh(.home)?.value
+        let shelf = try #require(store.screenPage(.home, for: anna)?.rows.first)
+        await store.fillIn(shelf)
+        #expect(asked == 3)
+        #expect(shelf.entries.first?.card.overview == "From the library")
+    }
+
+    @Test("keeps the library's answer when the view that asked is gone")
+    func viewGone() async throws {
+        DiscoveryStub.reset(Self.works)
+        let copy = try Self.copy()
+        var asked = 0
+        let store = makeStore { _, _ in
+            asked += 1
+            try? await Task.sleep(for: .milliseconds(100))
+            return [copy]
+        }
+        store.pageAppears(.home, for: anna)
+        await store.refresh(.home)?.value
+        let shelf = try #require(store.screenPage(.home, for: anna)?.rows.first)
+        let first = Task { await store.fillIn(shelf) }
+        while asked == 0 { await Task.yield() }
+        first.cancel()
+        await store.fillIn(shelf)
+        await first.value
+        #expect(asked == 1)
+        #expect(shelf.entries.first?.card.overview == "From the library")
     }
 
     nonisolated private static func page(_ title: String) -> String {

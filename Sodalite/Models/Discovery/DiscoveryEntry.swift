@@ -147,20 +147,22 @@ final class DiscoveryShelf: Identifiable {
 
     /// Puts the library's own copy behind the titles in it: watched marks, favourites, progress. One
     /// request for the row, asked when it comes on screen. A title the library does not answer for
-    /// keeps what the service said.
-    func fillIn(revision: Int, from library: ([String]) async -> [JellyfinItem]?) async {
+    /// keeps what the service said. False when the library could not be asked.
+    @discardableResult
+    func fillIn(revision: Int, from library: ([String]) async -> [JellyfinItem]?) async -> Bool {
         if self.revision != revision {
             self.revision = revision
             asked = []
         }
         let ids = entries.compactMap { $0.item.isInLibrary ? $0.item.jellyfinID : nil }.filter { !asked.contains($0) }
-        guard !ids.isEmpty else { return }
+        guard !ids.isEmpty else { return true }
         asked.formUnion(ids)
-        guard let found = await library(ids), !Task.isCancelled else {
+        let found = await library(ids)
+        guard self.revision == revision else { return true }
+        guard let found else {
             asked.subtract(ids)
-            return
+            return false
         }
-        guard self.revision == revision else { return }
         let byID = Dictionary(found.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         var updated = entries
         for index in updated.indices where updated[index].item.isInLibrary {
@@ -169,6 +171,7 @@ final class DiscoveryShelf: Identifiable {
             updated[index].card = card
         }
         entries = updated
+        return true
     }
 }
 

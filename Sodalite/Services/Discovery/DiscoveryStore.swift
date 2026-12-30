@@ -74,6 +74,7 @@ final class DiscoveryStore {
     final class Place {
         fileprivate(set) var page: DiscoveryScreenPage?
     }
+    @ObservationIgnored var libraryRetries: [Duration] = [.seconds(1), .seconds(3), .seconds(10)]
     /// The pages somebody is looking at.
     @ObservationIgnored private var onScreen: Set<PageKind> = []
     private var failed: Set<PageKind> = []
@@ -314,9 +315,19 @@ final class DiscoveryStore {
         await library(identity, ids)
     }
 
+    /// Goes on when the view that asked is gone: a page being put together again asks a second time,
+    /// which leaves the titles to the first. The library can also be out of reach for a moment, mostly
+    /// right after launch, and nothing else would ask again.
     func fillIn(_ shelf: DiscoveryShelf) async {
         guard let identity else { return }
-        await shelf.fillIn(revision: libraryRevision) { ids in await library(identity, ids) }
+        await Task {
+            for wait in [.zero] + libraryRetries {
+                try? await Task.sleep(for: wait)
+                guard self.identity == identity else { return }
+                if await shelf.fillIn(revision: libraryRevision, from: { await library(identity, $0) }) { return }
+            }
+            LogTap.shared.note("[Discover] library copies: not loaded")
+        }.value
     }
 
     func libraryDidChange() {
