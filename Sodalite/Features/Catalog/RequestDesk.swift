@@ -114,7 +114,7 @@ enum RequestDesk {
 
     private static func say(_ key: String.LocalizationValue) { say(verbatim: String(localized: key)) }
 
-    /// A line at the foot of the screen for a moment. It never takes the focus.
+    /// A line at the foot of the screen for a moment, on the side where no page has buttons. It never takes the focus.
     static func say(verbatim text: String) {
         guard let window else { return }
         note?.removeFromSuperview()
@@ -123,7 +123,7 @@ enum RequestDesk {
         view.isUserInteractionEnabled = false
         let size = host.sizeThatFits(in: CGSize(width: window.bounds.width - 320, height: 200))
         view.frame = CGRect(
-            x: (window.bounds.width - size.width) / 2, y: window.bounds.height - size.height - 70,
+            x: window.bounds.width - size.width - 80, y: window.bounds.height - size.height - 70,
             width: size.width, height: size.height)
         view.alpha = 0
         window.addSubview(view)
