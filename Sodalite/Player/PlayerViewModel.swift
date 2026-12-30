@@ -208,7 +208,7 @@ final class PlayerViewModel {
 
     /// The bar is gone the moment Next Episode is pressed, so the second press of a double one would
     /// land on the hidden bar and pause the episode it just asked for.
-    @ObservationIgnored private var nextEpisodePressedAt: ContinuousClock.Instant?
+    @ObservationIgnored var nextEpisodePressedAt: ContinuousClock.Instant?
     var swallowsRepeatedSelect: Bool {
         nextEpisodePressedAt.map { ContinuousClock.now - $0 < .seconds(1) } ?? false
     }
@@ -603,7 +603,17 @@ final class PlayerViewModel {
     }
 
     var isCountdownActive = false
-    var nextEpisodeTimer: Task<Void, Never>?
+    var nextEpisodeTimer: Task<Void, Never>? {
+        didSet { if nextEpisodeTimer == nil, nextEpisodeRun != nil { nextEpisodeRun = nil } }
+    }
+    /// The running countdown, nil without one.
+    var nextEpisodeRun: NextEpisodeRun?
+    /// Set while the next episode loads straight from its screen; the host clears it.
+    var leavesNextUpForNext = false
+    #if os(tvOS)
+    /// The next episode screen's pictures, made ready before it appears.
+    var nextUpArt: NextUpArt?
+    #endif
     var hasFetchedNextEpisode = false
     /// AetherEngine#551: the successor's source has been warmed for this session. Once, because the
     /// successor cannot change without `resetSessionState` clearing this, and a second warm would
@@ -1181,7 +1191,7 @@ final class PlayerViewModel {
         self.item = item
         self.player = engine ?? DependencyContainer.playerEngine
         self.sharedOutputRole = sharedOutputRole
-        self.startFromBeginning = startFromBeginning
+        self.startFromBeginning = startFromBeginning || PlayerTestMode.startsOver
         self.playbackService = playbackService
         self.userID = userID
         self.preferences = preferences
@@ -2055,6 +2065,11 @@ final class PlayerViewModel {
                 // Seeking while paused comes back to paused, so the mark stays through it.
                 case .seeking: break
                 default: self.isHeldPaused = false
+                }
+                switch state {
+                case .paused: self.holdNextEpisodeCountdown()
+                case .playing, .ended: self.resumeNextEpisodeCountdown()
+                default: break
                 }
                 switch state {
                 case .playing:

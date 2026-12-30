@@ -1,9 +1,11 @@
 #if os(tvOS)
 import AetherEngine
 import AVFoundation
+import AVKit
 import Combine
 import Foundation
 import Synchronization
+import UIKit
 
 /// Writes what a scripted player test needs to `Library/Caches/player-test.txt`. Exists only while
 /// `PlayerTestMode` is on, and holds no titles, names or addresses.
@@ -32,6 +34,7 @@ final class PlayerTestRecorder {
         observe()
         noteScreen()
         noteServerPosition("before")
+        showNextUpIfAsked()
         watch.start()
     }
 
@@ -99,6 +102,40 @@ final class PlayerTestRecorder {
         guard line != lastScreen else { return }
         lastScreen = line
         log.note("screen \(line)")
+    }
+
+    /// `-playerTestNextUp 30`: the next episode screen that many seconds into any title, films too,
+    /// with the title itself as the successor. Shows how each kind of picture takes the shrinking.
+    private func showNextUpIfAsked() {
+        let arguments = ProcessInfo.processInfo.arguments
+        guard let at = arguments.firstIndex(of: "-playerTestNextUp"), arguments.indices.contains(at + 1),
+              let seconds = Double(arguments[at + 1]) else { return }
+        Task { [weak self] in
+            while self?.viewModel.hasStartedPlaying == false { try? await Task.sleep(for: .milliseconds(200)) }
+            self?.viewModel.hasFetchedNextEpisode = true
+            self?.viewModel.nextEpisode = self?.viewModel.item
+            self?.viewModel.hasWarmedSuccessor = true
+            self?.noteDisplay("start")
+            try? await Task.sleep(for: .seconds(seconds))
+            self?.noteDisplay("before")
+            self?.viewModel.showNextEpisodeOverlay = true
+            self?.viewModel.startNextEpisodeCountdown(from: 60)
+            try? await Task.sleep(for: .seconds(4))
+            self?.noteDisplay("small")
+            while self?.viewModel.isNextUpVisible == true { try? await Task.sleep(for: .milliseconds(200)) }
+            try? await Task.sleep(for: .seconds(3))
+            self?.noteDisplay("after")
+        }
+    }
+
+    /// Whether the TV is still in the picture's own mode.
+    private func noteDisplay(_ moment: String) {
+        guard let window = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first?.windows.first
+        else { return }
+        let screen = window.screen
+        log.note("display \(moment) format=\(viewModel.videoFormat) headroom=\(String(format: "%.2f", screen.currentEDRHeadroom)) "
+            + "potential=\(String(format: "%.2f", screen.potentialEDRHeadroom)) switching=\(window.avDisplayManager.isDisplayModeSwitchInProgress) "
+            + "hz=\(screen.maximumFramesPerSecond)")
     }
 
     /// The rate the screen runs at during this title. Read once, then the display link goes away.

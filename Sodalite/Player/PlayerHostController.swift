@@ -75,6 +75,7 @@ final class PlayerHostController: AVPlayerViewController {
     #if os(tvOS)
     /// Remote silence before the press being handled; see `LiveZapInput.wakeIdle`.
     private var remoteIdleBeforePress: TimeInterval = 0
+    private let nextUpStage = NextUpStage()
     /// Only with the `-playerTest` launch option, nil otherwise.
     private var testRecorder: PlayerTestRecorder?
     #endif
@@ -515,6 +516,7 @@ final class PlayerHostController: AVPlayerViewController {
             self?.testRecorder?.press()
         }
         testRecorder = PlayerTestRecorder(viewModel: viewModel)
+        observeNextUp()
         view.addGestureRecognizer(activity)
         ourGestureRecognizers.append(activity)
         #else
@@ -987,6 +989,9 @@ final class PlayerHostController: AVPlayerViewController {
         if let host = overlayHostingView, host.frame != view.bounds {
             host.frame = view.bounds
         }
+        #if os(tvOS)
+        nextUpStage.keep(pictureContainers)
+        #endif
         #if os(iOS)
         updateFoldLayout()
         #endif
@@ -1442,6 +1447,11 @@ final class PlayerHostController: AVPlayerViewController {
             return
         }
         if viewModel.isQuietTransport, viewModel.swallowsRepeatedSelect { return }
+        if viewModel.isNextUpVisible {
+            viewModel.nextEpisodePressedAt = .now
+            Task { await viewModel.playNextEpisode() }
+            return
+        }
         // Segment skip over a transient scrub: the touchpad reports a tiny pan before its click, past the 40pt threshold, flipping isScrubbing/showControls; without this the tap-to-skip lands in commit-scrub. scrubMovedMeaningfully separates a deliberate drag (which must commit to its target) from the pre-click jitter, so only jitter skips here.
         if viewModel.activeSkipSegment != nil && !viewModel.isDropdownOpen
            && (!viewModel.showControls || viewModel.controlsFocus == .progressBar)
@@ -1569,6 +1579,44 @@ final class PlayerHostController: AVPlayerViewController {
     }
 
     #if os(tvOS)
+    /// AVKit's direct children that hold the picture: the native player's layer, and the overlay with
+    /// the software player's surface, the held still and the PiP source.
+    private var pictureContainers: [UIView] {
+        func holdsPlayer(_ layer: CALayer) -> Bool {
+            if let found = layer as? AVPlayerLayer, found.player != nil, found.player === player { return true }
+            return layer.sublayers?.contains(where: holdsPlayer) ?? false
+        }
+        return view.subviews.filter { child in
+            guard child !== overlayHostingView else { return false }
+            if let overlay = contentOverlayView, overlay.isDescendant(of: child) { return true }
+            return child.alpha > 0 && holdsPlayer(child.layer)
+        }
+    }
+
+    /// Follows the next episode screen: the credits into the corner, back, or on into the next episode.
+    private func observeNextUp() {
+        let (isUp, art, leaves, isRunning) = withObservationTracking {
+            (viewModel.isNextUpVisible, viewModel.nextUpArt, viewModel.leavesNextUpForNext,
+             (viewModel.hasStartedPlaying && !viewModel.isLoading) || viewModel.errorMessage != nil)
+        } onChange: { [weak self] in
+            Task { @MainActor in self?.observeNextUp() }
+        }
+        guard let overlay = overlayHostingView else { return }
+        if isUp {
+            if viewModel.showControls { viewModel.hideControls() }
+            if nextUpStage.isSmall {
+                nextUpStage.show(art)
+            } else {
+                nextUpStage.shrink(pictureContainers, in: view, below: overlay, art: art)
+            }
+        } else if nextUpStage.isSmall {
+            if leaves { nextUpStage.leave(pictureContainers) } else { nextUpStage.grow(pictureContainers) }
+        } else if leaves, isRunning {
+            nextUpStage.uncover()
+            viewModel.leavesNextUpForNext = false
+        }
+    }
+
     /// The arrow that already acted when it went down, so its release does not act again.
     private var arrowSpentOnDown: UIPress.PressType?
     private var lastDownStep = Date.distantPast
@@ -1592,6 +1640,8 @@ final class PlayerHostController: AVPlayerViewController {
     }
 
     private func step(_ type: UIPress.PressType) {
+        // The next episode screen has one button. An arrow must not skip, cancel or bring the bar.
+        if viewModel.isNextUpVisible { return }
         switch type {
         case .leftArrow: leftPressed()
         case .rightArrow: rightPressed()
@@ -1729,6 +1779,7 @@ final class PlayerHostController: AVPlayerViewController {
     private func handleHold(_ gesture: UILongPressGestureRecognizer, direction: Int) {
         switch gesture.state {
         case .began:
+            if viewModel.isNextUpVisible { return }
             // A held press on the timing row jumps a whole second instead of spooling the video.
             if viewModel.isDropdownOpen { stepHighlightedSubtitleOffset(by: direction * 10); return }
             if statsOverlayCapturesPresses || viewModel.isDropdownOpen || viewModel.subtitleSearchVisible || viewModel.isSubtitleDeletePromptVisible { return }
@@ -1973,6 +2024,7 @@ final class PlayerHostController: AVPlayerViewController {
     private static let dropdownStepSize: CGFloat = 300
 
     @objc private func handlePan(_ gesture: UIPanGestureRecognizer) {
+        if viewModel.isNextUpVisible { return }
         // Error screen and subtitle delete prompt: one horizontal swipe = one step between their buttons, like
         // a click. Without this the error screen's swipe fell through to the scrub branch below and the
         // prompt swallowed it, so only clicks moved the highlight.

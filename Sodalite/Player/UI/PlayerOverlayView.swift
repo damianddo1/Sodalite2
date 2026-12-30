@@ -53,6 +53,7 @@ struct PlayerOverlayView: View {
             }
             #else
             SubtitleLayer(viewModel: viewModel)
+                .opacity(viewModel.isNextUpVisible ? 0 : 1)
             #endif
 
             #if os(iOS)
@@ -224,7 +225,12 @@ struct PlayerOverlayView: View {
                 )
             }
 
+            #if os(tvOS)
             topRightInfoColumn
+                .opacity(viewModel.isNextUpVisible ? 0 : 1)
+            #else
+            topRightInfoColumn
+            #endif
 
             #if os(tvOS)
             liveZapBannerLayer
@@ -238,14 +244,21 @@ struct PlayerOverlayView: View {
                 segmentSkipOverlay(label: skipSegment.kind.buttonLabel)
             }
 
-            // Floating next-episode prompt. On tvOS it follows the skip pill exactly: hidden once the
-            // transport opens, where the same action is a focusable TransportBar button instead
-            // (Sodalite#103). Touch has no focus handover, so it stays and lifts clear of the controls.
-            if viewModel.showNextEpisodeOverlay,
-               let next = viewModel.nextEpisode,
-               showsFloatingNextEpisodePrompt {
+            // The next episode. On tvOS its own screen, with the running one small in a corner; touch
+            // has a floating prompt that lifts clear of the controls.
+            #if os(tvOS)
+            if viewModel.isNextUpVisible, let next = viewModel.nextEpisode {
+                PlayerBarScope { nextUp(next) }
+                    .transition(.asymmetric(
+                        insertion: .opacity.combined(with: .offset(y: reduceMotion ? 0 : 30))
+                            .animation(.easeOut(duration: 0.4).delay(0.25)),
+                        removal: .opacity.animation(.easeOut(duration: 0.15))))
+            }
+            #else
+            if viewModel.showNextEpisodeOverlay, let next = viewModel.nextEpisode {
                 nextEpisodeOverlay(next)
             }
+            #endif
 
             #if os(iOS)
             // Transient brightness/volume/skip HUD, centered above the controls (kept mounted so the
@@ -289,6 +302,7 @@ struct PlayerOverlayView: View {
         }
         #if os(tvOS)
         // The bar's glow, read ahead of time and off the main thread.
+        .task(id: nextUpArtID) { await prepareNextUp() }
         .task(id: viewModel.item.id) {
             viewModel.artworkLight = .neutral
             guard !viewModel.isLiveSession, let url = episodeThumbnailURL(for: viewModel.item),
@@ -457,16 +471,59 @@ struct PlayerOverlayView: View {
         #endif
     }
 
-    /// Whether the floating prompt draws at all. tvOS hands it to TransportBar while the transport
-    /// is open, because that is where Select goes: with controls up, `PlayerHostController` routes
-    /// the press to the focused control, so a floating pill there would promise a press it cannot take.
-    private var showsFloatingNextEpisodePrompt: Bool {
-        #if os(tvOS)
-        return !viewModel.showControls
-        #else
-        return true
-        #endif
+    #if os(tvOS)
+    // MARK: - The next episode screen
+
+    /// Set about two minutes ahead, with the rest of what the next episode needs.
+    private var nextUpArtID: String? {
+        guard viewModel.isQuietTransport, viewModel.hasWarmedSuccessor || viewModel.showNextEpisodeOverlay else { return nil }
+        return viewModel.nextEpisode?.id
     }
+
+    private func prepareNextUp() async {
+        guard nextUpArtID != nil, let next = viewModel.nextEpisode else {
+            if viewModel.nextUpArt != nil { viewModel.nextUpArt = nil }
+            return
+        }
+        let art = await NextUpArt.make(itemID: next.id, pictures: nextUpPictures(next), logo: nextUpLogo(next),
+                                       auth: ImageAuth.snapshot(dependencies.sessionRegistry))
+        if !Task.isCancelled { viewModel.nextUpArt = art }
+    }
+
+    /// The episode's own picture, or the show's where there is none or it would give something away.
+    private func nextUpPictures(_ item: JellyfinItem) -> [URL] {
+        guard let base = viewModel.playbackService.baseURL else { return [] }
+        let size = "maxWidth=\(ImageWidth.fullBleed)&quality=85"
+        var urls: [URL?] = []
+        if item.type == .episode {
+            if let tag = item.imageTags?.primary, !viewModel.spoilerPolicy.isHidden(item, surface: .artwork) {
+                urls.append(URL(string: "\(base)/Items/\(item.id)/Images/Primary?tag=\(tag)&\(size)"))
+            }
+            if let tag = item.parentBackdropImageTags?.first, let series = item.seriesId {
+                urls.append(URL(string: "\(base)/Items/\(series)/Images/Backdrop?tag=\(tag)&\(size)"))
+            }
+        } else if let tag = item.backdropImageTags?.first {
+            urls.append(URL(string: "\(base)/Items/\(item.id)/Images/Backdrop?tag=\(tag)&\(size)"))
+        }
+        return urls.compactMap(\.self)
+    }
+
+    private func nextUpLogo(_ item: JellyfinItem) -> URL? {
+        guard dependencies.appearancePreferences.showContentLogos, let base = viewModel.playbackService.baseURL else { return nil }
+        return URL(string: "\(base)/Items/\(item.seriesId ?? item.id)/Images/Logo?maxWidth=1240&maxHeight=380&quality=90")
+    }
+
+    private func nextUp(_ item: JellyfinItem) -> some View {
+        let counts = viewModel.preferences.autoplayNextEpisode && viewModel.preferences.autoplayCountdown
+        return NextUpView(
+            lines: NextUpLines(item: item, spoilerPolicy: viewModel.spoilerPolicy),
+            label: nextEpisodeLabel(for: item),
+            logo: viewModel.nextUpArt?.itemID == item.id ? viewModel.nextUpArt?.logo : nil,
+            run: viewModel.nextEpisodeRun,
+            secondsLeft: viewModel.nextEpisodeRun == nil ? nil : max(1, viewModel.nextEpisodeCountdown),
+            isSolid: !counts)
+    }
+    #endif
 
     private func nextEpisodeOverlay(_ episode: JellyfinItem) -> some View {
         // Absolute scene-screen `.position(x:,y:)` instead of frame/alignment anchors: at end-of-playback playNextEpisode tears down AVKit chrome, collapsing the SwiftUI parent's frame for ~100 ms, so any alignment-based anchor recomputes against the shrunken parent and drifts the prompt mid-screen. Scene-derived screen (not deprecated UIScreen.main); 1080p fallback is the impossible no-scene case.
@@ -772,7 +829,10 @@ struct PlayerOverlayView: View {
     static func titleScrimHeight(playerHeight: CGFloat) -> CGFloat { playerHeight * 0.22 }
 
     private var controlsOverlayVisible: Bool {
-        viewModel.showControls && !viewModel.isLoading && viewModel.errorMessage == nil && !viewModel.isInputLocked
+        #if os(tvOS)
+        if viewModel.isNextUpVisible { return false }
+        #endif
+        return viewModel.showControls && !viewModel.isLoading && viewModel.errorMessage == nil && !viewModel.isInputLocked
     }
 
     #if os(tvOS)
@@ -780,7 +840,7 @@ struct PlayerOverlayView: View {
     private var pauseMark: some View {
         ZStack(alignment: .topLeading) {
             Color.clear
-            if viewModel.isQuietTransport, viewModel.isHeldPaused,
+            if viewModel.isQuietTransport, viewModel.isHeldPaused, !viewModel.isNextUpVisible,
                !viewModel.isSeekBrowsing, !viewModel.isLoading, viewModel.errorMessage == nil {
                 PauseMark(isDimmed: !viewModel.showControls)
                     .transition(.opacity)
