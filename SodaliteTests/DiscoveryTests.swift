@@ -107,15 +107,35 @@ struct DiscoveryModelTests {
 }
 
 struct DiscoveryAddressTests {
-    @Test("found beside a Jellyfin on a private address only", arguments: [
+    @Test("beside a Jellyfin on a private address, under one reached over https, nowhere else", arguments: [
         ("http://192.168.1.20:8096", "http://192.168.1.20:8770"),
         ("https://10.0.0.5/jellyfin", "http://10.0.0.5:8770"),
-        ("https://jellyfin.example.com", nil),
+        ("https://jellyfin.example.com", "https://jellyfin.example.com/nexus-discovery"),
+        ("https://jellyfin.example.com:8920/", "https://jellyfin.example.com:8920/nexus-discovery"),
+        ("https://8.8.8.8", "https://8.8.8.8/nexus-discovery"),
+        ("https://me:pw@jellyfin.example.com?a=1#b", "https://jellyfin.example.com/nexus-discovery"),
+        ("http://jellyfin.example.com", nil),
         ("http://8.8.8.8:8096", nil),
         ("http://10.example.com", nil),
     ] as [(String, String?)])
     func automatic(jellyfin: String, expected: String?) {
         #expect(DiscoveryAddress.candidate(entered: "", jellyfin: URL(string: jellyfin))?.absoluteString == expected)
+    }
+
+    @Test("a Jellyfin with a path of its own keeps it", arguments: [
+        ("https://example.com/jellyfin", "https://example.com/jellyfin/nexus-discovery"),
+        ("https://example.com/media/jellyfin/", "https://example.com/media/jellyfin/nexus-discovery"),
+        ("https://example.com/my%20films", "https://example.com/my%20films/nexus-discovery"),
+    ])
+    func ownPath(jellyfin: String, expected: String) {
+        #expect(DiscoveryAddress.candidate(entered: nil, jellyfin: URL(string: jellyfin))?.absoluteString == expected)
+    }
+
+    @Test("what was entered also wins away from home")
+    func enteredAway() {
+        let found = DiscoveryAddress.candidate(
+            entered: "https://d.example.com", jellyfin: URL(string: "https://example.com/jellyfin"))
+        #expect(found?.absoluteString == "https://d.example.com")
     }
 
     @Test("what was entered wins, and nonsense is no address", arguments: [
@@ -173,6 +193,9 @@ struct DiscoveryStoreTests {
     private let defaults = UserDefaults(suiteName: "discovery-\(UUID().uuidString)")!
     private final class Clock { var now = Date(timeIntervalSince1970: 1_000_000) }
     private let clock = Clock()
+    private final class Route { var jellyfin = URL(string: "http://192.168.1.2:8096")! }
+    private let route = Route()
+    private let away = URL(string: "https://example.com/jellyfin")!
 
     init() {
         cache = FilterCache(directory: FileManager.default.temporaryDirectory
@@ -182,11 +205,11 @@ struct DiscoveryStoreTests {
     private func makeStore(
         library: @escaping (CacheIdentity, [String]) async -> [JellyfinItem]? = { _, _ in nil }
     ) -> DiscoveryStore {
-        let clock = clock
+        let clock = clock, route = route
         return DiscoveryStore(
             client: DiscoveryClient(http: DiscoveryClient.makeHTTPClient(protocolClasses: [DiscoveryStub.self])),
             cache: cache, defaults: defaults, now: { clock.now },
-            connect: { .init(jellyfin: URL(string: "http://192.168.1.2:8096")!, authorization: "Token=\($0.userID)") },
+            connect: { .init(jellyfin: route.jellyfin, authorization: "Token=\($0.userID)") },
             library: library
         )
     }
@@ -285,6 +308,78 @@ struct DiscoveryStoreTests {
         #expect(DiscoveryStub.requests.allSatisfy { $0.path == "/health" && $0.authorization == nil })
         #expect(store.screenPage(.home, for: anna) == nil && store.hasFailed(.home))
         #expect(!store.hasDiscoverTab(serverID: "s1"))
+    }
+
+    @Test("away from home it is asked who it is under Jellyfin's own path, then sent the sign-in")
+    func awayFromHome() async {
+        DiscoveryStub.reset { path, authorization in
+            path == "/jellyfin/nexus-discovery/health" ? (200, #"{"ok":true}"#) : (200, Self.page(authorization ?? "nobody"))
+        }
+        route.jellyfin = away
+        let store = makeStore()
+        store.pageAppears(.home, for: anna)
+        await store.refresh(.home)?.value
+        #expect(DiscoveryStub.addresses == ["https://example.com/jellyfin/nexus-discovery/health",
+                                            "https://example.com/jellyfin/nexus-discovery/v1/pages/home"])
+        #expect(DiscoveryStub.requests.map(\.authorization) == [nil, "Token=anna"])
+        #expect(title(store, anna) == "Token=anna")
+    }
+
+    @Test("a switch between home and away is followed at once, and the rows stay until new ones arrive")
+    func movingAddress() async {
+        DiscoveryStub.reset(Self.works)
+        let store = makeStore()
+        store.pageAppears(.home, for: anna)
+        await store.refresh(.home)?.value
+        store.jellyfinMoved(to: route.jellyfin, serverID: "s1")
+        store.jellyfinMoved(to: away, serverID: "s2")
+        #expect(!store.isLoading(.home))
+
+        DiscoveryStub.reset { path, _ in (200, path.hasSuffix("/health") ? #"{"ok":true}"# : Self.page("Away")) }
+        route.jellyfin = away
+        store.jellyfinMoved(to: away, serverID: "s1")
+        #expect(store.isLoading(.home) && title(store, anna) == "Token=anna")
+        await store.refresh(.home)?.value
+        #expect(DiscoveryStub.addresses.first == "https://example.com/jellyfin/nexus-discovery/health")
+        #expect(DiscoveryStub.requests.first?.authorization == nil)
+        store.pageAppears(.home, for: anna)
+        #expect(title(store, anna) == "Away")
+
+        // Nothing there: what is on screen stays, and coming home is noticed again.
+        let plain = URL(string: "http://example.com")!
+        route.jellyfin = plain
+        store.jellyfinMoved(to: plain, serverID: "s1")
+        await store.refresh(.home)?.value
+        #expect(store.hasFailed(.home) && title(store, anna) == "Away")
+        DiscoveryStub.reset(Self.works)
+        route.jellyfin = URL(string: "http://192.168.1.2:8096")!
+        store.jellyfinMoved(to: route.jellyfin, serverID: "s1")
+        await store.refresh(.home)?.value
+        #expect(DiscoveryStub.addresses.first == "http://192.168.1.2:8770/health" && !store.hasFailed(.home))
+    }
+
+    @Test("where the service is not, it is asked for once and then left alone")
+    func notThere() async {
+        DiscoveryStub.reset { _, _ in (404, "{}") }
+        route.jellyfin = away
+        let store = makeStore()
+        store.pageAppears(.home, for: anna)
+        while store.isLoading(.home) { await Task.yield() }
+        for _ in 0..<3 {
+            store.pageAppears(.home, for: anna)
+            while store.isLoading(.home) { await Task.yield() }
+            _ = await store.title("movie:7", for: anna)
+        }
+        #expect(DiscoveryStub.requests.count == 1 && DiscoveryStub.requests.first?.authorization == nil)
+        #expect(store.screenPage(.home, for: anna) == nil && !store.hasDiscoverTab(serverID: "s1"))
+
+        clock.now += DiscoveryStore.strangerRest + 1
+        store.pageAppears(.home, for: anna)
+        while store.isLoading(.home) { await Task.yield() }
+        #expect(DiscoveryStub.requests.count == 2)
+        // Retry on the page asks at once.
+        await store.refresh(.home)?.value
+        #expect(DiscoveryStub.requests.count == 3)
     }
 
     @Test("a refused sign-in keeps the saved page")

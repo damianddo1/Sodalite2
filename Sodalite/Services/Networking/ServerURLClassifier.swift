@@ -16,8 +16,8 @@ nonisolated enum ServerURLClassifier {
         return internalSuffixes.contains { host.hasSuffix($0) }
     }
 
-    /// A literal private address, never a name: the discovery service is only looked for beside a
-    /// Jellyfin whose address says by itself that it is on the home network.
+    /// A literal private address, never a name: the discovery service is only looked for on its own
+    /// port beside a Jellyfin whose address says by itself that it is on the home network.
     static func isPrivateIPAddress(_ url: URL) -> Bool {
         guard let host = url.host()?.lowercased() else { return false }
         if let octets = ipv4Octets(host) { return isPrivateIPv4(octets) }

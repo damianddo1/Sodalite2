@@ -50,6 +50,8 @@ final class DiscoveryStore {
         case off
         /// Something answers there, but not this service.
         case notDiscovery
+        /// It was not there a moment ago, so it was not asked again.
+        case notThere
         /// A page with nothing on it, which must not push Home's own rows off the screen.
         case nothingToShow
 
@@ -66,6 +68,10 @@ final class DiscoveryStore {
     }
 
     static let staleAfter: TimeInterval = 15 * 60
+    /// How long an address is left alone after something else answered there, or nothing did. The
+    /// second is short: a device that just woke has no network for a moment.
+    static let strangerRest: TimeInterval = 15 * 60
+    static let silenceRest: TimeInterval = 60
 
     /// On screen, per page. Replaced only when the page is next shown.
     @ObservationIgnored private var places: [PageKind: Place] = [:]
@@ -94,6 +100,11 @@ final class DiscoveryStore {
     @ObservationIgnored private var generation = 0
     /// The address that said it is the discovery service. Only this one is sent the sign-in.
     @ObservationIgnored private var confirmed: URL?
+    /// The address last looked at, nil inside when there was none to look at.
+    @ObservationIgnored private var asked: Asked?
+    private struct Asked { let base: URL? }
+    /// Where the service was not, and until when nobody asks there again.
+    @ObservationIgnored private var resting: (base: URL, until: Date)?
 
     @ObservationIgnored private let client: DiscoveryClient
     @ObservationIgnored private let cache: FilterCache
@@ -165,7 +176,7 @@ final class DiscoveryStore {
 
     func refreshIfStale(_ kind: PageKind) {
         if let last = refreshedAt[kind], now().timeIntervalSince(last) < Self.staleAfter { return }
-        refresh(kind)
+        load(kind)
     }
 
     /// Every page seen so far, asked for again whatever its age.
@@ -174,8 +185,15 @@ final class DiscoveryStore {
         for kind in latest.keys { refresh(kind) }
     }
 
+    /// Asked for by a person, so an address that was not answering is tried again too.
     @discardableResult
     func refresh(_ kind: PageKind) -> Task<Void, Never>? {
+        resting = nil
+        return load(kind)
+    }
+
+    @discardableResult
+    private func load(_ kind: PageKind) -> Task<Void, Never>? {
         guard let identity else { return nil }
         if let running = tasks[kind] { return running }
         let mine = generation
@@ -214,7 +232,7 @@ final class DiscoveryStore {
             cache.setDiscoveryPage(page, name: kind.name, identity: identity)
             if place(kind).page == nil || !onScreen.contains(kind), kind != .home || !isBrowsingHome { showLatest(kind) }
         case .failure(let error):
-            if case Failure.off = error {} else {
+            if !Self.isExpected(error) {
                 LogTap.shared.note("[Discover] \(kind.logName): not refreshed (\(Self.describe(error)))")
             }
             failed.insert(kind)
@@ -244,6 +262,8 @@ final class DiscoveryStore {
         loading = []
         refreshedAt = [:]
         confirmed = nil
+        asked = nil
+        resting = nil
         isBrowsingHome = false
         identity = nil
     }
@@ -264,7 +284,9 @@ final class DiscoveryStore {
     // MARK: - Rows
 
     func rowPage(_ list: DiscoveryListRef, offset: Int, limit: Int, for identity: CacheIdentity) async throws -> DiscoveryRowPage {
-        try await withService(identity) { base, authorization in
+        // Somebody opened a list, or pressed Retry in it.
+        resting = nil
+        return try await withService(identity) { base, authorization in
             try await client.row(list, offset: offset, limit: limit, at: base, authorization: authorization)
         }
     }
@@ -304,7 +326,7 @@ final class DiscoveryStore {
         do {
             return try await withService(identity) { try await body(client, $0, $1) }
         } catch {
-            if case Failure.off = error {} else if !Task.isCancelled {
+            if !Self.isExpected(error), !Task.isCancelled {
                 LogTap.shared.note("[Discover] \(name): not loaded (\(Self.describe(error)))")
             }
             return nil
@@ -364,6 +386,25 @@ final class DiscoveryStore {
         settingsRevision += 1
     }
 
+    /// Jellyfin is reached at another address now, at home or away, and the service with it. What is on
+    /// screen stays until the new address has answered.
+    func jellyfinMoved(to jellyfin: URL, serverID: String) {
+        guard let identity, identity.serverID == serverID, let asked,
+              DiscoveryAddress.candidate(entered: enteredAddress(serverID: serverID), jellyfin: jellyfin) != asked.base
+        else { return }
+        // Requests to the old address may hang until they time out, and the new one must not wait for them.
+        generation += 1
+        tasks.values.forEach { $0.cancel() }
+        tasks = [:]
+        loading = []
+        refreshedAt = [:]
+        confirmed = nil
+        self.asked = nil
+        resting = nil
+        LogTap.shared.note("[Discover] Jellyfin's address changed, looking there")
+        for kind in onScreen { load(kind) }
+    }
+
     /// The bar has a Discover page where an address was entered, or where the service has answered.
     func hasDiscoverTab(serverID: String?) -> Bool {
         _ = settingsRevision
@@ -378,13 +419,23 @@ final class DiscoveryStore {
         _ body: (_ base: URL, _ authorization: String) async throws -> T
     ) async throws -> T {
         let connection = try await connect(identity)
-        guard let base = DiscoveryAddress.candidate(
-            entered: enteredAddress(serverID: identity.serverID), jellyfin: connection.jellyfin
-        ) else { throw Failure.off }
+        let candidate = DiscoveryAddress.candidate(
+            entered: enteredAddress(serverID: identity.serverID), jellyfin: connection.jellyfin)
+        asked = Asked(base: candidate)
+        guard let base = candidate else { throw Failure.off }
         let mine = generation
         if confirmed != base {
-            guard try await client.isDiscovery(at: base) else { throw Failure.notDiscovery }
+            if let resting, resting.base == base, now() < resting.until { throw Failure.notThere }
+            do {
+                guard try await client.isDiscovery(at: base) else { throw Failure.notDiscovery }
+            } catch {
+                if mine == generation, !Self.isCancellation(error) {
+                    resting = (base, now() + (Self.isAnswer(error) ? Self.strangerRest : Self.silenceRest))
+                }
+                throw error
+            }
             guard mine == generation else { throw CancellationError() }
+            resting = nil
             confirmed = base
             if !defaults.bool(forKey: Self.foundKey(identity.serverID)) {
                 defaults.set(true, forKey: Self.foundKey(identity.serverID))
@@ -398,6 +449,22 @@ final class DiscoveryStore {
             // says nothing about who is there, and typing calls off one after another.
             if mine == generation, !Self.isCancellation(error) { confirmed = nil }
             throw error
+        }
+    }
+
+    /// Nothing worth a line in the log: there is no service, and that is known.
+    private static func isExpected(_ error: Error) -> Bool {
+        switch error {
+        case Failure.off, Failure.notThere: true
+        default: false
+        }
+    }
+
+    /// Something did answer there. Without an answer it can be this device's own network.
+    private static func isAnswer(_ error: Error) -> Bool {
+        switch error {
+        case Failure.notDiscovery, APIError.httpError, APIError.unauthorized, APIError.decodingError: true
+        default: false
         }
     }
 
