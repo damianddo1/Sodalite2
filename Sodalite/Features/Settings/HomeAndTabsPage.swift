@@ -7,6 +7,7 @@ struct HomeAndTabsPage: View {
     @Environment(\.dependencies) private var dependencies
     @State private var combines = false
     @State private var confirmsReset = false
+    @AppStorage(MoviesRowsTrial.key) private var triesNewRows = false
 
     private var scope: String { appState.profileKey?.storageScope ?? "" }
 
@@ -25,6 +26,21 @@ struct HomeAndTabsPage: View {
                         : String(localized: "common.off", defaultValue: "Off"))
                         .font(AppType.button)
                         .foregroundStyle(.white.opacity(combines ? 1 : 0.6))
+                }
+            }
+            .buttonStyle(SettingsGlassTileStyle())
+            // Only while the two versions are being compared, so its words are not translated.
+            Button { triesNewRows.toggle() } label: {
+                HStack {
+                    SettingsTileLabel(
+                        icon: "rectangle.grid.1x2", title: "New Movies Rows (Test)",
+                        detail: Text(verbatim: "A second way of drawing the Movies page")
+                    )
+                    Text(triesNewRows
+                        ? String(localized: "common.on", defaultValue: "On")
+                        : String(localized: "common.off", defaultValue: "Off"))
+                        .font(AppType.button)
+                        .foregroundStyle(.white.opacity(triesNewRows ? 1 : 0.6))
                 }
             }
             .buttonStyle(SettingsGlassTileStyle())

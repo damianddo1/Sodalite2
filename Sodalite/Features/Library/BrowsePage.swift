@@ -35,6 +35,8 @@ struct BrowsePage: View {
     @State private var grid: LibraryGridRef?
     @State private var isPicking = false
 
+    @AppStorage(MoviesRowsTrial.key) private var triesNewRows = false
+
     private struct GenreRef: Identifiable, Hashable {
         let name: String
         var id: String { name }
@@ -60,12 +62,18 @@ struct BrowsePage: View {
     }
 
     var body: some View {
-        RowsPage {
-            header.titlePageSection(.hero)
-            if let page {
-                serviceRows(page)
+        Group {
+            if triesNewRows, kind == .movies {
+                newRows
             } else {
-                localRows
+                RowsPage {
+                    header.titlePageSection(.hero)
+                    if let page {
+                        serviceRows(page)
+                    } else {
+                        localRows
+                    }
+                }
             }
         }
         .detailCover(item: $selected) { DiscoveryDestination(entry: $0) }
@@ -122,6 +130,25 @@ struct BrowsePage: View {
         .focusSection()
     }
 
+    // MARK: - The new rows
+
+    private var newRows: some View {
+        let hasRows = page != nil || local.state == .loaded
+        return CardRowsPage(
+            source: page.map { .service($0) } ?? .library(hasRows ? local : nil),
+            header: header,
+            status: hasRows ? nil : AnyView(localRows)
+        ) { choice in
+            switch choice {
+            case .entry(let entry): selected = entry
+            case .item(let item): self.item = item
+            case .genre(let name): genre = GenreRef(name: name)
+            case .list(let id, let title): open(DiscoveryListRef(id: id, title: title, type: kind.type, genre: kind.genre))
+            case .libraryRow(let row): showAll(row)
+            }
+        }
+    }
+
     // MARK: - The service's rows
 
     private func serviceRows(_ page: DiscoveryScreenPage) -> some View {
@@ -160,7 +187,7 @@ struct BrowsePage: View {
             ForEach(local.rows) { row in
                 HorizontalMediaRow(
                     title: "browse.row.topRated",
-                    verbatimTitle: title(of: row.kind),
+                    verbatimTitle: row.kind.title,
                     items: row.items,
                     imageURLProvider: { dependencies.jellyfinImageService.posterURL(for: $0) },
                     onItemSelected: { item = $0 },
@@ -209,15 +236,6 @@ struct BrowsePage: View {
                 }
             }
             .focusSection()
-        }
-    }
-
-    private func title(of kind: LocalBrowseRows.Row.Kind) -> String {
-        switch kind {
-        case .recentlyAdded: String(localized: "browse.row.recentlyAdded")
-        case .topRated: String(localized: "browse.row.topRated")
-        case .notWatched: String(localized: "browse.row.notWatched")
-        case .genre(let name): name
         }
     }
 

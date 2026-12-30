@@ -19,6 +19,15 @@ final class LocalBrowseRows {
         enum Kind: Hashable {
             case recentlyAdded, topRated, notWatched
             case genre(String)
+
+            var title: String {
+                switch self {
+                case .recentlyAdded: String(localized: "browse.row.recentlyAdded")
+                case .topRated: String(localized: "browse.row.topRated")
+                case .notWatched: String(localized: "browse.row.notWatched")
+                case .genre(let name): name
+                }
+            }
         }
 
         let kind: Kind

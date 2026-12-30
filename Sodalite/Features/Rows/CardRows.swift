@@ -1,0 +1,112 @@
+#if os(tvOS)
+import SwiftUI
+
+/// The switch for the Movies page's new rows, while both versions are being compared.
+enum MoviesRowsTrial {
+    static let key = "test.newMoviesRows"
+}
+
+/// One row of cards as `CardRowsPage` draws it. Plain values, worked out before the row is on screen, so
+/// nothing has to be looked up while it moves.
+struct CardRow: Identifiable, Equatable {
+    let id: String
+    let title: String
+    var cards: [RowCard]
+}
+
+/// Everything one card shows.
+struct RowCard: Identifiable, Equatable {
+    enum Kind: Equatable {
+        case poster
+        /// With its place in a Top 10 standing behind it.
+        case ranked(Int)
+        case tile
+        case showAll
+    }
+
+    let id: String
+    var kind = Kind.poster
+    var title = ""
+    var subtitle = ""
+    /// Best first, the way `ArtworkSource` lists them.
+    var pictures: [URL] = []
+    var backdrop: URL?
+    /// "Requested", or the day it comes out.
+    var mark: String?
+    var pills: [String] = []
+    var rating: Double?
+    var isPlayed = false
+    var progress: Progress?
+    /// The title for the page behind it and, with `hasMenu`, for the hold menu.
+    var item: JellyfinItem?
+    var hasMenu = false
+
+    struct Progress: Hashable {
+        let fraction: Double
+        let remaining: String?
+    }
+}
+
+/// The sizes a page of rows is laid out in.
+struct CardRowsMetrics: Equatable {
+    var poster: CGSize
+    var tile: CGSize
+    var leading: CGFloat
+    var trailing: CGFloat
+    var spacing: CGFloat
+    /// Room above and below the cards for the lift.
+    var vertical: CGFloat
+
+    static let titleGap: CGFloat = 12
+    static let captionGap: CGFloat = 8
+    static let captionSpacing: CGFloat = 2
+    static let rowGap: CGFloat = 40
+    static let top: CGFloat = 24
+    static let bottom: CGFloat = 40
+
+    func size(of kind: RowCard.Kind) -> CGSize { kind == .tile ? tile : poster }
+}
+
+/// Which card a row is entered on: its first, or the one last selected in it. Leaving the page for the
+/// top bar with Back, or for another page, forgets them all; a title opened from the page does not.
+struct RowFocusMemory: Equatable {
+    private(set) var cards: [String: String] = [:]
+    /// The row the focus was in last, for coming back from a title.
+    private(set) var row: String?
+
+    mutating func selected(_ card: String, in row: String) {
+        cards[row] = card
+        self.row = row
+    }
+
+    func index(in row: CardRow) -> Int {
+        cards[row.id].flatMap { id in row.cards.firstIndex { $0.id == id } } ?? 0
+    }
+
+    mutating func forget() { self = RowFocusMemory() }
+}
+
+/// How Back takes a page to its top.
+enum RowsReturn: Equatable {
+    case stay, scroll, jump
+
+    /// About two screens. From farther away the page would fly past everything on it.
+    static let near: CGFloat = 2 * 1080
+
+    static func way(from offset: CGFloat) -> RowsReturn {
+        offset <= 0.5 ? .stay : offset <= near ? .scroll : .jump
+    }
+}
+
+/// Which rows have their cards and their pictures, by their distance from the one with the focus.
+enum RowsReach {
+    /// Drawn while the viewer rests, so that the next presses find them finished.
+    static let ahead = 3
+    static let behind = 2
+    /// Farther than this a row lets go of its pictures. The gap to `ahead` keeps it from flickering.
+    static let letsGo = 6
+
+    static func isNear(_ row: Int, focused: Int) -> Bool { row >= focused - behind && row <= focused + ahead }
+    static func isFar(_ row: Int, focused: Int) -> Bool { abs(row - focused) > letsGo }
+}
+#endif

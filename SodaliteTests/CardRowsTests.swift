@@ -1,0 +1,170 @@
+#if os(tvOS)
+import SwiftUI
+import Testing
+@testable import Sodalite
+
+private func row(_ id: String, _ count: Int = 20) -> CardRow {
+    CardRow(id: id, title: id, cards: (0..<count).map { RowCard(id: "\(id)-\($0)", title: "Title \($0)") })
+}
+
+/// Where Down and Up land, and what forgets it.
+struct RowFocusMemoryTests {
+    @Test func aRowNotVisitedYetStartsAtItsFirstCard() {
+        var memory = RowFocusMemory()
+        memory.selected("a-7", in: "a")
+        #expect(memory.index(in: row("b")) == 0)
+    }
+
+    @Test func aVisitedRowKeepsItsPlace() {
+        var memory = RowFocusMemory()
+        memory.selected("a-7", in: "a")
+        memory.selected("b-2", in: "b")
+        #expect(memory.index(in: row("a")) == 7)
+        #expect(memory.index(in: row("b")) == 2)
+        #expect(memory.row == "b")
+    }
+
+    @Test func thePlaceFollowsTheCardAndNotItsNumber() {
+        var memory = RowFocusMemory()
+        memory.selected("a-7", in: "a")
+        var changed = row("a")
+        changed.cards.removeFirst(3)
+        #expect(memory.index(in: changed) == 4)
+        changed.cards.removeAll { $0.id == "a-7" }
+        #expect(memory.index(in: changed) == 0)
+    }
+
+    @Test func forgettingStartsEveryRowOver() {
+        var memory = RowFocusMemory()
+        memory.selected("a-7", in: "a")
+        memory.forget()
+        #expect(memory.index(in: row("a")) == 0)
+        #expect(memory.row == nil)
+    }
+}
+
+struct RowsReturnTests {
+    @Test func backScrollsFromNearbyAndJumpsFromFartherAway() {
+        #expect(RowsReturn.way(from: 0) == .stay)
+        #expect(RowsReturn.way(from: 300) == .scroll)
+        #expect(RowsReturn.way(from: 2 * 1080) == .scroll)
+        #expect(RowsReturn.way(from: 2 * 1080 + 1) == .jump)
+    }
+
+    @Test func theNextTwoRowsAreReadyAndARowKeepsItsPicturesForAWhile() {
+        #expect(RowsReach.isNear(12, focused: 10))
+        #expect(RowsReach.isNear(9, focused: 10))
+        #expect(!RowsReach.isNear(14, focused: 10))
+        for row in 0..<30 { #expect(!(RowsReach.isNear(row, focused: 10) && RowsReach.isFar(row, focused: 10))) }
+        #expect(RowsReach.isFar(17, focused: 10))
+    }
+}
+
+@MainActor
+struct CardRowsControllerTests {
+    private let style = CardPictures.Style(posterWidth: 220, scale: 1, theme: .default)
+
+    private func page(_ rows: [CardRow]) -> (CardRowsController, UIWindow) {
+        let page = CardRowsController(
+            stage: ArtworkStage(), actions: .init(auth: { ImageAuth(bases: []) }, barHasFocus: { true }))
+        page.insets = UIEdgeInsets(top: 157, left: 80, bottom: 60, right: 80)
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 1920, height: 1080))
+        window.rootViewController = page
+        window.isHidden = false
+        page.set(header: AnyView(Color.clear.frame(height: 136)), status: nil)
+        page.set(rows: rows, metrics: .tv(scale: 1, shellPaysLeading: false), style: style)
+        page.view.layoutIfNeeded()
+        return (page, window)
+    }
+
+    private func views(_ page: CardRowsController) -> [CardRowView] {
+        page.children.first?.view.superview?.subviews.compactMap { $0 as? CardRowView } ?? []
+    }
+
+    @Test func aPageOpensWithItsFirstScreenAndNothingBelowIt() {
+        let (page, window) = page((0..<40).map { row("row\($0)") })
+        let ready = views(page).filter(\.isReady)
+        #expect(views(page).count == 40)
+        #expect(ready.map(\.row.id) == ["row0", "row1"])
+        // The cards on screen, not the whole row.
+        #expect(ready[0].cards.visibleCells.count < 12)
+        window.isHidden = true
+    }
+
+    @Test func theNextRowsGetReadyOnceNothingMoves() async throws {
+        let (page, window) = page((0..<40).map { row("row\($0)") })
+        for _ in 0..<40 where views(page).filter(\.isReady).count < 4 { try await Task.sleep(for: .milliseconds(100)) }
+        #expect(views(page).filter(\.isReady).map(\.row.id) == ["row0", "row1", "row2", "row3"])
+        window.isHidden = true
+    }
+
+    @Test func aRowIsEnteredAtItsFirstCard() throws {
+        let (page, window) = page([row("a"), row("b")])
+        let view = try #require(views(page).first)
+        #expect(view.indexPathForPreferredFocusedView(in: view.cards)?.item == 0)
+        window.isHidden = true
+    }
+
+    /// Asked for once: the first press has to be enough, from any distance.
+    @Test(arguments: [900, 9000] as [CGFloat])
+    func backEndsAtTheTopWithTheRowsAtTheirStart(from distance: CGFloat) async throws {
+        let (page, window) = page((0..<40).map { row("row\($0)") })
+        let scroll = try #require(page.view.subviews.compactMap { $0 as? UIScrollView }.first)
+        let first = try #require(views(page).first).cards
+        let start = first.contentOffset
+        first.contentOffset.x += 800
+        scroll.contentOffset.y = -157 + distance
+        page.returnToTop()
+        for _ in 0..<30 where scroll.contentOffset.y != -157 { try await Task.sleep(for: .milliseconds(50)) }
+        #expect(scroll.contentOffset.y == -157)
+        #expect(first.contentOffset == start)
+        window.isHidden = true
+    }
+
+    /// A watched mark arriving changes the one card, never the row's place.
+    @Test func newContentsKeepTheRowWhereItIs() throws {
+        let rows = [row("a"), row("b")]
+        let (page, window) = page(rows)
+        let view = try #require(views(page).first)
+        view.cards.contentOffset.x += 500
+        let place = view.cards.contentOffset
+        var changed = rows
+        changed[0].cards[3].isPlayed = true
+        page.set(rows: changed, metrics: .tv(scale: 1, shellPaysLeading: false), style: style)
+        #expect(views(page).first === view)
+        #expect(view.row == changed[0])
+        #expect(view.cards.contentOffset == place)
+        window.isHidden = true
+    }
+}
+
+/// Every kind of card with artwork hands it over, which is what lights the page up behind it.
+@MainActor
+struct RowCardLightTests {
+    private let maker = RowCardMaker(dependencies: DependencyContainer(), userID: nil)
+
+    private func discoveryRow(_ style: String) throws -> DiscoveryRow {
+        try JSONDecoder().decode(DiscoveryRow.self, from: Data("""
+        {"id":"r","title":"Row","style":"\(style)","total":50,
+         "items":[{"key":"movie:1","type":"movie","title":"One","owned":false,"tmdbId":1,"status":"available",
+                   "images":{"source":"tmdb","poster":"/a.jpg","backdrop":"/b.jpg"}}],
+         "tiles":[]}
+        """.utf8))
+    }
+
+    @Test(arguments: ["poster", "ranked"])
+    func titlesCarryTheirArtworkAndSeeAllHasNone(style: String) throws {
+        let row = try discoveryRow(style)
+        let shelf = DiscoveryShelf(id: "r", row: row, items: row.items, serverID: "s")
+        let cards = maker.row(shelf, row, showAllID: "all").cards
+        #expect(cards.map(\.id) == ["movie:1", "all"])
+        #expect(cards[0].pictures.count == 1)
+        #expect(cards[0].backdrop != nil)
+        #expect(cards[0].mark != nil)
+        #expect(!cards[0].hasMenu)
+        #expect(cards[0].kind == (style == "ranked" ? .ranked(1) : .poster))
+        #expect(cards[1].kind == .showAll)
+        #expect(cards[1].pictures.isEmpty)
+    }
+}
+#endif
