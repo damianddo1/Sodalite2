@@ -187,9 +187,16 @@ private struct MediaContextMenu: View {
         }
     }
 
-    /// Same calls and the same refresh signals as the detail page's buttons, against the server
-    /// the card came from, so a combined Home's secondary title is marked where it lives.
-    private func setPlayed(_ played: Bool) {
+    private func setPlayed(_ played: Bool) { MediaMarks.setPlayed(played, item, dependencies) }
+    private func setFavorite(_ favorite: Bool) { MediaMarks.setFavorite(favorite, item, dependencies) }
+    private func clearPosition() { MediaMarks.clearPosition(item, dependencies) }
+}
+
+/// Same calls and the same refresh signals as the detail page's buttons, against the server
+/// the card came from, so a combined Home's secondary title is marked where it lives.
+@MainActor
+enum MediaMarks {
+    static func setPlayed(_ played: Bool, _ item: JellyfinItem, _ dependencies: DependencyContainer) {
         let session = dependencies.sessionRegistry.session(for: item)
         let itemID = item.id
         Task {
@@ -198,7 +205,7 @@ private struct MediaContextMenu: View {
         }
     }
 
-    private func setFavorite(_ favorite: Bool) {
+    static func setFavorite(_ favorite: Bool, _ item: JellyfinItem, _ dependencies: DependencyContainer) {
         let session = dependencies.sessionRegistry.session(for: item)
         let itemID = item.id
         Task {
@@ -207,7 +214,7 @@ private struct MediaContextMenu: View {
         }
     }
 
-    private func clearPosition() {
+    static func clearPosition(_ item: JellyfinItem, _ dependencies: DependencyContainer) {
         let session = dependencies.sessionRegistry.session(for: item)
         let itemID = item.id
         Task {

@@ -50,16 +50,24 @@ struct DiscoveryCard: View {
         )
         .overlay(alignment: .topTrailing) {
             if let mark = DiscoveryMark.text(for: entry.item) {
-                Text(verbatim: mark)
-                    .cardSubtitleStyle()
-                    .foregroundStyle(.white.opacity(0.9))
-                    .lineLimit(1)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 5)
-                    .background(Capsule().fill(.black.opacity(0.62)))
-                    .padding(10)
+                DiscoveryMarkLabel(text: mark).padding(10)
             }
         }
+    }
+}
+
+/// The mark itself, over a poster's upper corner.
+struct DiscoveryMarkLabel: View {
+    let text: String
+
+    var body: some View {
+        Text(verbatim: text)
+            .cardSubtitleStyle()
+            .foregroundStyle(.white.opacity(0.9))
+            .lineLimit(1)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 5)
+            .background(Capsule().fill(.black.opacity(0.62)))
     }
 }
 
@@ -174,7 +182,7 @@ struct DiscoveryRowView: View {
 }
 
 /// The place in a Top 10, standing behind the poster's lower corner.
-private struct RankNumber: View {
+struct RankNumber: View {
     let rank: Int
     let poster: CGSize
 

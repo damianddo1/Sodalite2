@@ -55,17 +55,24 @@ private struct FocusOnlyScrollProbe: UIViewRepresentable {
     func updateUIView(_ view: ProbeView, context: Context) {}
 
     final class ProbeView: UIView {
-        /// Not public: UIKit has no other switch for it. Where a system no longer has this one, the
-        /// page scrolls the system's way again.
-        private static let disable = NSSelectorFromString("_setFocusFastScrollingDisabled:")
-
         override func didMoveToWindow() {
             super.didMoveToWindow()
-            guard window != nil, let scrollView = enclosingScrollView,
-                  let method = class_getInstanceMethod(UIScrollView.self, Self.disable) else { return }
-            typealias Setter = @convention(c) (UIScrollView, Selector, Bool) -> Void
-            unsafeBitCast(method_getImplementation(method), to: Setter.self)(scrollView, Self.disable, true)
+            if window != nil { enclosingScrollView?.scrollsWithFocusOnly() }
         }
+    }
+}
+
+extension UIScrollView {
+    /// Not public: UIKit has no other switch for it. Where a system no longer has this one, the
+    /// page scrolls the system's way again.
+    private static let disableFastScrolling = NSSelectorFromString("_setFocusFastScrollingDisabled:")
+
+    /// `View.scrollsWithFocusOnly()` for a page UIKit draws.
+    func scrollsWithFocusOnly() {
+        let disable = Self.disableFastScrolling
+        guard let method = class_getInstanceMethod(UIScrollView.self, disable) else { return }
+        typealias Setter = @convention(c) (UIScrollView, Selector, Bool) -> Void
+        unsafeBitCast(method_getImplementation(method), to: Setter.self)(self, disable, true)
     }
 }
 
