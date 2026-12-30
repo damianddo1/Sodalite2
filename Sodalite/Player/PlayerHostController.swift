@@ -76,8 +76,6 @@ final class PlayerHostController: AVPlayerViewController {
     /// Remote silence before the press being handled; see `LiveZapInput.wakeIdle`.
     private var remoteIdleBeforePress: TimeInterval = 0
     private let nextUpStage = NextUpStage()
-    /// Only with the `-playerTest` launch option, nil otherwise.
-    private var testRecorder: PlayerTestRecorder?
     #endif
 
     #if os(tvOS)
@@ -512,11 +510,7 @@ final class PlayerHostController: AVPlayerViewController {
         view.addGestureRecognizer(rest)
         ourGestureRecognizers.append(rest)
 
-        let activity = RemoteActivityGestureRecognizer { [weak self] idle in
-            self?.remoteIdleBeforePress = idle
-            self?.testRecorder?.press()
-        }
-        testRecorder = PlayerTestRecorder(viewModel: viewModel)
+        let activity = RemoteActivityGestureRecognizer { [weak self] idle in self?.remoteIdleBeforePress = idle }
         observeNextUp()
         view.addGestureRecognizer(activity)
         ourGestureRecognizers.append(activity)
@@ -973,8 +967,6 @@ final class PlayerHostController: AVPlayerViewController {
         super.viewDidDisappear(animated)
         PlayerModalPresence.notifyDidChange()
         #if os(tvOS)
-        // A display-mode switch makes the view disappear as well, without ending anything.
-        if isBeingDismissed || presentingViewController == nil { testRecorder?.stop() }
         remoteSurface.stop()
         #endif
     }

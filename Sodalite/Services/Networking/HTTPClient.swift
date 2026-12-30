@@ -155,10 +155,6 @@ final class HTTPClient: HTTPClientProtocol, @unchecked Sendable {
         endpoint: APIEndpoint,
         headers: [String: String]
     ) async throws -> (Data, HTTPURLResponse) {
-        if PlayerTestMode.isOn,
-           PlayerTestMode.refuses(method: endpoint.method, path: endpoint.percentEncodedPath ?? endpoint.path) {
-            throw APIError.networkError(URLError(.dataNotAllowed))
-        }
         let urlRequest = try buildRequest(baseURL: baseURL, endpoint: endpoint, headers: headers)
 
         // wait() suspends without starting the request's timeout clock; permit balanced by the defer below on every exit path.

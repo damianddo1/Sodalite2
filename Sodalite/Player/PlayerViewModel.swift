@@ -1199,7 +1199,7 @@ final class PlayerViewModel {
         self.item = item
         self.player = engine ?? DependencyContainer.playerEngine
         self.sharedOutputRole = sharedOutputRole
-        self.startFromBeginning = startFromBeginning || PlayerTestMode.startsOver
+        self.startFromBeginning = startFromBeginning
         self.playbackService = playbackService
         self.userID = userID
         self.preferences = preferences
