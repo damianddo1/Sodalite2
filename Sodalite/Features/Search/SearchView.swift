@@ -17,6 +17,8 @@ struct SearchView: View {
     #if os(tvOS)
     @State private var stage = ArtworkStage()
     @State private var isScrolled = false
+    /// The screen's own margins, which the rows run through.
+    @State private var margins = EdgeInsets()
     @Environment(\.shellBarScroll) private var shellBarScroll
     @Environment(\.shellLeadingSlot) private var shellLeadingSlot
     #endif
@@ -197,7 +199,7 @@ struct SearchView: View {
                 urls.append(url)
             }
         }
-        urls += vm.results.people.compactMap(portrait)
+        urls += vm.results.people.compactMap { $0.portrait(dependencies.jellyfinImageService, width: metrics.castImageWidth) }
         let artwork = DiscoveryArtwork(images: dependencies.jellyfinImageService)
         urls += vm.results.about.compactMap(artwork.poster)
         for title in vm.results.outside {
@@ -293,7 +295,7 @@ struct SearchView: View {
                 resultsStack(vm: vm)
             } else if isBeforeTyping(vm), hasStartPage {
                 SearchStartPage(
-                    recent: recent, moods: moods, leadingInset: leadingInset,
+                    recent: recent, moods: moods, leadingInset: leadingInset, margins: margins,
                     onPick: { vm.query = $0 },
                     onOpenList: { destination = .list($0) }
                 )
@@ -306,6 +308,7 @@ struct SearchView: View {
         .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > 20 } action: { _, scrolled in
             isScrolled = scrolled
         }
+        .onGeometryChange(for: EdgeInsets.self) { $0.safeAreaInsets } action: { margins = $0 }
         .drivesShellBar()
         .background(SearchKeyboardFocuser(request: shellPage?.focusRequests ?? 0))
         #else
@@ -330,19 +333,23 @@ struct SearchView: View {
 
     private func resultsStack(vm: SearchViewModel) -> some View {
         LazyVStack(alignment: .leading, spacing: 40) {
+            #if os(tvOS)
+            foundRows(vm: vm)
+            #else
             // People sit between the title rows: what the library already owns stays on top.
             if !vm.results.library.isEmpty {
-                librarySection(items: vm.results.library).modifier(GroupFocus(group: .library, viewModel: vm))
+                librarySection(items: vm.results.library)
             }
             if !vm.results.people.isEmpty {
-                peopleSection(people: vm.results.people).modifier(GroupFocus(group: .people, viewModel: vm))
+                peopleSection(people: vm.results.people)
             }
             if !vm.results.about.isEmpty {
-                aboutSection(entries: vm.results.about).modifier(GroupFocus(group: .about, viewModel: vm))
+                aboutSection(entries: vm.results.about)
             }
             if !vm.results.outside.isEmpty {
-                outsideSection(titles: vm.results.outside).modifier(GroupFocus(group: .outside, viewModel: vm))
+                outsideSection(titles: vm.results.outside)
             }
+            #endif
             if vm.isSearching {
                 HStack {
                     Spacer()
@@ -365,6 +372,68 @@ struct SearchView: View {
         self.destination = destination
     }
 
+    #if os(tvOS)
+    // MARK: - Rows on Apple TV
+
+    private func foundRows(vm: SearchViewModel) -> some View {
+        let cards = RowCardMaker(dependencies: dependencies, userID: appState.activeUser?.id)
+        return EmbeddedCardRows(
+            rows: SearchRows(results: vm.results, cards: cards).rows, stage: stage, safeArea: margins,
+            select: { row, card in select(card, in: row, vm) },
+            near: lookUp,
+            menu: { card, row in menu(card, row, vm) },
+            play: play,
+            entered: { row in
+                // Late answers leave the group the focus is in in peace.
+                let group = row.flatMap(SearchRows.group)
+                for other in SearchGroup.allCases where other != group { vm.focusChanged(other, isInside: false) }
+                if let group { vm.focusChanged(group, isInside: true) }
+            })
+    }
+
+    private func select(_ card: RowCard, in row: CardRow, _ vm: SearchViewModel) {
+        switch SearchRows.group(row.id) {
+        case .library:
+            if let item = card.item { open(.library(item)) }
+        case .people:
+            guard let person = vm.results.people.first(where: { $0.id == card.id }) else { return }
+            open(.person(PersonRoute(
+                tmdbID: person.tmdbID, jellyfinPersonID: person.jellyfinID, name: person.name)))
+        case .about:
+            if let entry = vm.results.about.first(where: { $0.id == card.id }) { open(.discovery(entry)) }
+        case .outside:
+            switch vm.results.outside.first(where: { $0.id == card.id }) {
+            case .discovery(let entry): open(.discovery(entry))
+            case .catalog(let media): open(.catalog(media))
+            case nil: break
+            }
+        case nil: break
+        }
+    }
+
+    /// The quality badges of the titles in the library.
+    private func lookUp(_ row: CardRow) {
+        guard let group = SearchRows.group(row.id), group == .library || group == .about,
+              let userID = appState.activeUser?.id else { return }
+        let items = row.cards.compactMap(\.item)
+        Task { await dependencies.posterBadgeStore.enrich(userID: userID, items) }
+    }
+
+    private func menu(_ card: RowCard, _ row: CardRow, _ vm: SearchViewModel) -> UIMenu? {
+        guard card.hasMenu, let item = card.item else { return nil }
+        var ways = RowCardMenu.Ways(open: { open(.library($0)) })
+        if SearchRows.group(row.id) != .library { ways.open = { _ in select(card, in: row, vm) } }
+        ways.play = { destination = .play($0, fromBeginning: $1) }
+        return RowCardMenu.menu(for: item, dependencies, ways: ways)
+    }
+
+    /// The remote's Play button on a card. Music in the background keeps the button it already had.
+    private func play(_ card: RowCard) -> (() -> Void)? {
+        guard card.hasMenu, let item = card.item, PlayMediaItemAction.plays(item),
+              dependencies.musicPlaybackCoordinator.currentItem == nil else { return nil }
+        return { destination = .play(item, fromBeginning: false) }
+    }
+    #else
     private func librarySection(items: [JellyfinItem]) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             sectionHeader(icon: "house.fill", title: "search.section.library", tint: .accentColor)
@@ -408,7 +477,7 @@ struct SearchView: View {
                 id: "person-\(person.id)",
                 name: person.name,
                 role: person.role,
-                imageURL: portrait(person),
+                imageURL: person.portrait(dependencies.jellyfinImageService, width: metrics.castImageWidth),
                 personID: person.tmdbID,
                 jellyfinPersonID: person.jellyfinID
             )
@@ -425,13 +494,6 @@ struct SearchView: View {
             }
         }
         .focusSectionCompat()
-    }
-
-    private func portrait(_ person: SearchPerson) -> URL? {
-        if let id = person.jellyfinID, let tag = person.imageTag {
-            return dependencies.jellyfinImageService.personImageURL(personID: id, tag: tag, serverID: person.serverID)
-        }
-        return SeerrImageURL.profile(path: person.profilePath, size: .covering(metrics.castImageWidth))
     }
 
     /// Titles in the library that are about what was typed, whatever they are called.
@@ -457,7 +519,7 @@ struct SearchView: View {
     private func outsideSection(titles: [SearchOutsideTitle]) -> some View {
         let artwork = DiscoveryArtwork(images: dependencies.jellyfinImageService)
         return VStack(alignment: .leading, spacing: 12) {
-            sectionHeader(icon: "tray.and.arrow.down", title: Self.outsideTitle, tint: .orange, isQuiet: true)
+            sectionHeader(icon: "tray.and.arrow.down", title: "search.section.catalog", tint: .orange)
                 .padding(.leading, leadingInset)
                 .padding(.trailing, 50)
 
@@ -483,19 +545,7 @@ struct SearchView: View {
         }
     }
 
-    #if os(tvOS)
-    private static let outsideTitle: LocalizedStringKey = "discovery.mark.notInLibrary"
-    #else
-    private static let outsideTitle: LocalizedStringKey = "search.section.catalog"
-    #endif
-
-    @ViewBuilder
-    private func sectionHeader(
-        icon: String, title: LocalizedStringKey, tint: Color, isQuiet: Bool = false
-    ) -> some View {
-        #if os(tvOS)
-        Text(title).rowTitleStyle().opacity(isQuiet ? 0.6 : 1)
-        #else
+    private func sectionHeader(icon: String, title: LocalizedStringKey, tint: Color) -> some View {
         HStack(spacing: 10) {
             Image(systemName: icon)
                 .font(.headline)
@@ -504,8 +554,9 @@ struct SearchView: View {
                 .font(.title3)
                 .fontWeight(.semibold)
         }
-        #endif
     }
+
+    #endif
 
     @ViewBuilder
     private func emptyState(vm: SearchViewModel) -> some View {
@@ -591,25 +642,6 @@ struct SearchView: View {
             #endif
         }
         viewModel = vm
-    }
-}
-
-/// Tells the search which group focus is in, so late answers leave it in peace.
-private struct GroupFocus: ViewModifier {
-    let group: SearchGroup
-    let viewModel: SearchViewModel
-    #if os(tvOS)
-    @FocusState private var isInside: Bool
-    #endif
-
-    func body(content: Content) -> some View {
-        #if os(tvOS)
-        content
-            .focused($isInside)
-            .onChange(of: isInside) { _, isInside in viewModel.focusChanged(group, isInside: isInside) }
-        #else
-        content
-        #endif
     }
 }
 

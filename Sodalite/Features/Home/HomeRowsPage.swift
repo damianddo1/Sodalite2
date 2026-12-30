@@ -274,10 +274,8 @@ struct HomeCardMaker {
         let providers = rules.providers
         guard !providers.isEmpty else { return nil }
         let title = title(.discoverProviders, custom: HomeRowType.discoverProviders.rawValue)
-        return CardRow(id: id, title: title, cards: providers.map { provider in
-            RowCard(
-                id: "\(provider.id)", kind: .provider(logo: SeerrImageURL.duotoneLogo(path: provider.logoPath)),
-                title: provider.name, pictures: [rules.vm.providerBackdrops[provider.id]].compactMap { $0 })
+        return CardRow(id: id, title: title, cards: providers.map {
+            RowCardMaker.provider($0, picture: rules.vm.providerBackdrops[$0.id])
         })
     }
 
@@ -291,9 +289,7 @@ struct HomeCardMaker {
                     card.hasMenu = true
                 return card
             case .catalog(let listed, let media):
-                return RowCard(
-                    id: entry.id, title: media.displayTitle, subtitle: media.displayYear ?? "",
-                    pictures: [listed.posterURL].compactMap { $0 }, symbol: media.mediaType == .tv ? "tv" : "film")
+                return RowCardMaker.media(media, id: entry.id, picture: listed.posterURL)
             }
         })
     }

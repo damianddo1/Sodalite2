@@ -6,15 +6,35 @@ import SwiftUI
 final class CardCell: UICollectionViewCell {
     static let reuseID = "card"
 
-    /// What the captions need below the picture.
-    static let captionHeight: CGFloat = {
-        CardRowsMetrics.captionGap + titleFont.lineHeight.rounded(.up)
-            + CardRowsMetrics.captionSpacing + subtitleFont.lineHeight.rounded(.up)
-    }()
+    /// What the words need below the picture.
+    static func captionHeight(of card: RowCard) -> CGFloat {
+        guard card.kind.hasCaption else { return 0 }
+        guard card.kind.isPerson else { return twoLines }
+        let name = CardRowsMetrics.captionGap + nameFont.lineHeight.rounded(.up)
+        return card.subtitle.isEmpty ? name : name + CardRowsMetrics.captionSpacing + roleHeight(card.subtitle)
+    }
+
+    private static let twoLines = CardRowsMetrics.captionGap + titleFont.lineHeight.rounded(.up)
+        + CardRowsMetrics.captionSpacing + subtitleFont.lineHeight.rounded(.up)
+
+    private static func roleHeight(_ role: String) -> CGFloat {
+        func height(_ text: String) -> CGFloat {
+            (text as NSString).boundingRect(
+                with: CGSize(width: CardRowsMetrics.person.width, height: .greatestFiniteMagnitude),
+                options: [.usesLineFragmentOrigin, .usesFontLeading], attributes: [.font: roleFont], context: nil
+            ).height.rounded(.up)
+        }
+        return min(height(role), height("A\nA"))
+    }
 
     static let titleFont = font(size: 25, weight: AppType.Weight.control)
     static let subtitleFont = font(size: 22, weight: AppType.Weight.body)
     static let rowTitleFont = font(size: 35, weight: AppType.Weight.heading)
+    static let largeRowTitleFont = UIFont.systemFont(
+        ofSize: UIFont.preferredFont(forTextStyle: .title3).pointSize, weight: .semibold)
+    /// Under a portrait (`MediaCastRow`).
+    private static let nameFont = UIFont.preferredFont(forTextStyle: .caption1)
+    private static let roleFont = UIFont.preferredFont(forTextStyle: .caption2)
 
     private static func font(size: CGFloat, weight: CGFloat) -> UIFont {
         AppType.interFont(size: size, weight: weight).map { $0 as UIFont }
@@ -35,6 +55,7 @@ final class CardCell: UICollectionViewCell {
     private let progress = UIImageView()
     private let airs = UIImageView()
     private let server = UIImageView()
+    private let status = UIImageView()
     private let number = UIImageView()
     /// Only on a card that has had them.
     private lazy var caption = add(WideCaption())
@@ -42,6 +63,7 @@ final class CardCell: UICollectionViewCell {
     private let showAll = UIStackView()
     /// Only on a card that has had the focus.
     private var ring: (shadow: UIImageView, line: UIImageView)?
+    private var ringIsRound = false
 
     private var size = CGSize.zero
     private var loading: Task<Void, Never>?
@@ -70,14 +92,13 @@ final class CardCell: UICollectionViewCell {
         icon.contentMode = .center
         lift.addSubview(icon)
 
-        for view in [shade, progress, pills, mark, check, airs, server] {
+        for view in [shade, progress, pills, mark, check, airs, server, status] {
             view.isHidden = true
             lift.addSubview(view)
         }
-        titleLabel.font = Self.titleFont
         titleLabel.textColor = .label
-        subtitleLabel.font = Self.subtitleFont
-        subtitleLabel.textColor = .secondaryLabel
+        titleLabel.minimumScaleFactor = 0.85
+        writes(asPerson: false)
         lift.addSubview(titleLabel)
         lift.addSubview(subtitleLabel)
         isAccessibilityElement = true
@@ -93,6 +114,16 @@ final class CardCell: UICollectionViewCell {
         return view
     }
 
+    private func writes(asPerson isPerson: Bool) {
+        titleLabel.font = isPerson ? Self.nameFont : Self.titleFont
+        titleLabel.textAlignment = isPerson ? .center : .natural
+        titleLabel.adjustsFontSizeToFitWidth = isPerson
+        subtitleLabel.font = isPerson ? Self.roleFont : Self.subtitleFont
+        subtitleLabel.textColor = isPerson ? .tertiaryLabel : .secondaryLabel
+        subtitleLabel.textAlignment = titleLabel.textAlignment
+        subtitleLabel.numberOfLines = isPerson ? 2 : 1
+    }
+
     // MARK: - Content
 
     /// Where the picture sits in the cell: behind a Top 10's number it starts further in.
@@ -104,14 +135,16 @@ final class CardCell: UICollectionViewCell {
 
     func show(_ card: RowCard, metrics: CardRowsMetrics, style: CardPictures.Style) {
         let style = style.fitting(card)
-        let isNew = self.card?.id != card.id
+        let isNew = self.card?.id != card.id, isPerson = card.kind.isPerson
+        if isPerson != (self.card?.kind.isPerson ?? false) { writes(asPerson: isPerson) }
         let isOther = isNew || self.card?.pictures != card.pictures || self.card?.isVeiled != card.isVeiled
         self.card = card
         size = metrics.size(of: card)
         ground = switch card.kind {
-        case .tile: CardPictures.ground(size: size, style)
+        case .tile: CardPictures.ground(size: size, isTinted: card.isTinted, style)
         case .library(let showsName):
             CardPictures.library(symbol: card.symbol, name: showsName ? nil : card.title, size: size, style)
+        case .person(let initials): CardPictures.initials(initials, diameter: size.height, style)
         default: nil
         }
         if isOther { dropPicture() }
@@ -120,7 +153,11 @@ final class CardCell: UICollectionViewCell {
         let x = Self.pictureX(for: card, metrics: metrics, style: style)
         lift.transform = .identity
         lift.frame = CGRect(x: x, y: 0, width: size.width, height: bounds.height)
-        picture.frame = CGRect(origin: .zero, size: size)
+        picture.frame = isPerson
+            ? CGRect(x: (size.width - size.height) / 2, y: 0, width: size.height, height: size.height)
+            : CGRect(origin: .zero, size: size)
+        picture.layer.cornerRadius = isPerson ? size.height / 2 : ArtworkCorner.radius
+        picture.layer.cornerCurve = isPerson ? .circular : .continuous
         icon.frame = picture.frame
         icon.preferredSymbolConfiguration = card.isVeiled
             ? UIImage.SymbolConfiguration(textStyle: .title2) : UIImage.SymbolConfiguration(pointSize: 40)
@@ -129,11 +166,11 @@ final class CardCell: UICollectionViewCell {
         titleLabel.isHidden = !card.kind.hasCaption
         subtitleLabel.isHidden = titleLabel.isHidden
         if !titleLabel.isHidden {
-            let top = size.height + CardRowsMetrics.captionGap, line = Self.titleFont.lineHeight.rounded(.up)
+            let top = size.height + CardRowsMetrics.captionGap, line = titleLabel.font.lineHeight.rounded(.up)
             titleLabel.frame = CGRect(x: 0, y: top, width: size.width, height: line)
             subtitleLabel.frame = CGRect(
                 x: 0, y: top + line + CardRowsMetrics.captionSpacing, width: size.width,
-                height: Self.subtitleFont.lineHeight.rounded(.up))
+                height: isPerson ? Self.roleHeight(card.subtitle) : Self.subtitleFont.lineHeight.rounded(.up))
             titleLabel.text = card.title
             subtitleLabel.text = card.subtitle
         }
@@ -145,6 +182,7 @@ final class CardCell: UICollectionViewCell {
         }
         put(shadePicture(for: card, style), in: shade, at: .topLeft)
         put(card.mark.flatMap { CardPictures.mark($0, style) }, in: mark, at: .topRight, inset: 10)
+        put(card.status.flatMap { CardPictures.status($0, style) }, in: status, at: .topRight, inset: 8)
         put(CardPictures.pills(card.pills, rating: card.rating, style), in: pills, at: .topLeft)
         put(card.isPlayed ? CardPictures.check(style) : nil, in: check, at: .topRight)
         put(card.airs.flatMap { CardPictures.pills([$0], rating: nil, style) }, in: airs, at: .bottomRight)
@@ -173,8 +211,9 @@ final class CardCell: UICollectionViewCell {
         accessibilityLabel = isShowAll
             ? String(localized: "home.showAll")
             : [card.isVeiled ? String(localized: "spoiler.hidden") : "", card.title, card.subtitle,
-               card.mark ?? "", card.server ?? ""].filter { !$0.isEmpty }.joined(separator: ", ")
-        accessibilityTraits = isShowAll || card.kind.isTile ? .button : []
+               card.mark ?? "",
+               card.status.map { String(localized: String.LocalizationValue($0.localizationKey)) } ?? "", card.server ?? ""].filter { !$0.isEmpty }.joined(separator: ", ")
+        accessibilityTraits = isShowAll || isPerson || card.kind.isTile ? .button : []
         accessibilityValue = card.airs ?? card.progress.map { progress in
             [progress.fraction.formatted(.percent.precision(.fractionLength(0))), progress.remaining]
                 .compactMap { $0 }.joined(separator: ", ")
@@ -233,21 +272,22 @@ final class CardCell: UICollectionViewCell {
     // MARK: - Picture
 
     private func showGround() {
-        let isShowAll = card?.kind == .showAll
+        let isShowAll = card?.kind == .showAll, isPerson = card?.kind.isPerson == true
         var fill = UIColor(Color.Theme.surface), hasShade = false
         switch card?.kind {
         case .showAll: fill = UIColor(isFocused ? Color.Theme.focusFill : Color.Theme.restFill)
+        case .person: fill = .clear
         case .provider:
             fill = UIColor(white: 0.08, alpha: 1)
             hasShade = card?.pictures.isEmpty == false
         case .tile, .library(showsName: true), .wide: hasShade = true
         default: break
         }
-        icon.isHidden = isShowAll || card?.kind.isTile == true
+        icon.isHidden = isShowAll || isPerson || card?.kind.isTile == true
         picture.backgroundColor = fill
         picture.image = ground
         // The faint edge every picture has. The See All card has none, and a shade brings its own.
-        picture.layer.borderColor = UIColor(white: 1, alpha: isShowAll || hasShade ? 0 : 0.12).cgColor
+        picture.layer.borderColor = UIColor(white: 1, alpha: isShowAll || isPerson || hasShade ? 0 : 0.12).cgColor
     }
 
     /// From the cache at once, and otherwise when it has been loaded off the main thread.
@@ -330,10 +370,19 @@ final class CardCell: UICollectionViewCell {
     /// The two finished pictures every other card wears (`MediaFocusRing`).
     private func addRing() {
         let outset = MediaFocusRing<RoundedRectangle>.outset
+        let isRound = card?.kind.isPerson == true
+        if ring != nil, ringIsRound != isRound {
+            ring?.shadow.removeFromSuperview()
+            ring?.line.removeFromSuperview()
+            ring = nil
+        }
         if ring == nil {
-            let radius = ArtworkCorner.radius + outset
-            let shadow = UIImageView(image: FocusRingPicture.picture(.shadow, radius: radius))
-            let line = UIImageView(image: FocusRingPicture.picture(.ring, radius: radius))
+            ringIsRound = isRound
+            let radius = (isRound ? size.height / 2 : ArtworkCorner.radius) + outset
+            let shadow = UIImageView(image: isRound
+                ? FocusRingPicture.circle(.shadow, radius: radius) : FocusRingPicture.picture(.shadow, radius: radius))
+            let line = UIImageView(image: isRound
+                ? FocusRingPicture.circle(.ring, radius: radius) : FocusRingPicture.picture(.ring, radius: radius))
             shadow.tintColor = .black
             line.tintColor = ringColor
             shadow.alpha = 0
@@ -343,7 +392,7 @@ final class CardCell: UICollectionViewCell {
             ring = (shadow, line)
         }
         let away = -(outset + FocusRingPicture.margin)
-        let frame = CGRect(origin: .zero, size: size).insetBy(dx: away, dy: away)
+        let frame = picture.frame.insetBy(dx: away, dy: away)
         ring?.shadow.frame = frame
         ring?.line.frame = frame
     }

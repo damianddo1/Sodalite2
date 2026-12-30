@@ -17,9 +17,24 @@ final class CardRowsController: UIViewController, UIScrollViewDelegate, UIGestur
         var isInRows: (Bool) -> Void = { _ in }
         /// What the remote's Play button does on a card, where it does anything.
         var play: (RowCard) -> (() -> Void)? = { _ in nil }
+        /// The row the focus is in now, by its name.
+        var entered: (String?) -> Void = { _ in }
+        /// The focus is near the end of a row, which may have more to show.
+        var nearEnd: (CardRow) -> Void = { _ in }
     }
 
-    private let stage: ArtworkStage
+    /// How a page differs from the usual one.
+    struct Manner {
+        /// Stands in a scroll view that belongs to someone else, as tall as all its rows.
+        var isEmbedded = false
+        /// Whether the selected card gives off light behind the rows.
+        var glows = true
+        /// Something stands above the rows that they must not slide over.
+        var clips = false
+    }
+
+    private let stage: ArtworkStage?
+    private let manner: Manner
     var actions: Actions
 
     private let scroll = UIScrollView()
@@ -43,6 +58,9 @@ final class CardRowsController: UIViewController, UIScrollViewDelegate, UIGestur
     private var leaving: Task<Void, Never>?
     private var isInFront = true
     private var isInRows = false
+    private var enteredRow: String?
+    /// Far enough from a row's end for the next cards to be there first.
+    private static let nearEnd = 12
     private var returning = false
     /// The card the page's light belongs to.
     private var lit: UUID?
@@ -50,8 +68,9 @@ final class CardRowsController: UIViewController, UIScrollViewDelegate, UIGestur
         didSet { if insets != oldValue { viewIfLoaded?.setNeedsLayout() } }
     }
 
-    init(stage: ArtworkStage, actions: Actions) {
+    init(stage: ArtworkStage?, actions: Actions, manner: Manner = Manner()) {
         self.stage = stage
+        self.manner = manner
         self.actions = actions
         super.init(nibName: nil, bundle: nil)
     }
@@ -64,10 +83,14 @@ final class CardRowsController: UIViewController, UIScrollViewDelegate, UIGestur
         scroll.delegate = self
         scroll.contentInsetAdjustmentBehavior = .never
         scroll.showsVerticalScrollIndicator = false
-        scroll.clipsToBounds = false
+        scroll.clipsToBounds = manner.clips
         scroll.scrollsWithFocusOnly()
-        view.addSubview(scroll)
-        scroll.addSubview(page)
+        if manner.isEmbedded {
+            view.addSubview(page)
+        } else {
+            view.addSubview(scroll)
+            scroll.addSubview(page)
+        }
         page.addSubview(glow)
         let play = UITapGestureRecognizer(target: self, action: #selector(playPressed))
         play.allowedPressTypes = [NSNumber(value: UIPress.PressType.playPause.rawValue)]
@@ -106,7 +129,9 @@ final class CardRowsController: UIViewController, UIScrollViewDelegate, UIGestur
         self.style = style
         if !restyled, new == (waiting ?? rows.map(\.row)) { return }
         // While a row moves nothing on it changes; it has the new contents a moment later.
-        if !restyled, isMoving, new.map(\.id) == rows.map(\.row.id) {
+        // More cards at the end of one are what the viewer is moving towards.
+        if !restyled, isMoving, new.map(\.id) == rows.map(\.row.id),
+           !zip(rows, new).allSatisfy({ $0.row.onlyGrows(into: $1) }) {
             waiting = new
             return
         }
@@ -150,6 +175,12 @@ final class CardRowsController: UIViewController, UIScrollViewDelegate, UIGestur
         for row in rows where row.showsPictures { actions.near(row.row) }
     }
 
+    /// How tall an embedded page is.
+    static func height(of rows: [CardRow], metrics: CardRowsMetrics) -> CGFloat {
+        rows.map { CardRowView.height(of: $0, metrics: metrics) }.reduce(0, +)
+            + CGFloat(max(0, rows.count - 1)) * CardRowsMetrics.rowGap + metrics.topWithoutHeader + metrics.bottom
+    }
+
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         scroll.frame = view.bounds
@@ -176,7 +207,7 @@ final class CardRowsController: UIViewController, UIScrollViewDelegate, UIGestur
             row.frame = CGRect(x: 0, y: y, width: width, height: row.height)
             y += row.height + CardRowsMetrics.rowGap
         }
-        let height = y - CardRowsMetrics.rowGap + CardRowsMetrics.bottom
+        let height = y - CardRowsMetrics.rowGap + metrics.bottom
         page.frame = CGRect(x: 0, y: 0, width: width, height: height)
         if scroll.contentSize != page.frame.size { scroll.contentSize = page.frame.size }
     }
@@ -217,6 +248,10 @@ final class CardRowsController: UIViewController, UIScrollViewDelegate, UIGestur
             isInRows = place != nil
             actions.isInRows(isInRows)
         }
+        if place?.row.row.id != enteredRow {
+            enteredRow = place?.row.row.id
+            actions.entered(enteredRow)
+        }
         if let place, let row = rows.firstIndex(where: { $0 === place.row }) {
             let card = place.row.row.cards[place.index]
             memory.selected(card.id, in: place.row.row.id)
@@ -227,6 +262,7 @@ final class CardRowsController: UIViewController, UIScrollViewDelegate, UIGestur
                 rows[next].showsPictures = true
             }
             place.row.fetchAhead(of: place.index)
+            if place.index >= place.row.row.cards.count - Self.nearEnd { actions.nearEnd(place.row.row) }
             follow(card, at: place.index, in: place.row)
         }
         rest()
@@ -236,20 +272,21 @@ final class CardRowsController: UIViewController, UIScrollViewDelegate, UIGestur
 
     /// The page's light, once the card has kept the focus for a moment, exactly as `ArtworkLightSource`.
     private func follow(_ card: RowCard, at index: Int, in row: CardRowView) {
-        guard !card.pictures.isEmpty else { return }
+        guard !card.pictures.isEmpty, !card.kind.isPerson else { return }
         let id = UUID()
         lit = id
-        stage.select(id)
+        stage?.select(id)
         lighting = Task { [weak self, weak row] in
             try? await Task.sleep(for: ArtworkLightTiming.rest)
-            guard !Task.isCancelled, let size = row?.cell(at: index)?.pictureFrame.size else { return }
-            var reading = card.pictures.lazy.compactMap { ArtworkReadings.known($0, card: size) }.first
-            if reading == nil { reading = await ArtworkReadings.reading(of: card.pictures, card: size) }
+            guard !Task.isCancelled, let manner = self?.manner, let size = row?.cell(at: index)?.pictureFrame.size else { return }
+            let lit = manner.glows ? size : nil
+            var reading = card.pictures.lazy.compactMap { ArtworkReadings.known($0, card: lit) }.first
+            if reading == nil { reading = await ArtworkReadings.reading(of: card.pictures, card: lit) }
             guard let reading, !Task.isCancelled, let self, let row, let cell = row.cell(at: index) else { return }
             cell.wear(reading.light)
-            if let image = reading.glow { glow.light(image, card: size, at: index, in: row) }
+            if manner.glows, let image = reading.glow { glow.light(image, card: size, at: index, in: row) }
             // The page's own backdrop. The glow is drawn here, so the stage gets none.
-            stage.light(
+            stage?.light(
                 id, reading: ArtworkReading(light: reading.light, glow: nil),
                 source: ArtworkSource(card.pictures.first, item: card.item, backdropURL: card.backdrop),
                 size: size, frame: .zero)
@@ -257,7 +294,7 @@ final class CardRowsController: UIViewController, UIScrollViewDelegate, UIGestur
     }
 
     private func unlight() {
-        if let lit { stage.deselect(lit) }
+        if let lit { stage?.deselect(lit) }
         lit = nil
     }
 
@@ -456,12 +493,23 @@ final class CardRowView: UIView, UICollectionViewDataSource, UICollectionViewDel
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError() }
 
-    private var cardHeight: CGFloat {
+    private var cardHeight: CGFloat { Self.cardHeight(of: row, metrics: metrics) }
+    private var titleHeight: CGFloat { Self.titleFont(row).lineHeight.rounded(.up) }
+    var height: CGFloat { Self.height(of: row, metrics: metrics) }
+
+    private static func cardHeight(of row: CardRow, metrics: CardRowsMetrics) -> CGFloat {
         (row.cards.map { metrics.size(of: $0).height }.max() ?? 0)
-            + (row.cards.contains(where: \.kind.hasCaption) ? CardCell.captionHeight : 0)
+            + (row.cards.map(CardCell.captionHeight).max() ?? 0)
     }
-    private var titleHeight: CGFloat { CardCell.rowTitleFont.lineHeight.rounded(.up) }
-    var height: CGFloat { titleHeight + CardRowsMetrics.titleGap + cardHeight + 2 * metrics.vertical }
+
+    static func height(of row: CardRow, metrics: CardRowsMetrics) -> CGFloat {
+        titleFont(row).lineHeight.rounded(.up) + CardRowsMetrics.titleGap + cardHeight(of: row, metrics: metrics)
+            + 2 * metrics.vertical
+    }
+
+    private static func titleFont(_ row: CardRow) -> UIFont {
+        row.heading == .large ? CardCell.largeRowTitleFont : CardCell.rowTitleFont
+    }
 
     /// Where the cards stand; a Top 10's are as wide as their numbers make them.
     private func place() {
@@ -471,9 +519,11 @@ final class CardRowView: UIView, UICollectionViewDataSource, UICollectionViewDel
     }
 
     private func showTitle() {
-        title.attributedText = NSAttributedString(string: row.title, attributes: [
-            .font: CardCell.rowTitleFont, .kern: -0.35, .foregroundColor: UIColor.label,
-        ])
+        var look: [NSAttributedString.Key: Any] = [.font: Self.titleFont(row), .foregroundColor: UIColor.label]
+        // The system's font brings its own spacing.
+        if row.heading != .large { look[.kern] = -0.35 }
+        title.attributedText = NSAttributedString(string: row.title, attributes: look)
+        title.alpha = row.heading == .quiet ? 0.6 : 1
         title.accessibilityTraits = .header
     }
 
@@ -498,7 +548,22 @@ final class CardRowView: UIView, UICollectionViewDataSource, UICollectionViewDel
         row = new
         self.metrics = metrics
         self.style = style
-        if old.title != new.title { showTitle() }
+        if old.title != new.title || old.heading != new.heading { showTitle() }
+        let more = old.cards.count..<max(old.cards.count, new.cards.count)
+        if !restyled, isReady, !more.isEmpty, !old.cards.isEmpty,
+           old.cards.map(\.id) == new.cards.prefix(old.cards.count).map(\.id) {
+            // The cards already there stay, and with them the focus.
+            row = old
+            UIView.performWithoutAnimation {
+                cards.performBatchUpdates {
+                    row = new
+                    place()
+                    cards.insertItems(at: more.map { IndexPath(item: $0, section: 0) })
+                }
+            }
+            showChanges(from: old)
+            return
+        }
         let isRearranged = restyled || old.cards.map(\.id) != new.cards.map(\.id)
             || old.cards.first?.size != new.cards.first?.size
         if isRearranged { place() }
@@ -508,9 +573,14 @@ final class CardRowView: UIView, UICollectionViewDataSource, UICollectionViewDel
             if restyled { setNeedsLayout() }
             return
         }
+        showChanges(from: old)
+    }
+
+    private func showChanges(from old: CardRow) {
         for case let cell as CardCell in cards.visibleCells {
-            guard let index = cards.indexPath(for: cell)?.item, old.cards[index] != new.cards[index] else { continue }
-            cell.show(new.cards[index], metrics: metrics, style: style)
+            guard let index = cards.indexPath(for: cell)?.item, old.cards.indices.contains(index),
+                  old.cards[index] != row.cards[index] else { continue }
+            cell.show(row.cards[index], metrics: metrics, style: style)
             fill(cell)
         }
     }

@@ -28,6 +28,10 @@ final class CatalogViewModel {
     /// Provider tiles whose page-1 is known-empty (nothing in the region). Computed once per load (cache + live resolve) to avoid ~41 sync FilterCache disk reads per body render.
     private(set) var hiddenNetworkIDs: Set<Int> = []
     private(set) var hiddenStudioIDs: Set<Int> = []
+    /// Without the tiles whose first page is known to be empty. Worked out once per load: reading
+    /// FilterCache for them was about 41 disk reads on every render.
+    var visibleNetworks: [CatalogProvider] { CatalogProviders.networks.filter { !hiddenNetworkIDs.contains($0.id) } }
+    var visibleStudios: [CatalogProvider] { CatalogProviders.studios.filter { !hiddenStudioIDs.contains($0.id) } }
     var myRequests: [SeerrRequest] = []
     var isLoadingMoreRequests: Bool = false
     private var myRequestsTotal: Int = 0

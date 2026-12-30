@@ -36,7 +36,7 @@ struct SeerrMediaCard: View {
             ZStack {
                 Rectangle()
                     .fill(Color.Theme.surface)
-                Image(systemName: iconForType)
+                Image(systemName: media.symbol)
                     .font(.system(size: 40))
                     .foregroundStyle(.tertiary)
             }
@@ -75,9 +75,12 @@ struct SeerrMediaCard: View {
             }
         }
     }
+}
 
-    private var iconForType: String {
-        switch media.mediaType {
+extension SeerrMedia {
+    /// In the poster's place where it has none.
+    var symbol: String {
+        switch mediaType {
         case .movie: "film"
         case .tv: "tv"
         case .person, .unknown: "person"

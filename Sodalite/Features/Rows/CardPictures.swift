@@ -25,8 +25,9 @@ enum CardPictures {
 
     private enum Subject: Hashable {
         case mark(String), pills([String], Double?), check
-        case progress(RowCard.Progress, CGFloat), rank(Int, CGSize), tile(String, CGSize), ground(CGSize)
+        case progress(RowCard.Progress, CGFloat), rank(Int, CGSize), tile(String, CGSize), ground(CGSize, Bool)
         case library(String, String?, CGSize), server(String)
+        case status(SeerrMediaStatus), initials(String, CGFloat)
         case providerShade(CGSize), providerName(String, CGSize), wideShade(CGSize)
     }
 
@@ -74,8 +75,36 @@ enum CardPictures {
     }
 
     /// What a tile stands on until its artwork is there.
-    static func ground(size: CGSize, _ style: Style) -> UIImage? {
-        picture(.ground(size), style, margin: 0) { ArtworkTileSurface().frame(width: size.width, height: size.height) }
+    static func ground(size: CGSize, isTinted: Bool = false, _ style: Style) -> UIImage? {
+        picture(.ground(size, isTinted), style, margin: 0) {
+            Group {
+                if isTinted {
+                    let tint = style.theme.palette.control.color
+                    LinearGradient(
+                        colors: [tint.opacity(0.5), tint.opacity(0.2)], startPoint: .topLeading, endPoint: .bottomTrailing)
+                } else {
+                    ArtworkTileSurface()
+                }
+            }
+            .frame(width: size.width, height: size.height)
+        }
+    }
+
+    static func status(_ status: SeerrMediaStatus, _ style: Style) -> UIImage? {
+        picture(.status(status), style) { SeerrStatusBadge(status: status, compact: true).fixedSize() }
+    }
+
+    /// Where someone has no portrait.
+    static func initials(_ initials: String, diameter: CGFloat, _ style: Style) -> UIImage? {
+        picture(.initials(initials, diameter), style, margin: 0) {
+            Text(verbatim: initials)
+                .font(.title3)
+                .fontWeight(.semibold)
+                .foregroundStyle(.secondary)
+                .frame(width: diameter, height: diameter)
+                // What the old thin glass made of a dark page.
+                .background(Circle().fill(.black.opacity(0.1)))
+        }
     }
 
     /// The same for a library: its icon, and its name where nothing else will say it.

@@ -162,11 +162,8 @@ struct RowCardMaker {
         }
         let policy = dependencies.spoilerPolicy(userID: userID)
         var cards = shelf.entries.enumerated().map { index, entry in
-            var card = poster(entry.card, id: entry.id, picture: artwork.poster(entry), policy: policy)
+            var card = self.entry(entry, artwork: artwork, policy: policy)
             if row.style == .ranked { card.kind = .ranked(index + 1) }
-            card.backdrop = artwork.backdrop(entry, width: 960)
-            card.mark = DiscoveryMark.text(for: entry.item)
-            card.hasMenu = entry.item.isInLibrary
             return card
         }
         if row.hasMore { cards.append(RowCard(id: showAllID, kind: .showAll)) }
@@ -194,6 +191,29 @@ struct RowCardMaker {
                     ?? images.posterURL(for: $0, maxWidth: ImageWidth.wideCard)
             })
         })
+    }
+
+    func entry(_ entry: DiscoveryEntry, artwork: DiscoveryArtwork, policy: SpoilerPolicy) -> RowCard {
+        var card = poster(entry.card, id: entry.id, picture: artwork.poster(entry), policy: policy)
+        card.backdrop = artwork.backdrop(entry, width: 960)
+        card.mark = DiscoveryMark.text(for: entry.item)
+        card.hasMenu = entry.item.isInLibrary
+        return card
+    }
+
+    /// A title Seerr knows, as `SeerrMediaCard` shows it. `picture` is one from elsewhere.
+    static func media(_ media: SeerrMedia, id: String, picture: URL? = nil) -> RowCard {
+        let picture = picture ?? SeerrImageURL.poster(path: media.posterPath, size: .covering(ImageWidth.card))
+        let status = media.mediaInfo?.displayStatus
+        return RowCard(
+            id: id, title: media.displayTitle, subtitle: media.displayYear ?? "", pictures: [picture].compactMap { $0 },
+            status: status == .unknown ? nil : status, symbol: media.symbol)
+    }
+
+    static func provider(_ provider: CatalogProvider, picture: URL?) -> RowCard {
+        RowCard(
+            id: "\(provider.id)", kind: .provider(logo: SeerrImageURL.duotoneLogo(path: provider.logoPath)),
+            title: provider.name, pictures: [picture].compactMap { $0 })
     }
 
     func tile(id: String, title: String, picture: URL?) -> RowCard {
@@ -236,7 +256,7 @@ struct CardRowsHost<Header: View>: View {
     let look: AnyHashable
     let header: Header
     let status: AnyView?
-    let stage: ArtworkStage
+    let stage: ArtworkStage?
     let safeArea: EdgeInsets
     let libraryRevision: Int
     let showsBadges: Bool
@@ -246,6 +266,11 @@ struct CardRowsHost<Header: View>: View {
     var play: (RowCard) -> (() -> Void)? = { _ in nil }
     var isInRows: (Bool) -> Void = { _ in }
     var scrolled: (CGFloat) -> Void = { _ in }
+    var entered: (String?) -> Void = { _ in }
+    var nearEnd: (CardRow) -> Void = { _ in }
+    var manner = CardRowsController.Manner()
+    /// Whether a click on the top bar puts the focus on the rows. Not where something else comes first.
+    var takesFocus = true
 
     @Environment(\.shellPage) private var page
     @ShellPageIsShown private var isShown
@@ -281,7 +306,7 @@ struct CardRowsHost<Header: View>: View {
         func makeCoordinator() -> Coordinator { Coordinator(toTop: toTop, focus: focus, library: library) }
 
         func makeUIViewController(context: Context) -> CardRowsController {
-            CardRowsController(stage: host.stage, actions: actions(context.environment))
+            CardRowsController(stage: host.stage, actions: actions(context.environment), manner: host.manner)
         }
 
         private func actions(_ environment: EnvironmentValues) -> CardRowsController.Actions {
@@ -295,7 +320,7 @@ struct CardRowsHost<Header: View>: View {
                     host.scrolled(offset)
                 },
                 barHasFocus: { bar?.barHasFocus ?? false },
-                isInRows: host.isInRows, play: host.play)
+                isInRows: host.isInRows, play: host.play, entered: host.entered, nearEnd: host.nearEnd)
         }
 
         func updateUIViewController(_ controller: CardRowsController, context: Context) {
@@ -325,6 +350,7 @@ struct CardRowsHost<Header: View>: View {
             }
             if asked.focus != focus {
                 asked.focus = focus
+                guard host.takesFocus else { return }
                 DispatchQueue.main.async { controller.takeFocus() }
             }
         }

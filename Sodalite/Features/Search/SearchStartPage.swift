@@ -6,8 +6,12 @@ struct SearchStartPage: View {
     let recent: RecentSearches?
     let moods: DiscoveryShelf?
     let leadingInset: CGFloat
+    let margins: EdgeInsets
     let onPick: (String) -> Void
     let onOpenList: (DiscoveryListRef) -> Void
+
+    @Environment(\.dependencies) private var dependencies
+    @Environment(\.artworkStage) private var stage
 
     var body: some View {
         VStack(alignment: .leading, spacing: 34) {
@@ -27,7 +31,13 @@ struct SearchStartPage: View {
                 .focusSection()
             }
             if let moods, let row = moods.row {
-                DiscoveryRowView(shelf: moods, row: row, onSelect: { _ in }, onOpenList: onOpenList)
+                let cards = RowCardMaker(dependencies: dependencies, userID: nil)
+                EmbeddedCardRows(
+                    rows: [cards.row(moods, row, showAllID: "showAll")], stage: stage, safeArea: margins,
+                    select: { _, card in
+                        guard let tile = row.tiles.first(where: { $0.id == card.id }), let list = tile.rowId else { return }
+                        onOpenList(DiscoveryListRef(id: list, title: tile.title))
+                    })
             }
         }
         .padding(.vertical, 20)

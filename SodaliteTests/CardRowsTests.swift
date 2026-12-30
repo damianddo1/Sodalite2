@@ -224,4 +224,71 @@ struct RowCardLightTests {
         #expect(cards[1].pictures.isEmpty)
     }
 }
+
+/// Catalog's and Search's rows.
+@MainActor
+struct CatalogAndSearchRowsTests {
+    private func media(_ id: Int, _ type: SeerrMediaType = .movie, status: SeerrMediaStatus? = nil) throws -> SeerrMedia {
+        let info = status.map { #","mediaInfo":{"id":1,"status":\#($0.rawValue)}"# } ?? ""
+        let json = #"{"id":\#(id),"mediaType":"\#(type.rawValue)","title":"Film \#(id)","releaseDate":"1999-03-31","posterPath":"/p.jpg"\#(info)}"#
+        return try JSONDecoder().decode(SeerrMedia.self, from: Data(json.utf8))
+    }
+
+    @Test func aTitleSaysHowFarItsRequestIs() throws {
+        let card = RowCardMaker.media(try media(1, status: .available), id: "movie-1")
+        #expect(card.status == .available && card.title == "Film 1" && card.subtitle == "1999" && card.symbol == "film")
+        #expect(!card.hasMenu && card.pictures.count == 1)
+        #expect(RowCardMaker.media(try media(2), id: "x").status == nil)
+        #expect(RowCardMaker.media(try media(2, status: .unknown), id: "x").status == nil)
+    }
+
+    @Test func aStreamerWithoutANumberOfItsOwnShowsItsSeriesOnly() {
+        for provider in CatalogProviders.networks {
+            switch CatalogFilter.network(provider) {
+            case .streamingService(let id, let name, _):
+                #expect(id == provider.tmdbWatchProviderID && name == provider.name)
+            case .tvNetwork(let id, _): #expect(id == provider.id && provider.tmdbWatchProviderID == nil)
+            default: Issue.record("a network leads to a network")
+            }
+        }
+    }
+
+    @Test func aRowOnlyGrowsWhenWhatItHadStays() {
+        let old = row("a", 20)
+        #expect(old.onlyGrows(into: row("a", 40)) && old.onlyGrows(into: old))
+        #expect(!old.onlyGrows(into: row("a", 19)) && !old.onlyGrows(into: row("b", 40)))
+        var changed = row("a", 40)
+        changed.cards[3].title = "Other"
+        #expect(!old.onlyGrows(into: changed))
+    }
+
+    @Test func searchKeepsItsOrderAndLeavesOutWhatIsEmpty() throws {
+        let dependencies = DependencyContainer()
+        var results = SearchResults()
+        results.outside = [.catalog(try media(7))]
+        results.people = [SearchPerson(name: "Mira Holm", role: "Film 1", tmdbID: 5), SearchPerson(name: "Jo")]
+        let rows = SearchRows(results: results, cards: RowCardMaker(dependencies: dependencies, userID: nil)).rows
+        #expect(rows.map { SearchRows.group($0.id) } == [.people, .outside])
+        #expect(rows[0].cards.map(\.kind) == ["Mira Holm", "Jo"].map { .person(initials: $0.profileInitials) })
+        #expect(rows[1].heading == .quiet && rows[1].cards.map(\.id) == ["catalog-movie-7"])
+        #expect(SearchRows.group("elsewhere") == nil)
+    }
+
+    @Test func anEmbeddedPageIsAsTallAsItsRows() throws {
+        let metrics = CardRowsMetrics.embedded(scale: 1, shellPaysLeading: false)
+        let person = RowCard(id: "p", kind: .person(initials: "A"), title: "A", subtitle: "B")
+        let rows = [row("a"), CardRow(id: "people", title: "People", cards: [person])]
+        let page = CardRowsController(
+            stage: nil, actions: .init(auth: { ImageAuth(bases: []) }), manner: .init(isEmbedded: true, glows: false))
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 1920, height: 1080))
+        window.rootViewController = page
+        window.isHidden = false
+        page.set(header: AnyView(EmptyView()), status: nil)
+        page.set(rows: rows, metrics: metrics, style: .init(posterWidth: 220, scale: 1, theme: .default))
+        page.view.layoutIfNeeded()
+        let views = page.view.subviews.flatMap(\.subviews).compactMap { $0 as? CardRowView }
+        #expect(views.count == 2 && views.first?.frame.minY == 0)
+        #expect(views.last?.frame.maxY == CardRowsController.height(of: rows, metrics: metrics))
+    }
+}
 #endif

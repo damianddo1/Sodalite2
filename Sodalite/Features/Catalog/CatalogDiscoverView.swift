@@ -13,6 +13,9 @@ struct CatalogDiscoverView: View {
             } else if let error = viewModel.errorMessage, viewModel.trending.items.isEmpty {
                 errorState(message: error)
             } else {
+                #if os(tvOS)
+                CatalogRowsPage(viewModel: viewModel, onSelect: onSelect, onSelectFilter: onSelectFilter)
+                #else
                 ScrollView(.vertical, showsIndicators: false) {
                     LazyVStack(alignment: .leading, spacing: 40) {
                         if !viewModel.trending.items.isEmpty {
@@ -86,27 +89,12 @@ struct CatalogDiscoverView: View {
                                 onSelect: onSelectFilter
                             )
                         }
-                        // Networks row drops tiles whose first page is known-empty. hidden*IDs are computed once per load in the VM; reading FilterCache here was ~41 sync disk reads + JSON decodes per body render.
-                        let region = Locale.current.region?.identifier ?? "US"
-                        let visibleNetworks = CatalogProviders.networks.filter {
-                            !viewModel.hiddenNetworkIDs.contains($0.id)
-                        }
+                        let visibleNetworks = viewModel.visibleNetworks
                         if !visibleNetworks.isEmpty {
                             CatalogProviderRow(
                                 titleKey: "catalog.section.networks",
                                 providers: visibleNetworks,
-                                onSelect: { provider in
-                                    // Prefer the watch-providers filter (movies + tv) when the streamer has a TMDB id; fall back to TV-only network endpoint for broadcast networks (ABC, NBC, CBS) without one.
-                                    if let providerID = provider.tmdbWatchProviderID {
-                                        onSelectFilter(.streamingService(
-                                            tmdbWatchProviderID: providerID,
-                                            name: provider.name,
-                                            region: region
-                                        ))
-                                    } else {
-                                        onSelectFilter(.tvNetwork(id: provider.id, name: provider.name))
-                                    }
-                                },
+                                onSelect: { onSelectFilter(.network($0)) },
                                 backdropFor: { provider in
                                     SeerrImageURL.backdrop(
                                         path: viewModel.networkBackdrops[provider.id],
@@ -114,9 +102,7 @@ struct CatalogDiscoverView: View {
                                 }
                             )
                         }
-                        let visibleStudios = CatalogProviders.studios.filter {
-                            !viewModel.hiddenStudioIDs.contains($0.id)
-                        }
+                        let visibleStudios = viewModel.visibleStudios
                         if !visibleStudios.isEmpty {
                             CatalogProviderRow(
                                 titleKey: "catalog.section.studios",
@@ -135,6 +121,7 @@ struct CatalogDiscoverView: View {
                     .padding(.vertical, 40)
                 }
                 .drivesShellBar()
+                #endif
             }
         }
     }

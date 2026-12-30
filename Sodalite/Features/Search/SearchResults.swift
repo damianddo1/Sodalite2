@@ -149,3 +149,13 @@ enum SearchMerge {
         return titles + catalog.map { .catalog($0) }
     }
 }
+
+extension SearchPerson {
+    /// Jellyfin's own picture where it has one, the catalog's otherwise.
+    func portrait(_ images: JellyfinImageService, width: Int) -> URL? {
+        if let jellyfinID, let imageTag {
+            return images.personImageURL(personID: jellyfinID, tag: imageTag, serverID: serverID)
+        }
+        return SeerrImageURL.profile(path: profilePath, size: .covering(width))
+    }
+}

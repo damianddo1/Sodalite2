@@ -7,6 +7,20 @@ struct CardRow: Identifiable, Equatable {
     let id: String
     let title: String
     var cards: [RowCard]
+    var heading = Heading.standard
+
+    enum Heading {
+        case standard
+        /// What the library does not have, on Search.
+        case quiet
+        /// Catalog's, in the system's own font.
+        case large
+    }
+
+    /// Whether `new` is this row with nothing but more cards at its end.
+    func onlyGrows(into new: CardRow) -> Bool {
+        id == new.id && new.cards.count >= cards.count && new.cards.prefix(cards.count).elementsEqual(cards)
+    }
 }
 
 /// Everything one card shows.
@@ -22,19 +36,23 @@ struct RowCard: Identifiable, Equatable {
         case library(showsName: Bool)
         /// A network's logo on a dimmed picture.
         case provider(logo: URL?)
+        /// A round portrait, or the initials where there is none, over a name and what they are known for.
+        case person(initials: String)
         case showAll
 
         var isTile: Bool {
             switch self {
             case .tile, .library, .provider: true
-            case .poster, .wide, .ranked, .showAll: false
+            case .poster, .wide, .ranked, .person, .showAll: false
             }
         }
 
-        /// Whether two lines of text stand under the picture.
+        var isPerson: Bool { if case .person = self { true } else { false } }
+
+        /// Whether text stands under the picture.
         var hasCaption: Bool {
             switch self {
-            case .poster, .ranked: true
+            case .poster, .ranked, .person: true
             case .wide, .tile, .library, .provider, .showAll: false
             }
         }
@@ -53,6 +71,10 @@ struct RowCard: Identifiable, Equatable {
     var backdrop: URL?
     /// "Requested", or the day it comes out.
     var mark: String?
+    /// How far a request for it has come.
+    var status: SeerrMediaStatus?
+    /// A tile without a picture stands on the app's own colour.
+    var isTinted = false
     /// When an announced episode airs, in the lower corner.
     var airs: String?
     /// The server a library tile comes from.
@@ -89,14 +111,17 @@ struct CardRowsMetrics: Equatable {
     var top: CGFloat = 24
     var headerGap: CGFloat = 40
     var topWithoutHeader: CGFloat = 24
+    var bottom: CGFloat = 40
 
     static let titleGap: CGFloat = 12
     static let captionGap: CGFloat = 8
     static let captionSpacing: CGFloat = 2
     static let rowGap: CGFloat = 40
-    static let bottom: CGFloat = 40
 
-    func size(of card: RowCard) -> CGSize { card.size ?? (card.kind.isTile ? tile : poster) }
+    func size(of card: RowCard) -> CGSize { card.size ?? (card.kind.isTile ? tile : card.kind.isPerson ? Self.person : poster) }
+
+    /// A portrait stands in the middle of its name's width.
+    static let person = CGSize(width: LayoutMetrics.tv.castLabelWidth, height: LayoutMetrics.tv.castPortrait)
 }
 
 /// Which card a row is entered on: its first, or the one last selected in it. Leaving the page for the

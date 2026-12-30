@@ -157,6 +157,7 @@ struct FocusRingPicture: UIViewRepresentable {
     private struct Key: Hashable {
         let kind: Kind
         let radius: CGFloat
+        var isCircle = false
     }
     private static var known: [Key: UIImage] = [:]
 
@@ -192,12 +193,26 @@ struct FocusRingPicture: UIViewRepresentable {
         return picture
     }
 
+    /// The same around a circle, in its own size.
+    static func circle(_ kind: Kind, radius: CGFloat) -> UIImage? {
+        let key = Key(kind: kind, radius: radius, isCircle: true)
+        if let picture = known[key] { return picture }
+        let renderer = ImageRenderer(content: Art(kind: kind, radius: radius, isCircle: true)
+            .frame(width: 2 * radius, height: 2 * radius)
+            .padding(margin))
+        renderer.scale = 2
+        let picture = renderer.uiImage?.withRenderingMode(.alwaysTemplate)
+        known[key] = picture
+        return picture
+    }
+
     private struct Art: View {
         let kind: Kind
         let radius: CGFloat
+        var isCircle = false
 
         var body: some View {
-            let shape = RoundedRectangle(cornerRadius: radius)
+            let shape = RoundedRectangle(cornerRadius: radius, style: isCircle ? .circular : .continuous)
             switch kind {
             case .ring:
                 shape.strokeBorder(.white, lineWidth: MediaFocusRing<RoundedRectangle>.outset)
@@ -205,7 +220,8 @@ struct FocusRingPicture: UIViewRepresentable {
             case .shadow:
                 // Cut out under the card, so it can lie over the artwork with the ring. A little
                 // smaller than the role says: it grows with the card.
-                if let shadow = FocusResponse.card.shadow {
+                let role = isCircle ? FocusResponse.card.withShadow(opacity: 0.3, radius: 10, y: 5) : .card
+                if let shadow = role.shadow {
                     let growth = (1 + FocusResponse.card.scale) / 2
                     shape.fill(.black)
                         .shadow(color: .black.opacity(shadow.opacity), radius: shadow.radius / growth, y: shadow.y / growth)
