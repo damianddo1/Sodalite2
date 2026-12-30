@@ -161523,6 +161523,17 @@
         }
       }
     },
+    "player.seasonEpisode %lld %lld" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Season %1$lld, Episode %2$lld"
+          }
+        }
+      }
+    },
     "player.skipCommercial" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -231451,6 +231462,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "可用時使用伺服器預先產生的縮圖，而非在本裝置上解碼。"
+          }
+        }
+      }
+    },
+    "settings.playback.showChapterMarks" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chapter Marks"
+          }
+        }
+      }
+    },
+    "settings.playback.showChapterMarks.subtitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Small gaps in the playback bar show where chapters begin."
           }
         }
       }

@@ -53,6 +53,10 @@ final class PlayerViewModel {
     /// Localised error headline above `errorMessage` in the overlay.
     var errorTitle: String?
     var isPlaying = false
+    #if os(tvOS)
+    /// The title's own colors, for the glow in the playback bar.
+    var artworkLight = ArtworkLight.neutral
+    #endif
     /// Paused by someone, rather than by browsing thumbnails or by loading. Draws the pause mark.
     private(set) var isHeldPaused = false
     /// Apple TV, stored titles: pausing leaves the picture alone (see `TransportAutoHide`).

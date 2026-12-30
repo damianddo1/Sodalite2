@@ -318,6 +318,16 @@ struct PlaybackSettingsView: View {
 
         #if os(tvOS)
         boolRow(
+            icon: "rectangle.split.3x1",
+            title: "settings.playback.showChapterMarks",
+            subtitle: "settings.playback.showChapterMarks.subtitle",
+            value: Binding(
+                get: { prefs.showChapterMarks },
+                set: { prefs.showChapterMarks = $0 }
+            )
+        )
+
+        boolRow(
             icon: "hand.draw",
             title: "settings.playback.touchpadScrubbing",
             subtitle: "settings.playback.touchpadScrubbing.subtitle",

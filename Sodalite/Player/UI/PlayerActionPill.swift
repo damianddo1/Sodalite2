@@ -88,6 +88,9 @@ struct PlayerGlassPill: ViewModifier {
         content
             .padding(.horizontal, metrics.horizontalPadding)
             .padding(.vertical, metrics.verticalPadding)
+            #if os(tvOS)
+            .appGlass(in: Capsule(), shade: 0.14)
+            #else
             .background(
                 Capsule()
                     .fill(.ultraThinMaterial)
@@ -97,6 +100,7 @@ struct PlayerGlassPill: ViewModifier {
                 Capsule()
                     .strokeBorder(.white.opacity(0.35), lineWidth: 1)
             )
+            #endif
             .shadow(color: .black.opacity(0.45), radius: 14, y: 6)
     }
 }

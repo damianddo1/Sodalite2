@@ -7,20 +7,8 @@ import AetherEngine
 import AVFoundation
 import UIKit
 
-/// Native tvOS-style transport bar with progress bar, time labels,
-/// and track selection buttons with dropdown menus.
-///
-/// Layout (dropdown open):
-/// ```
-///                    ┌──────────────┐
-///                    │ English  ✓   │
-///                    │ German       │
-///                    │ Japanese     │
-///                    └──────────────┘
-///                         [Audio ▲]  [Subs]
-/// ═══════════════════●══════════════════════
-/// 00:12:34                        -01:23:45
-/// ```
+/// The Apple TV playback bar for films and episodes: title and buttons over one glass track, with the
+/// times under it. `PlayerBar.swift` draws its pieces.
 struct TransportBar: View {
     // The ~10 Hz clock values are read from the view model INSIDE this body (via the shims below) rather
     // than passed down as scalars, so the parent PlayerOverlayView body does not re-evaluate every tick
@@ -82,135 +70,49 @@ struct TransportBar: View {
     /// picture for the knob's position. Takes the image's place in the same card.
     var previewView: AetherScrubPreviewView? = nil
 
-    /// What the time row needs to know about itself to let the readout cross it (Sodalite#151).
-    @State private var readoutWidth: CGFloat = 0
-    @State private var elapsedWidth: CGFloat = 0
-    @State private var remainingWidth: CGFloat = 0
-    @State private var endTimeWidth: CGFloat = 0
-
     var body: some View {
-        VStack(spacing: 10) {
-            if isScrubbing {
+        #if os(tvOS)
+        bar
+        #else
+        EmptyView()
+        #endif
+    }
+
+    #if os(tvOS)
+    private var bar: some View {
+        VStack(spacing: 0) {
+            if viewModel.isSeekBrowsing {
                 scrubPreviewArea
-            }
+            } else {
+                HStack(alignment: .bottom, spacing: 16) {
+                    PlayerBarTitle(item: viewModel.item, spoilerPolicy: viewModel.spoilerPolicy)
+                    Spacer(minLength: 40)
 
-            HStack(alignment: .bottom, spacing: 16) {
-                Spacer()
-
-                // The bar draws exactly the focus order, so a button the viewer hid (Sodalite#194) or
-                // the content cannot fill is neither drawn nor a stop under left/right.
-                ForEach(controlsOrder, id: \.self) { control in
-                    controlButton(control)
+                    // The bar draws exactly the focus order, so a button the viewer hid (Sodalite#194) or
+                    // the content cannot fill is neither drawn nor a stop under left/right.
+                    ForEach(controlsOrder, id: \.self) { control in
+                        controlButton(control)
+                    }
+                }
+                .padding(.bottom, PlayerBarMetrics.titleGap)
+                // Transaction (not .animation(value:), which lagged a frame so only the immediate
+                // neighbor glided) puts label reveal, pill scale, and sibling reflow on one curve.
+                .transaction { txn in
+                    txn.animation = .smooth(duration: 0.32)
                 }
             }
-            .padding(.bottom, 4)
-            // Transaction (not .animation(value:), which lagged a frame so only the immediate
-            // neighbor glided) puts label reveal, pill scale, and sibling reflow on one curve.
-            .transaction { txn in
-                txn.animation = .smooth(duration: 0.32)
-            }
 
-            progressBar
-
-            timeRow
+            PlayerBarTrack(viewModel: viewModel)
+            PlayerBarTimes(viewModel: viewModel)
+                .padding(.top, PlayerBarMetrics.timesGap)
         }
-        .padding(.horizontal, 80)
-        .padding(.bottom, 60)
-        .animation(.easeInOut(duration: 0.2), value: isScrubbing)
-        .animation(.smooth(duration: 0.25), value: isPaused)
+        .padding(.horizontal, PlayerBarMetrics.marginX)
+        .padding(.bottom, PlayerBarMetrics.marginBottom)
+        .animation(.easeInOut(duration: 0.2), value: viewModel.isSeekBrowsing)
         .animation(.smooth(duration: 0.32), value: controlsFocus)
         .animation(.smooth(duration: 0.32), value: trackDropdown)
     }
-
-    // MARK: - Time Row
-
-    /// The gap a label keeps from the readout crossing the row before it steps aside.
-    private static let readoutLabelGap: CGFloat = 16
-    private static let endTimeSpacing: CGFloat = 24
-
-    /// The elapsed and remaining clocks, and the seek readout that travels across them.
-    ///
-    /// Sodalite#151 round 2: the readout follows the knob HERE, below the track and at the live
-    /// rail's size, which is where the live rail draws it and where it depends on nothing but the
-    /// gesture. Round 1 hung it on the scrub clock above the track, and that clock is two clocks:
-    /// `ScrubPreviewProvider` answers per position and per moment rather than per library (server
-    /// trickplay, then a resident segment, then a network seek, each behind a debounce), so a burst
-    /// could start beside the 56 pt centred clock and finish under a 22 pt card label, changing size
-    /// and side of the track while the glyph was on screen.
-    ///
-    /// It carries no clock of its own. The scrub clock above the track already says where the
-    /// gesture is going, and a readout that is only glyph and count grows symmetrically around the
-    /// knob, so nothing steps sideways when the burst count appears.
-    ///
-    /// Near the ends of the track the readout arrives where a corner clock is standing, and it is the
-    /// CLOCK that gives way: the readout is what the gesture is saying, and its neighbour is saying
-    /// what the scrub clock above the track is already saying. Whether they meet is three measured
-    /// widths, two of which change with their content (an hour digit, a burst count), so it is asked
-    /// of the layout rather than guessed from a share of the width.
-    private var timeRow: some View {
-        GeometryReader { geo in
-            let width = geo.size.width
-            let readout = viewModel.seekReadout
-            let half = readoutWidth / 2
-            let x = max(half, min(width - half, width * CGFloat(progress)))
-            let coversElapsed = readout != nil && x - half < elapsedWidth + Self.readoutLabelGap
-            let coversRemaining = readout != nil
-                && x + half > width - remainingWidth - Self.readoutLabelGap
-            // The end time steps aside on its own, so a readout near the end does not take the
-            // remaining time with it (Sodalite#251).
-            let endEdge = width - remainingWidth - Self.endTimeSpacing
-            let coversEnd = readout != nil
-                && x + half > endEdge - endTimeWidth - Self.readoutLabelGap
-
-            ZStack {
-                HStack(spacing: 8) {
-                    HStack(spacing: 8) {
-                        if isPaused {
-                            PausedGlyph()
-                                .font(.callout)
-                        }
-
-                        Text(currentTime)
-                            .font(.callout)
-                            .fontWeight(.medium)
-                            .monospacedDigit()
-                    }
-                    .foregroundStyle(.white.opacity(0.7))
-                    .opacity(coversElapsed ? 0 : 1)
-                    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { elapsedWidth = $0 }
-
-                    Spacer()
-
-                    // Left of the remaining time, so the remaining time keeps its place at the edge
-                    // (Sodalite#251).
-                    HStack(spacing: Self.endTimeSpacing) {
-                        PlayerEndTimeText(viewModel: viewModel)
-                            .opacity(coversEnd ? 0 : 1)
-                            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { endTimeWidth = $0 }
-                        Text(remainingTime)
-                            .opacity(coversRemaining ? 0 : 1)
-                            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { remainingWidth = $0 }
-                    }
-                    .font(.callout)
-                    .fontWeight(.medium)
-                    .monospacedDigit()
-                    .foregroundStyle(.white.opacity(0.7))
-                }
-                .animation(.easeInOut(duration: 0.2), value: coversElapsed)
-                .animation(.easeInOut(duration: 0.2), value: coversRemaining)
-                .animation(.easeInOut(duration: 0.2), value: coversEnd)
-
-                if let readout {
-                    SeekReadoutView(readout: readout)
-                        .fixedSize()
-                        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { readoutWidth = $0 }
-                        .position(x: x, y: geo.size.height / 2)
-                }
-            }
-            .frame(width: width, height: geo.size.height)
-        }
-        .frame(height: SeekReadoutMetrics.standardRowHeight)
-    }
+    #endif
 
     // MARK: - Scrub Preview
 
@@ -755,67 +657,6 @@ struct TransportBar: View {
             )
         }
     }
-
-    // MARK: - Progress Bar
-
-    private var progressBar: some View {
-        GeometryReader { geo in
-            let width = geo.size.width
-            let knobX = max(0, min(width, width * CGFloat(progress)))
-            let bufferedX = max(0, min(width, width * CGFloat(bufferedProgress)))
-            let active = isScrubbing || controlsFocus == .progressBar
-            let trackHeight: CGFloat = active ? 10 : 6
-            let knobSize: CGFloat = active ? 22 : 14
-
-            ZStack(alignment: .leading) {
-                // Unplayed track stays white for contrast regardless of the user's accent color.
-                Capsule()
-                    .fill(Color.Theme.trackOnScrim)
-                    .frame(height: trackHeight)
-
-                // Buffered-ahead (disk cache read-ahead) sits above the unplayed track and below the
-                // played tint, lighter than the tint so the played portion still reads as primary. Only
-                // when it actually leads the playhead, so it collapses when the frontier is at the knob.
-                if bufferedX > knobX {
-                    Capsule()
-                        .fill(.white.opacity(0.4))
-                        .frame(width: bufferedX, height: trackHeight)
-                }
-
-                // Chapter ticks, drawn above the unplayed track and below the played portion so
-                // they melt into the tint behind the playhead. Skip the first (at 0:00, edge collision).
-                if chapters.count > 1, durationSeconds > 0 {
-                    ForEach(chapters.dropFirst().indices, id: \.self) { i in
-                        let frac = chapters[i].startSeconds / durationSeconds
-                        if frac > 0, frac < 1 {
-                            Capsule()
-                                .fill(.white.opacity(0.55))
-                                .frame(width: 2, height: trackHeight + 4)
-                                .offset(x: width * CGFloat(frac) - 1)
-                        }
-                    }
-                }
-
-                // Played portion + knob follow the active tint to match the focused UI accent.
-                Capsule()
-                    .fill(.tint)
-                    .frame(width: knobX, height: trackHeight)
-
-                SeekTrail(readout: viewModel.seekReadout,
-                          originX: max(0, min(width, width * CGFloat(viewModel.scrubStartProgress))),
-                          knobX: knobX,
-                          trackHeight: trackHeight)
-
-                Circle()
-                    .fill(.tint)
-                    .frame(width: knobSize, height: knobSize)
-                    .shadow(color: .black.opacity(0.4), radius: 3, y: 1)
-                    .offset(x: knobX - knobSize / 2)
-            }
-            .animation(.easeInOut(duration: 0.2), value: active)
-        }
-        .frame(height: 22)
-    }
 }
 
 // MARK: - Transport Track Button Label
@@ -852,9 +693,8 @@ struct PlayerTitleOverlay: View {
 
 // MARK: - Paused Glyph
 
-/// Sodalite#93: on tvOS the only thing on screen that says "paused" rather than "stalled". Sits at the
-/// leading edge of the time row in both tvOS transports, VOD and live, so the two read alike; the caller
-/// sets the font because those rows do not share a type scale. The iOS touch controls carry their own
+/// Sodalite#93: in Live TV on tvOS the only thing on screen that says "paused" rather than "stalled".
+/// Sits at the leading edge of the time row; films and episodes have `PauseMark` instead. The iOS touch controls carry their own
 /// play/pause button in that same row and need no second glyph beside it.
 struct PausedGlyph: View {
     var body: some View {

@@ -81,6 +81,8 @@ struct ProfilePlaybackPayload: Codable, Equatable {
     var playPrerolls: Bool?
     /// Sodalite#251. Optional for the same reason; nil keeps the local value.
     var showPlayerClock: Bool?
+    /// Optional for the same reason.
+    var showChapterMarks: Bool?
 }
 
 extension ProfilePlaybackPayload {
@@ -123,7 +125,8 @@ extension ProfilePlaybackPayload {
             autoSkipCommercials: p.autoSkipCommercials,
             musicNormalization: p.musicNormalization.rawValue,
             playPrerolls: p.playPrerolls,
-            showPlayerClock: p.showPlayerClock
+            showPlayerClock: p.showPlayerClock,
+            showChapterMarks: p.showChapterMarks
         )
     }
 
@@ -168,6 +171,7 @@ extension ProfilePlaybackPayload {
         if let mode = musicNormalization.flatMap(MusicNormalization.init(rawValue:)) { p.musicNormalization = mode }
         if let playPrerolls { p.playPrerolls = playPrerolls }
         if let showPlayerClock { p.showPlayerClock = showPlayerClock }
+        if let showChapterMarks { p.showChapterMarks = showChapterMarks }
     }
 }
 

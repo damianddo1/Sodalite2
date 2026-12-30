@@ -36,6 +36,12 @@ nonisolated struct ArtworkLight: Equatable, Sendable {
     /// Less summed weight than this over the whole grid, and there is no colour to speak of.
     private static let neutralGate: CGFloat = 16
 
+    /// Off the main thread.
+    @concurrent
+    static func reading(_ image: PlatformImage) async -> ArtworkLight {
+        image.cgImage.map(read) ?? .neutral
+    }
+
     static func read(_ image: CGImage) -> ArtworkLight {
         var pixels = [UInt8](repeating: 0, count: gridWidth * gridHeight * 4)
         guard let space = CGColorSpace(name: CGColorSpace.sRGB),

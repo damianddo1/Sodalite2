@@ -13,6 +13,10 @@ struct PlayerOverlayView: View {
     let onDismiss: () -> Void
     /// Literal player tint (the host's `.tint(...)` value) passed explicitly because the subtitle-search overlay needs a concrete `Color` for focused-row fills, not just the environment tint.
     let tintColor: Color
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    #if os(tvOS)
+    @Environment(\.dependencies) private var dependencies
+    #endif
 
     var body: some View {
         ZStack {
@@ -279,6 +283,17 @@ struct PlayerOverlayView: View {
             }
             #endif
         }
+        #if os(tvOS)
+        // The bar's glow, read ahead of time and off the main thread.
+        .task(id: viewModel.item.id) {
+            viewModel.artworkLight = .neutral
+            guard !viewModel.isLiveSession, let url = episodeThumbnailURL(for: viewModel.item),
+                  let picture = await CardArtwork.load([url], auth: ImageAuth.snapshot(dependencies.sessionRegistry))
+            else { return }
+            let light = await ArtworkLight.reading(picture)
+            if !Task.isCancelled { viewModel.artworkLight = light }
+        }
+        #endif
         .animation(.easeInOut(duration: 0.3), value: viewModel.isLoading)
         .animation(.easeInOut(duration: 0.3), value: viewModel.showsConnectionNotice)
         .animation(.easeInOut(duration: 0.3), value: viewModel.showControls)
@@ -740,6 +755,14 @@ struct PlayerOverlayView: View {
         .init(color: .clear, location: 1.00),
     ]
 
+    /// Under the film and episode bar: soft from just above the title down to the bottom edge.
+    static let barScrimStops: [Gradient.Stop] = [
+        .init(color: .clear, location: 0.00),
+        .init(color: .black.opacity(0.60), location: 0.58),
+        .init(color: .black.opacity(0.87), location: 1.00),
+    ]
+    static let barScrimShare: CGFloat = 0.52
+
     /// Proportional, not literal: 300 and 260 were two guesses at one intent under two safe areas.
     static func controlScrimHeight(playerHeight: CGFloat) -> CGFloat { playerHeight * 0.34 }
     static func titleScrimHeight(playerHeight: CGFloat) -> CGFloat { playerHeight * 0.22 }
@@ -753,14 +776,15 @@ struct PlayerOverlayView: View {
     private var pauseMark: some View {
         ZStack(alignment: .topLeading) {
             Color.clear
-            if viewModel.isQuietTransport, viewModel.isHeldPaused, !viewModel.showControls,
+            if viewModel.isQuietTransport, viewModel.isHeldPaused,
                !viewModel.isSeekBrowsing, !viewModel.isLoading, viewModel.errorMessage == nil {
-                PauseMark(isDimmed: true)
+                PauseMark(isDimmed: !viewModel.showControls)
                     .transition(.opacity)
             }
         }
         .ignoresSafeArea()
         .animation(.easeInOut(duration: 0.4), value: viewModel.isHeldPaused)
+        .animation(.easeInOut(duration: 0.4), value: viewModel.showControls)
         .allowsHitTesting(false)
     }
 
@@ -778,7 +802,9 @@ struct PlayerOverlayView: View {
         let screen = UIApplication.shared.connectedScenes
             .lazy.compactMap { $0 as? UIWindowScene }
             .first?.screen.bounds.size ?? CGSize(width: 1920, height: 1080)
-        return ControlScrimLayer(visible: controlsOverlayVisible)
+        return ControlScrimLayer(visible: controlsOverlayVisible, isBottomOnly: !viewModel.isLiveSession)
+            // A live session and a stored title never share one view model.
+            .id(viewModel.isLiveSession)
             .frame(width: screen.width, height: screen.height)
             .position(x: screen.width / 2, y: screen.height / 2)
             .ignoresSafeArea()
@@ -793,15 +819,17 @@ struct PlayerOverlayView: View {
             .lazy.compactMap { $0 as? UIWindowScene }
             .first?.screen.bounds.size ?? CGSize(width: 1920, height: 1080)
         return ZStack {
-            // Title (top left); HDR + Speed badges live in topRightInfoColumn so the speed badge can persist after the transport hides.
-            VStack {
-                HStack(alignment: .top) {
-                    PlayerTitleOverlay(item: viewModel.item, spoilerPolicy: viewModel.spoilerPolicy)
+            // Title (top left), Live TV only: films and episodes carry theirs in the bar. HDR + Speed badges live in topRightInfoColumn so the speed badge can persist after the transport hides.
+            if viewModel.isLiveSession {
+                VStack {
+                    HStack(alignment: .top) {
+                        PlayerTitleOverlay(item: viewModel.item, spoilerPolicy: viewModel.spoilerPolicy)
+                        Spacer()
+                    }
                     Spacer()
                 }
-                Spacer()
+                .ignoresSafeArea()
             }
-            .ignoresSafeArea()
 
             VStack {
                 Spacer()
@@ -849,7 +877,7 @@ struct PlayerOverlayView: View {
         .frame(width: screen.width, height: screen.height)
         .position(x: screen.width / 2, y: screen.height / 2)
         .ignoresSafeArea()
-        .transition(.opacity)
+        .transition(viewModel.isLiveSession ? .opacity : .opacity.combined(with: .offset(y: reduceMotion ? 0 : 26)))
     }
 }
 
@@ -890,16 +918,20 @@ private extension PlayerOverlayView {
                         SpeedBadge(index: viewModel.activeSpeedIndex)
                     }
                 }
-                .padding(.horizontal, 80)
+                .padding(.horizontal, linesUpWithBar ? 90 : 80)
                 // The clock lines up with the title, which sits at 60; the badges alone keep their 68.
                 .padding(.top, showsClockSlot ? 60 : 68)
             }
             Spacer()
         }
+        .ignoresSafeArea(edges: linesUpWithBar ? .all : [])
         .animation(.easeInOut(duration: 0.2), value: viewModel.activeSpeedIndex)
         .animation(.easeInOut(duration: 0.2), value: viewModel.announcedVideoFormat)
         .allowsHitTesting(false)
     }
+
+    /// Over the film and episode bar the column ends where the bar does, level with the pause mark.
+    var linesUpWithBar: Bool { viewModel.isQuietTransport }
 
     var showsClockSlot: Bool {
         #if os(tvOS)

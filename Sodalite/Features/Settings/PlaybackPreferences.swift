@@ -55,6 +55,7 @@ final class PlaybackPreferences {
         static let playThemeSongs = "playback.playThemeSongs"
         static let playPrerolls = "playback.playPrerolls"
         static let showPlayerClock = "playback.showPlayerClock"
+        static let showChapterMarks = "playback.showChapterMarks"
         static let musicNormalization = "playback.musicNormalization"
     }
 
@@ -336,6 +337,11 @@ final class PlaybackPreferences {
     /// Sodalite#251: the device clock and the estimated end time while the player controls are up.
     var showPlayerClock: Bool {
         didSet { store.set(showPlayerClock, forKey: Keys.showPlayerClock) }
+    }
+
+    /// Small gaps in the Apple TV playback bar where chapters begin.
+    var showChapterMarks: Bool {
+        didSet { store.set(showChapterMarks, forKey: Keys.showChapterMarks) }
     }
 
     /// Sodalite#242: plays music at the loudness the server measured. Off by default, it needs the
@@ -724,6 +730,7 @@ final class PlaybackPreferences {
         self.playThemeSongs = store.object(forKey: Keys.playThemeSongs) as? Bool ?? false
         self.playPrerolls = store.object(forKey: Keys.playPrerolls) as? Bool ?? true
         self.showPlayerClock = store.object(forKey: Keys.showPlayerClock) as? Bool ?? true
+        self.showChapterMarks = store.object(forKey: Keys.showChapterMarks) as? Bool ?? false
         self.versionOrder = store.string(forKey: Keys.versionOrder).flatMap(VersionOrder.init(rawValue:)) ?? .quality
         self.musicNormalization = store.string(forKey: Keys.musicNormalization)
             .flatMap(MusicNormalization.init(rawValue:)) ?? .off
