@@ -532,6 +532,8 @@
 		31C2F026C8559FE4B596C514 /* LogFileSinkRotationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 949BBF9340C29374F2550606 /* LogFileSinkRotationTests.swift */; };
 		31F521511C61A50E406ACB43 /* SeerrSeasonStatusResolver.swift in Sources */ = {isa = PBXBuildFile; fileRef = C4FB40C07FFEE9A5267F2892 /* SeerrSeasonStatusResolver.swift */; };
 		3208D687F7C812F62BCF21C7 /* HomeRowData.swift in Sources */ = {isa = PBXBuildFile; fileRef = 949228FF4210420390D3B76D /* HomeRowData.swift */; };
+		F6C637407B35C5313673FF80 /* HomeRowsPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = F9F686B7F33E440A94141D22 /* HomeRowsPage.swift */; };
+		DA1D75EEF856969F796C822F /* HomeRowRules.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E870C5A83676A7A8A6C4A2B /* HomeRowRules.swift */; };
 		32157D9499F50E40ACD9324F /* PlaybackPreferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = 57DC6498B2FB8855EAD8A759 /* PlaybackPreferences.swift */; };
 		3215A5AFB6BA96635F308F87 /* TransportBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = A8915E7229A24538FA098A0D /* TransportBar.swift */; };
 		3221AA6298ED7B6F6B72AE3B /* Color+Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C2FBEBB8926214D1253EA10 /* Color+Theme.swift */; };
@@ -556,6 +558,7 @@
 		5DAC19C492DBD5103B7637F6 /* AppTypeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7D9C6F0E9634DF0806090644 /* AppTypeTests.swift */; };
 		286B278583FA0AAA1B85DBE2 /* ArtworkLightTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 08060C4C2A562ABAD1E676F8 /* ArtworkLightTests.swift */; };
 		23C1FBA3881408921D6036E4 /* CardRowsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1581C5A2A8DDA6895F9F83C1 /* CardRowsTests.swift */; };
+		834412F118E97424EB15B794 /* HomeRowsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0FF65D56D8D721306FB558DB /* HomeRowsTests.swift */; };
 		33D9FA83BFF7C8F59F8A7081 /* HomePrefetchPlan.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA4BD383359007F6F8A51415 /* HomePrefetchPlan.swift */; };
 		33DF9864FDCBD0484195E710 /* PrerollPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 709D423E76F70D6EC5A3361E /* PrerollPolicyTests.swift */; };
 		33E1C150090FAA494E9C6A61 /* JellyfinImageService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3922C20A201F47D136223B20 /* JellyfinImageService.swift */; };
@@ -629,6 +632,8 @@
 		3B2B33EF0D7C79A0CDF402EA /* SeerrAuthService.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE35BB1636B33A37F1CE90F5 /* SeerrAuthService.swift */; };
 		3B3619C04D79F81B1332F951 /* GenreTilePick.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7736F8CEE909A6AF92397149 /* GenreTilePick.swift */; };
 		3B3DA7FDBBFB15A8F028DA70 /* HomeRowData.swift in Sources */ = {isa = PBXBuildFile; fileRef = 949228FF4210420390D3B76D /* HomeRowData.swift */; };
+		E0711A3457342CF13A39C16E /* HomeRowsPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = F9F686B7F33E440A94141D22 /* HomeRowsPage.swift */; };
+		D7E83684B4F09B3326CEC1EF /* HomeRowRules.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E870C5A83676A7A8A6C4A2B /* HomeRowRules.swift */; };
 		3B5CE1C66000E3BB61E180CA /* PlayerViewModel+SessionReporting.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9CB5764AB40106CA965930C0 /* PlayerViewModel+SessionReporting.swift */; };
 		3B667F3D678AC08B54B740DE /* LiveZapCommitTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E585EECADA5A1372977990DE /* LiveZapCommitTests.swift */; };
 		3B69F58EE7D6627EF64D5635 /* HomeSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = B4E17FE669A3BFFDD6725720 /* HomeSource.swift */; };
@@ -905,6 +910,7 @@
 		B25B0D8352412D9E250FEBE9 /* DiscoveryGridView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7FD3D83DEAA4AD91D0A2D8BF /* DiscoveryGridView.swift */; };
 		92567FA64E4EE3D168D87642 /* DiscoveryCards.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7601EFA6F50CDB852716E958 /* DiscoveryCards.swift */; };
 		E010B8DE3D253CD257C3A861 /* CardRowsPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6370C9AC50F763BCC7178616 /* CardRowsPage.swift */; };
+		3B5D7C6765F619C2B6A3D34A /* RowCardMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = 84DA058F65CA9CEA46073CAC /* RowCardMenu.swift */; };
 		74D190AC9253DD22F3504E0D /* CardRowsController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 98A1738FC3A629C45DA5E49C /* CardRowsController.swift */; };
 		27F830E668E8DC71AAE85B70 /* CardRows.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0833B523AA888391646C0CAD /* CardRows.swift */; };
 		3A2C136C5B08A1F56FE86B0A /* CardPictures.swift in Sources */ = {isa = PBXBuildFile; fileRef = 91BA7B2393EA5065079B4615 /* CardPictures.swift */; };
@@ -996,6 +1002,8 @@
 		5DD07092538A836C0CC29F15 /* PrefetchInFlightTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B5CB5B36C34C80DCF8815BB3 /* PrefetchInFlightTests.swift */; };
 		5DE013ED98985AA1100BE414 /* TopShelfAPI.swift in Sources */ = {isa = PBXBuildFile; fileRef = 14F6727C1A1F0FB1F1E2C3AA /* TopShelfAPI.swift */; };
 		5DE471BFC36CDF3243D989E0 /* HomeRowData.swift in Sources */ = {isa = PBXBuildFile; fileRef = 949228FF4210420390D3B76D /* HomeRowData.swift */; };
+		E9699116B16056B3397F4A2A /* HomeRowsPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = F9F686B7F33E440A94141D22 /* HomeRowsPage.swift */; };
+		C54F857D5F9EF6B72B316D73 /* HomeRowRules.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E870C5A83676A7A8A6C4A2B /* HomeRowRules.swift */; };
 		5DE591E07BEDE6594CFFB586 /* SearchView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9EB11FC05D955CAA82390899 /* SearchView.swift */; };
 		5DE6D1F78748A46EFF985470 /* HomeUnreachableGenerationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B54D8FCB425391F2EEAD4983 /* HomeUnreachableGenerationTests.swift */; };
 		5DFF704B5A357BBFEA095AF0 /* AudioDelay.swift in Sources */ = {isa = PBXBuildFile; fileRef = E8B264A21D6DD9C2DD489A7E /* AudioDelay.swift */; };
@@ -1304,6 +1312,7 @@
 		E0E1FB0FB302DC27A76E5111 /* DiscoveryGridView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7FD3D83DEAA4AD91D0A2D8BF /* DiscoveryGridView.swift */; };
 		2D10B23D5F0DD912FF6DFA56 /* DiscoveryCards.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7601EFA6F50CDB852716E958 /* DiscoveryCards.swift */; };
 		96D5A6B87B595257612ED236 /* CardRowsPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6370C9AC50F763BCC7178616 /* CardRowsPage.swift */; };
+		B5E1737C544F54F4E320F82D /* RowCardMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = 84DA058F65CA9CEA46073CAC /* RowCardMenu.swift */; };
 		67D12ED56BBA94ABA24153A8 /* CardRowsController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 98A1738FC3A629C45DA5E49C /* CardRowsController.swift */; };
 		75311A14739A2B2C584A9B89 /* CardRows.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0833B523AA888391646C0CAD /* CardRows.swift */; };
 		5D5878F49FCAB1AA36146FB7 /* CardPictures.swift in Sources */ = {isa = PBXBuildFile; fileRef = 91BA7B2393EA5065079B4615 /* CardPictures.swift */; };
@@ -2543,6 +2552,7 @@
 		811D531427A3E78052BBD3E9 /* DiscoveryGridView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7FD3D83DEAA4AD91D0A2D8BF /* DiscoveryGridView.swift */; };
 		6C06C2138253FD749E9AC955 /* DiscoveryCards.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7601EFA6F50CDB852716E958 /* DiscoveryCards.swift */; };
 		B1CDEB8925A7063831038681 /* CardRowsPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6370C9AC50F763BCC7178616 /* CardRowsPage.swift */; };
+		E3DF26FE9AEC561ADA888345 /* RowCardMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = 84DA058F65CA9CEA46073CAC /* RowCardMenu.swift */; };
 		580425A8D97CECF2B68F8040 /* CardRowsController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 98A1738FC3A629C45DA5E49C /* CardRowsController.swift */; };
 		3F74B87103B790FDC4D37D35 /* CardRows.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0833B523AA888391646C0CAD /* CardRows.swift */; };
 		EBC5109A4722F028D4527AE7 /* CardPictures.swift in Sources */ = {isa = PBXBuildFile; fileRef = 91BA7B2393EA5065079B4615 /* CardPictures.swift */; };
@@ -3319,6 +3329,7 @@
 		7FD3D83DEAA4AD91D0A2D8BF /* DiscoveryGridView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiscoveryGridView.swift; sourceTree = "<group>"; };
 		7601EFA6F50CDB852716E958 /* DiscoveryCards.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiscoveryCards.swift; sourceTree = "<group>"; };
 		6370C9AC50F763BCC7178616 /* CardRowsPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CardRowsPage.swift; sourceTree = "<group>"; };
+		84DA058F65CA9CEA46073CAC /* RowCardMenu.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RowCardMenu.swift; sourceTree = "<group>"; };
 		98A1738FC3A629C45DA5E49C /* CardRowsController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CardRowsController.swift; sourceTree = "<group>"; };
 		0833B523AA888391646C0CAD /* CardRows.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CardRows.swift; sourceTree = "<group>"; };
 		91BA7B2393EA5065079B4615 /* CardPictures.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CardPictures.swift; sourceTree = "<group>"; };
@@ -3459,6 +3470,8 @@
 		9467AC244E958BB5E8082F48 /* GuideGenreController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GuideGenreController.swift; sourceTree = "<group>"; };
 		9480C4C30FE6F51D808B1109 /* LogExportServer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LogExportServer.swift; sourceTree = "<group>"; };
 		949228FF4210420390D3B76D /* HomeRowData.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeRowData.swift; sourceTree = "<group>"; };
+		F9F686B7F33E440A94141D22 /* HomeRowsPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeRowsPage.swift; sourceTree = "<group>"; };
+		7E870C5A83676A7A8A6C4A2B /* HomeRowRules.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeRowRules.swift; sourceTree = "<group>"; };
 		949BBF9340C29374F2550606 /* LogFileSinkRotationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LogFileSinkRotationTests.swift; sourceTree = "<group>"; };
 		94E01603BBC5E3C43B2FE1F0 /* JellyfinItem.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JellyfinItem.swift; sourceTree = "<group>"; };
 		95598449270B79CB528DC564 /* ResumeBarFile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ResumeBarFile.swift; sourceTree = "<group>"; };
@@ -3652,6 +3665,7 @@
 		7D9C6F0E9634DF0806090644 /* AppTypeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppTypeTests.swift; sourceTree = "<group>"; };
 		08060C4C2A562ABAD1E676F8 /* ArtworkLightTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ArtworkLightTests.swift; sourceTree = "<group>"; };
 		1581C5A2A8DDA6895F9F83C1 /* CardRowsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CardRowsTests.swift; sourceTree = "<group>"; };
+		0FF65D56D8D721306FB558DB /* HomeRowsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeRowsTests.swift; sourceTree = "<group>"; };
 		BA0F488622CC1A9A019C79F3 /* TrackPickerSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrackPickerSheet.swift; sourceTree = "<group>"; };
 		BA994394AFEE8B8116B002F4 /* PlaybackEndEstimateTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaybackEndEstimateTests.swift; sourceTree = "<group>"; };
 		BB149BA23CB052B131D011BD /* LiveProgramCategory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveProgramCategory.swift; sourceTree = "<group>"; };
@@ -4785,6 +4799,7 @@
 				7D9C6F0E9634DF0806090644 /* AppTypeTests.swift */,
 				08060C4C2A562ABAD1E676F8 /* ArtworkLightTests.swift */,
 				1581C5A2A8DDA6895F9F83C1 /* CardRowsTests.swift */,
+				0FF65D56D8D721306FB558DB /* HomeRowsTests.swift */,
 				8D2779D316958773E45B8930 /* TopShelfArtworkTests.swift */,
 				7B64F1EE31169C532CA8B766 /* TopShelfCachePolicyTests.swift */,
 				ED928EB1BD0D0874335E2FD2 /* TopShelfCombinedSessionsTests.swift */,
@@ -4927,6 +4942,7 @@
 				0833B523AA888391646C0CAD /* CardRows.swift */,
 				98A1738FC3A629C45DA5E49C /* CardRowsController.swift */,
 				6370C9AC50F763BCC7178616 /* CardRowsPage.swift */,
+				84DA058F65CA9CEA46073CAC /* RowCardMenu.swift */,
 			);
 			path = Rows;
 			sourceTree = "<group>";
@@ -4948,6 +4964,8 @@
 				DA4BD383359007F6F8A51415 /* HomePrefetchPlan.swift */,
 				263B9F8AC1E525AAB393B265 /* HomeReleaseRowQuery.swift */,
 				949228FF4210420390D3B76D /* HomeRowData.swift */,
+				F9F686B7F33E440A94141D22 /* HomeRowsPage.swift */,
+				7E870C5A83676A7A8A6C4A2B /* HomeRowRules.swift */,
 				380F0010A58E7BD5923B4ED9 /* HomeRowRenameSheet.swift */,
 				B4E17FE669A3BFFDD6725720 /* HomeSource.swift */,
 				53C2FEB3A49E1BEB85A8D46B /* HomeUpcoming.swift */,
@@ -6271,6 +6289,8 @@
 				F592F86796861116F4A54963 /* HomeRowConfiguration.swift in Sources */,
 				D84C29B2EB34E8ECA04B4D5D /* HomeDiscoveryLayout.swift in Sources */,
 				3208D687F7C812F62BCF21C7 /* HomeRowData.swift in Sources */,
+				F6C637407B35C5313673FF80 /* HomeRowsPage.swift in Sources */,
+				DA1D75EEF856969F796C822F /* HomeRowRules.swift in Sources */,
 				2B96E4903B15527B60A0889C /* HomeRowRenameSheet.swift in Sources */,
 				64910F9587C379F7487DBAE2 /* HomeSource.swift in Sources */,
 				D8407985B4791134CD19057C /* HomeUpcoming.swift in Sources */,
@@ -6280,6 +6300,7 @@
 				B25B0D8352412D9E250FEBE9 /* DiscoveryGridView.swift in Sources */,
 				92567FA64E4EE3D168D87642 /* DiscoveryCards.swift in Sources */,
 				E010B8DE3D253CD257C3A861 /* CardRowsPage.swift in Sources */,
+				3B5D7C6765F619C2B6A3D34A /* RowCardMenu.swift in Sources */,
 				74D190AC9253DD22F3504E0D /* CardRowsController.swift in Sources */,
 				27F830E668E8DC71AAE85B70 /* CardRows.swift in Sources */,
 				3A2C136C5B08A1F56FE86B0A /* CardPictures.swift in Sources */,
@@ -6981,6 +7002,8 @@
 				26E7B56FD677DF67930576DE /* HomeRowConfiguration.swift in Sources */,
 				13AF6DDFAA14D89C8D79C6F8 /* HomeDiscoveryLayout.swift in Sources */,
 				5DE471BFC36CDF3243D989E0 /* HomeRowData.swift in Sources */,
+				E9699116B16056B3397F4A2A /* HomeRowsPage.swift in Sources */,
+				C54F857D5F9EF6B72B316D73 /* HomeRowRules.swift in Sources */,
 				4E697BBAAC10F5260F57D81D /* HomeRowRenameSheet.swift in Sources */,
 				3B69F58EE7D6627EF64D5635 /* HomeSource.swift in Sources */,
 				52F3798DE3B13A33A3BD02F3 /* HomeUpcoming.swift in Sources */,
@@ -6990,6 +7013,7 @@
 				E0E1FB0FB302DC27A76E5111 /* DiscoveryGridView.swift in Sources */,
 				2D10B23D5F0DD912FF6DFA56 /* DiscoveryCards.swift in Sources */,
 				96D5A6B87B595257612ED236 /* CardRowsPage.swift in Sources */,
+				B5E1737C544F54F4E320F82D /* RowCardMenu.swift in Sources */,
 				67D12ED56BBA94ABA24153A8 /* CardRowsController.swift in Sources */,
 				75311A14739A2B2C584A9B89 /* CardRows.swift in Sources */,
 				5D5878F49FCAB1AA36146FB7 /* CardPictures.swift in Sources */,
@@ -7972,6 +7996,7 @@
 				5DAC19C492DBD5103B7637F6 /* AppTypeTests.swift in Sources */,
 				286B278583FA0AAA1B85DBE2 /* ArtworkLightTests.swift in Sources */,
 				23C1FBA3881408921D6036E4 /* CardRowsTests.swift in Sources */,
+				834412F118E97424EB15B794 /* HomeRowsTests.swift in Sources */,
 				CC9044D4983366A544FD0CBD /* TopShelfArtworkTests.swift in Sources */,
 				0193BE4DBEA4BF0EAA5F2E79 /* TopShelfCachePolicyTests.swift in Sources */,
 				B691DFE7D5EB5FB101DE937A /* TopShelfCombinedSessionsTests.swift in Sources */,
@@ -8229,6 +8254,8 @@
 				9CCF73CBE62E6FC950EB90AB /* HomeRowConfiguration.swift in Sources */,
 				B755339FF9F4BA28A7C30A89 /* HomeDiscoveryLayout.swift in Sources */,
 				3B3DA7FDBBFB15A8F028DA70 /* HomeRowData.swift in Sources */,
+				E0711A3457342CF13A39C16E /* HomeRowsPage.swift in Sources */,
+				D7E83684B4F09B3326CEC1EF /* HomeRowRules.swift in Sources */,
 				A45D6665F86E2A3871D9E305 /* HomeRowRenameSheet.swift in Sources */,
 				462B12B6731C8DABE0F0621C /* HomeSource.swift in Sources */,
 				22E1B5CA2622F428D3B3CFF9 /* HomeUpcoming.swift in Sources */,
@@ -8238,6 +8265,7 @@
 				811D531427A3E78052BBD3E9 /* DiscoveryGridView.swift in Sources */,
 				6C06C2138253FD749E9AC955 /* DiscoveryCards.swift in Sources */,
 				B1CDEB8925A7063831038681 /* CardRowsPage.swift in Sources */,
+				E3DF26FE9AEC561ADA888345 /* RowCardMenu.swift in Sources */,
 				580425A8D97CECF2B68F8040 /* CardRowsController.swift in Sources */,
 				3F74B87103B790FDC4D37D35 /* CardRows.swift in Sources */,
 				EBC5109A4722F028D4527AE7 /* CardPictures.swift in Sources */,

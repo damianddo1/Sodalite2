@@ -90,7 +90,7 @@ struct CardRowsControllerTests {
         page.set(header: AnyView(EmptyView()), status: nil)
         page.view.setNeedsLayout()
         page.view.layoutIfNeeded()
-        #expect(views(page).first?.frame.minY == CardRowsMetrics.top)
+        #expect(views(page).first?.frame.minY == 24)
     }
 
     /// The message that the server is out of reach fills the space it is given.

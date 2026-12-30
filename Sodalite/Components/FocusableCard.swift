@@ -13,7 +13,6 @@ struct FocusableCard<Content: View>: View {
     var castsLiveShadow = false
     @ViewBuilder let content: (_ isFocused: Bool) -> Content
 
-    @Environment(\.cardMenuWillOpen) private var cardMenuWillOpen
     @FocusState private var isFocused: Bool
     /// For the lift, which is a distance: a wide card scales less than a poster.
     /// Boxed: as plain state it drew every card a second time the moment a scroll brought it in.
@@ -35,7 +34,7 @@ struct FocusableCard<Content: View>: View {
         card
             .focusableSurface()
             .focused($isFocused)
-            .stableTap(isFocused: isFocused, longPressOpensMenu: opensMenuOnHold, onHold: opensMenuOnHold ? cardMenuWillOpen : nil) { action() }
+            .stableTap(isFocused: isFocused, longPressOpensMenu: opensMenuOnHold) { action() }
             #if os(tvOS)
             .onGeometryChange(for: CGSize.self) { $0.size } action: { measured.size = $0 }
             #endif

@@ -74,6 +74,7 @@ struct HomeHeroCarousel: View {
     /// Favourites changed here, until a refreshed list carries them itself.
     @State private var favorites: [String: Bool] = [:]
     @Environment(\.showsHeroBackdrop) private var showsHeroBackdrop
+    @Environment(\.homeHeroHeight) private var height
     /// The info button opened the cover on screen. It stays reachable until focus is back in the
     /// banner: closing the detail page restores focus to it, and a suppressed button sent that
     /// restore into the tab bar instead (measured on the Apple TV, 2026-11-14).
@@ -365,17 +366,24 @@ struct HomeHeroCarousel: View {
                 .aspectRatio(4.0 / 5.0, contentMode: .fit)
                 .frame(maxWidth: .infinity)
         } else {
+            #if os(tvOS)
+            Color.clear
+                .frame(height: height)
+                .frame(maxWidth: .infinity)
+            #else
             Color.clear
                 .containerRelativeFrame(.vertical) { height, _ in
-                    #if os(tvOS)
-                    height * 0.74
-                    #else
                     isCompact ? max(320, height * 0.5) : max(440, height * 0.66)
-                    #endif
                 }
                 .frame(maxWidth: .infinity)
+            #endif
         }
     }
+
+    #if os(tvOS)
+    /// Leaves the first row in view below it.
+    static func height(in page: CGFloat) -> CGFloat { page * 0.74 }
+    #endif
 
     private func artworkURL(for item: JellyfinItem) -> URL? {
         guard isPortrait else { return backdropURL(item) }

@@ -10,9 +10,6 @@ extension EnvironmentValues {
     /// Asks to mark every episode of a card's show unwatched. The screen confirms first, a menu has
     /// nowhere to ask. Set on the same rows as `dropSeries`.
     @Entry var removeSeriesHistory: DropSeriesAction?
-    /// Told when a card's hold is about to open its menu, which takes focus off the row. Home needs
-    /// to tell that apart from the move to the tab bar, which looks the same to its focus state.
-    @Entry var cardMenuWillOpen: (() -> Void)?
 }
 
 /// Always equal: its one publisher (Home) routes into state storage that outlives every render, so

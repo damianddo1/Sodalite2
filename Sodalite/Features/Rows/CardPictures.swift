@@ -22,6 +22,8 @@ enum CardPictures {
     private enum Subject: Hashable {
         case mark(String), pills([String], Double?), check
         case progress(RowCard.Progress, CGFloat), rank(Int, CGSize), tile(String, CGSize), ground(CGSize)
+        case library(String, String?, CGSize), server(String)
+        case providerShade(CGSize), providerName(String, CGSize), wideShade(CGSize)
     }
 
     private struct Key: Hashable {
@@ -72,6 +74,57 @@ enum CardPictures {
         picture(.ground(size), style, margin: 0) { ArtworkTileSurface().frame(width: size.width, height: size.height) }
     }
 
+    /// The same for a library: its icon, and its name where nothing else will say it.
+    static func library(symbol: String, name: String?, size: CGSize, _ style: Style) -> UIImage? {
+        picture(.library(symbol, name, size), style, margin: 0) {
+            ZStack {
+                ArtworkTileSurface()
+                Image(systemName: symbol)
+                    .font(.system(size: size.height * 0.22))
+                    .foregroundStyle(.tint)
+                    .padding(20)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                if let name { ArtworkTileLabel(title: name) }
+            }
+            .frame(width: size.width, height: size.height)
+        }
+    }
+
+    static func server(_ name: String, _ style: Style) -> UIImage? {
+        picture(.server(name), style) { ArtworkTileServerBadge(name: name).fixedSize() }
+    }
+
+    /// Darker than a genre's, so that a logo reads on a bright picture.
+    static func providerShade(size: CGSize, _ style: Style) -> UIImage? {
+        picture(.providerShade(size), style) {
+            LinearGradient(colors: [.black.opacity(0.55), .black.opacity(0.85)], startPoint: .top, endPoint: .bottom)
+                .edged(size)
+        }
+    }
+
+    static func providerName(_ name: String, size: CGSize, _ style: Style) -> UIImage? {
+        picture(.providerName(name, size), style) {
+            Text(verbatim: name)
+                .font(.title3)
+                .fontWeight(.semibold)
+                .foregroundStyle(.white)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 16)
+                .frame(width: size.width, height: size.height)
+        }
+    }
+
+    /// Under the words on a wide card.
+    static func wideShade(size: CGSize, _ style: Style) -> UIImage? {
+        picture(.wideShade(size), style) {
+            LinearGradient(
+                stops: [.init(color: .black.opacity(0), location: 0.30), .init(color: .black.opacity(0.82), location: 1)],
+                startPoint: .top, endPoint: .bottom
+            )
+            .edged(size)
+        }
+    }
+
     /// A tile's shade, name and faint edge, with the tile's own corners.
     static func tile(_ title: String, size: CGSize, _ style: Style) -> UIImage? {
         picture(.tile(title, size), style) {
@@ -80,11 +133,7 @@ enum CardPictures {
                     colors: [.black.opacity(0.15), .black.opacity(0.75)], startPoint: .top, endPoint: .bottom)
                 ArtworkTileLabel(title: title)
             }
-            .frame(width: size.width, height: size.height)
-            .clipShape(RoundedRectangle(cornerRadius: ArtworkCorner.radius))
-            .overlay {
-                RoundedRectangle(cornerRadius: ArtworkCorner.radius).strokeBorder(.white.opacity(0.12), lineWidth: 1)
-            }
+            .edged(size)
         }
     }
 
@@ -103,6 +152,63 @@ enum CardPictures {
         if known.count > 200 { known.removeAll() }
         known[key] = picture
         return picture
+    }
+}
+
+private extension View {
+    /// A picture's corners and its faint edge.
+    func edged(_ size: CGSize) -> some View {
+        frame(width: size.width, height: size.height)
+            .clipShape(RoundedRectangle(cornerRadius: ArtworkCorner.radius))
+            .overlay {
+                RoundedRectangle(cornerRadius: ArtworkCorner.radius).strokeBorder(.white.opacity(0.12), lineWidth: 1)
+            }
+    }
+}
+
+/// An episode's picture as `spoilerVeil` shows it, blurred once off the main thread and kept.
+nonisolated enum VeiledArtwork {
+    private final class Key: NSObject {
+        let url: URL, width: CGFloat
+        init(_ url: URL, _ width: CGFloat) { (self.url, self.width) = (url, width) }
+        override var hash: Int { url.hashValue }
+        override func isEqual(_ object: Any?) -> Bool {
+            (object as? Key).map { $0.url == url && $0.width == width } ?? false
+        }
+    }
+
+    nonisolated(unsafe) private static let known: NSCache<Key, UIImage> = {
+        let cache = NSCache<Key, UIImage>()
+        cache.countLimit = 100
+        return cache
+    }()
+    private static let context = CIContext(options: [.cacheIntermediates: false])
+    /// Nothing sharp is left, so a quarter of the points is plenty.
+    private static let share: CGFloat = 0.25
+    /// Core Image blurs a little less at the same number than SwiftUI does.
+    private static let strength = SpoilerVeilStyle.image.blurRadius * 1.3
+
+    static func known(_ urls: [URL], size: CGSize) -> UIImage? {
+        urls.lazy.compactMap { known.object(forKey: Key($0, size.width)) }.first
+    }
+
+    @concurrent
+    static func make(_ urls: [URL], size: CGSize, auth: ImageAuth) async -> UIImage? {
+        guard let image = await CardArtwork.load(urls, auth: auth), let source = image.cgImage,
+              let veiled = blurred(source, size: size) else { return nil }
+        if let url = urls.first { known.setObject(veiled, forKey: Key(url, size.width)) }
+        return veiled
+    }
+
+    static func blurred(_ source: CGImage, size: CGSize) -> UIImage? {
+        let small = CGRect(x: 0, y: 0, width: (size.width * share).rounded(), height: (size.height * share).rounded())
+        let scale = max(small.width / CGFloat(source.width), small.height / CGFloat(source.height))
+        let filled = CIImage(cgImage: source).transformed(by: CGAffineTransform(scaleX: scale, y: scale))
+        let result = filled
+            .transformed(by: CGAffineTransform(
+                translationX: (small.width - filled.extent.width) / 2, y: (small.height - filled.extent.height) / 2))
+            .applyingGaussianBlur(sigma: strength * share)
+        return context.createCGImage(result, from: small).map { UIImage(cgImage: $0) }
     }
 }
 

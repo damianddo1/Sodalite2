@@ -91,7 +91,7 @@ struct MediaCard: View {
             ZStack {
                 Rectangle()
                     .fill(Color.Theme.surface)
-                Image(systemName: iconForType)
+                Image(systemName: Self.symbol(for: item.type))
                     .font(.system(size: 40))
                     .foregroundStyle(.tertiary)
             }
@@ -264,8 +264,9 @@ struct MediaCard: View {
         return "\(percent), \(remaining)"
     }
 
-    private var iconForType: String {
-        switch item.type {
+    /// In the picture's place until it is there.
+    static func symbol(for type: ItemType) -> String {
+        switch type {
         case .movie: "film"
         case .series: "tv"
         case .episode: "play.rectangle"

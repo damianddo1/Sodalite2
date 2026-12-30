@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Horizontal scroller of network/studio tiles (TMDB logo on a dark card); tap pushes a CatalogFilteredGridView. Mirrors Jellyseerr web's CompanyCard slider.
 struct CatalogProviderRow: View {
-    let titleKey: LocalizedStringKey
+    let titleKey: LocalizedStringResource
     /// A heading the user typed, shown as is instead of `titleKey`.
     var verbatimTitle: String? = nil
     let providers: [CatalogProvider]

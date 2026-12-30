@@ -418,6 +418,8 @@ extension EnvironmentValues {
     @Entry var shellBarScroll: ShellBarScroll?
     /// How Home's banner says which backdrop the page should wear.
     @Entry var showsHeroBackdrop: (URL?) -> Void = { _ in }
+    /// How tall Home's banner is. The page that holds it knows how much of the screen it has.
+    @Entry var homeHeroHeight: CGFloat = 0
     /// The room the top bar takes above a tab's root page, zero everywhere else. Claimed once, by
     /// the page's root, and zeroed for everything inside it, so a pushed screen, a sheet or a cover
     /// never inherits it.

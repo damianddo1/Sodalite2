@@ -1,6 +1,6 @@
 import SwiftUI
 
-enum SpoilerVeilStyle: Sendable {
+nonisolated enum SpoilerVeilStyle: Sendable {
     /// Episode stills and other artwork.
     case image
     /// Synopsis text.

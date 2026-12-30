@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct HorizontalMediaRow: View {
-    let title: LocalizedStringKey
+    let title: LocalizedStringResource
     /// Rendered verbatim instead of `title` for per-library rows whose heading is a runtime string, not a localization key.
     var verbatimTitle: String? = nil
     let items: [JellyfinItem]

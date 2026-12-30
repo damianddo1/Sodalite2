@@ -33,7 +33,12 @@ final class CardCell: UICollectionViewCell {
     private let pills = UIImageView()
     private let check = UIImageView()
     private let progress = UIImageView()
+    private let airs = UIImageView()
+    private let server = UIImageView()
     private let number = UIImageView()
+    /// Only on a card that has had them.
+    private lazy var caption = add(WideCaption())
+    private lazy var logo = add(ProviderLogo())
     private let showAll = UIStackView()
     /// Only on a card that has had the focus.
     private var ring: (shadow: UIImageView, line: UIImageView)?
@@ -43,7 +48,9 @@ final class CardCell: UICollectionViewCell {
     private var hasPicture = false
     /// What a tile shows until then.
     private var ground: UIImage?
-    private var ringColor = UIColor(ArtworkLight.neutral.one.overWhite(0.35))
+    /// The artwork's own colours, once they have been read.
+    private var light = ArtworkLight.neutral
+    private var ringColor: UIColor { UIColor(light.one.overWhite(0.35)) }
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -63,7 +70,7 @@ final class CardCell: UICollectionViewCell {
         icon.contentMode = .center
         lift.addSubview(icon)
 
-        for view in [shade, progress, pills, mark, check] {
+        for view in [shade, progress, pills, mark, check, airs, server] {
             view.isHidden = true
             lift.addSubview(view)
         }
@@ -79,6 +86,13 @@ final class CardCell: UICollectionViewCell {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError() }
 
+    /// Over the picture and its shade, under the ring.
+    private func add<View: UIView>(_ view: View) -> View {
+        view.isHidden = true
+        lift.insertSubview(view, aboveSubview: shade)
+        return view
+    }
+
     // MARK: - Content
 
     /// Where the picture sits in the cell: behind a Top 10's number it starts further in.
@@ -90,19 +104,28 @@ final class CardCell: UICollectionViewCell {
 
     func show(_ card: RowCard, metrics: CardRowsMetrics, style: CardPictures.Style) {
         let isNew = self.card?.id != card.id
-        if isNew || self.card?.pictures != card.pictures { dropPicture() }
+        let isOther = isNew || self.card?.pictures != card.pictures || self.card?.isVeiled != card.isVeiled
         self.card = card
-        size = metrics.size(of: card.kind)
-        ground = card.kind == .tile ? CardPictures.ground(size: size, style) : nil
-        let isTile = card.kind == .tile, isShowAll = card.kind == .showAll
+        size = metrics.size(of: card)
+        ground = switch card.kind {
+        case .tile: CardPictures.ground(size: size, style)
+        case .library(let showsName):
+            CardPictures.library(symbol: card.symbol, name: showsName ? nil : card.title, size: size, style)
+        default: nil
+        }
+        if isOther { dropPicture() }
+        let isShowAll = card.kind == .showAll
 
         let x = Self.pictureX(for: card, metrics: metrics, style: style)
         lift.transform = .identity
         lift.frame = CGRect(x: x, y: 0, width: size.width, height: bounds.height)
         picture.frame = CGRect(origin: .zero, size: size)
         icon.frame = picture.frame
-        icon.image = UIImage(systemName: card.symbol)
-        titleLabel.isHidden = isTile || isShowAll
+        icon.preferredSymbolConfiguration = card.isVeiled
+            ? UIImage.SymbolConfiguration(textStyle: .title2) : UIImage.SymbolConfiguration(pointSize: 40)
+        icon.tintColor = card.isVeiled ? UIColor(white: 1, alpha: 0.85) : .tertiaryLabel
+        icon.image = UIImage(systemName: card.isVeiled ? "eye.slash" : card.symbol)
+        titleLabel.isHidden = !card.kind.hasCaption
         subtitleLabel.isHidden = titleLabel.isHidden
         if !titleLabel.isHidden {
             let top = size.height + CardRowsMetrics.captionGap, line = Self.titleFont.lineHeight.rounded(.up)
@@ -119,11 +142,28 @@ final class CardCell: UICollectionViewCell {
         } else {
             number.isHidden = true
         }
-        put(isTile ? CardPictures.tile(card.title, size: size, style) : nil, in: shade, at: .topLeft)
+        put(shadePicture(for: card, style), in: shade, at: .topLeft)
         put(card.mark.flatMap { CardPictures.mark($0, style) }, in: mark, at: .topRight, inset: 10)
         put(CardPictures.pills(card.pills, rating: card.rating, style), in: pills, at: .topLeft)
         put(card.isPlayed ? CardPictures.check(style) : nil, in: check, at: .topRight)
-        put(card.progress.flatMap { CardPictures.progress($0, width: size.width, style) }, in: progress, at: .bottomLeft)
+        put(card.airs.flatMap { CardPictures.pills([$0], rating: nil, style) }, in: airs, at: .bottomRight)
+        put(card.server.flatMap { CardPictures.server($0, style) }, in: server, at: .topRight)
+        let below = card.kind == .wide ? nil : card.progress
+        put(below.flatMap { CardPictures.progress($0, width: size.width, style) }, in: progress, at: .bottomLeft)
+        if card.kind == .wide {
+            caption.frame = picture.frame
+            caption.show(card, light: light)
+            caption.isHidden = false
+        } else if caption.superview != nil {
+            caption.isHidden = true
+        }
+        if case .provider(let url) = card.kind {
+            logo.frame = picture.frame
+            logo.show(url, name: CardPictures.providerName(card.title, size: size, style))
+            logo.isHidden = false
+        } else if logo.superview != nil {
+            logo.isHidden = true
+        }
 
         showsAll(isShowAll)
         if !hasPicture { showGround() }
@@ -131,11 +171,22 @@ final class CardCell: UICollectionViewCell {
 
         accessibilityLabel = isShowAll
             ? String(localized: "home.showAll")
-            : [card.title, card.subtitle, card.mark ?? ""].filter { !$0.isEmpty }.joined(separator: ", ")
-        accessibilityTraits = isShowAll || isTile ? .button : []
-        accessibilityValue = card.progress.map { progress in
+            : [card.isVeiled ? String(localized: "spoiler.hidden") : "", card.title, card.subtitle,
+               card.mark ?? "", card.server ?? ""].filter { !$0.isEmpty }.joined(separator: ", ")
+        accessibilityTraits = isShowAll || card.kind.isTile ? .button : []
+        accessibilityValue = card.airs ?? card.progress.map { progress in
             [progress.fraction.formatted(.percent.precision(.fractionLength(0))), progress.remaining]
                 .compactMap { $0 }.joined(separator: ", ")
+        }
+    }
+
+    /// What lies over the picture. It carries the faint edge, which would otherwise be under it.
+    private func shadePicture(for card: RowCard, _ style: CardPictures.Style) -> UIImage? {
+        switch card.kind {
+        case .tile, .library(showsName: true): CardPictures.tile(card.title, size: size, style)
+        case .provider where !card.pictures.isEmpty: CardPictures.providerShade(size: size, style)
+        case .wide: CardPictures.wideShade(size: size, style)
+        default: nil
         }
     }
 
@@ -146,8 +197,8 @@ final class CardCell: UICollectionViewCell {
         guard let image else { return }
         let margin = CardPictures.margin - inset
         view.frame = CGRect(
-            x: corner == .topRight ? size.width - image.size.width + margin : -margin,
-            y: corner == .bottomLeft ? size.height - image.size.height + margin : -margin,
+            x: corner == .topRight || corner == .bottomRight ? size.width - image.size.width + margin : -margin,
+            y: corner == .bottomLeft || corner == .bottomRight ? size.height - image.size.height + margin : -margin,
             width: image.size.width, height: image.size.height)
     }
 
@@ -182,22 +233,34 @@ final class CardCell: UICollectionViewCell {
 
     private func showGround() {
         let isShowAll = card?.kind == .showAll
-        icon.isHidden = isShowAll || card?.kind == .tile
-        picture.backgroundColor = isShowAll
-            ? UIColor(isFocused ? Color.Theme.focusFill : Color.Theme.restFill)
-            : UIColor(Color.Theme.surface)
+        var fill = UIColor(Color.Theme.surface), hasShade = false
+        switch card?.kind {
+        case .showAll: fill = UIColor(isFocused ? Color.Theme.focusFill : Color.Theme.restFill)
+        case .provider:
+            fill = UIColor(white: 0.08, alpha: 1)
+            hasShade = card?.pictures.isEmpty == false
+        case .tile, .library(showsName: true), .wide: hasShade = true
+        default: break
+        }
+        icon.isHidden = isShowAll || card?.kind.isTile == true
+        picture.backgroundColor = fill
         picture.image = ground
-        // The faint edge every picture has. The See All card has none, and a tile's lies over its shade.
-        picture.layer.borderColor = UIColor(white: 1, alpha: isShowAll || ground != nil ? 0 : 0.12).cgColor
+        // The faint edge every picture has. The See All card has none, and a shade brings its own.
+        picture.layer.borderColor = UIColor(white: 1, alpha: isShowAll || hasShade ? 0 : 0.12).cgColor
     }
 
     /// From the cache at once, and otherwise when it has been loaded off the main thread.
     func loadPicture(auth: @autoclosure () -> ImageAuth) {
-        guard let card, !hasPicture, loading == nil, !card.pictures.isEmpty else { return }
-        if let known = CardArtwork.known(card.pictures) { return set(known, fades: false) }
-        let auth = auth(), urls = card.pictures
+        guard let card else { return }
+        if case .provider = card.kind { logo.load(auth: auth()) }
+        guard !hasPicture, loading == nil, !card.pictures.isEmpty else { return }
+        let urls = card.pictures, size = size, isVeiled = card.isVeiled
+        let known = isVeiled ? VeiledArtwork.known(urls, size: size) : CardArtwork.known(urls)
+        if let known { return set(known, fades: false) }
+        let signIn = auth()
         loading = Task { [weak self] in
-            let image = await CardArtwork.load(urls, auth: auth)
+            let image = isVeiled
+                ? await VeiledArtwork.make(urls, size: size, auth: signIn) : await CardArtwork.load(urls, auth: signIn)
             guard !Task.isCancelled, let self else { return }
             loading = nil
             if let image { set(image, fades: true) }
@@ -213,7 +276,8 @@ final class CardCell: UICollectionViewCell {
 
     private func set(_ image: UIImage, fades: Bool) {
         hasPicture = true
-        icon.isHidden = true
+        icon.isHidden = card?.isVeiled != true
+        if card?.isVeiled == true { picture.backgroundColor = .clear }
         guard fades, window != nil else { return picture.image = image }
         UIView.transition(with: picture, duration: 0.25, options: [.transitionCrossDissolve, .allowUserInteraction]) {
             self.picture.image = image
@@ -223,7 +287,7 @@ final class CardCell: UICollectionViewCell {
     override func prepareForReuse() {
         super.prepareForReuse()
         dropPicture()
-        ringColor = UIColor(ArtworkLight.neutral.one.overWhite(0.35))
+        light = .neutral
         ring?.line.tintColor = ringColor
     }
 
@@ -273,7 +337,7 @@ final class CardCell: UICollectionViewCell {
             line.tintColor = ringColor
             shadow.alpha = 0
             line.alpha = 0
-            lift.insertSubview(shadow, aboveSubview: check)
+            lift.insertSubview(shadow, belowSubview: titleLabel)
             lift.insertSubview(line, aboveSubview: shadow)
             ring = (shadow, line)
         }
@@ -285,7 +349,8 @@ final class CardCell: UICollectionViewCell {
 
     /// The artwork's own colour on the ring, once it has been read.
     func wear(_ light: ArtworkLight) {
-        ringColor = UIColor(light.one.overWhite(0.35))
+        self.light = light
+        if card?.kind == .wide { caption.wear(light) }
         guard let line = ring?.line else { return }
         UIView.transition(with: line, duration: 0.3, options: [.transitionCrossDissolve, .allowUserInteraction, .beginFromCurrentState]) {
             line.tintColor = self.ringColor
@@ -295,6 +360,128 @@ final class CardCell: UICollectionViewCell {
     /// The picture's place, for the glow behind it.
     var pictureFrame: CGRect {
         CGRect(x: frame.minX + lift.center.x - size.width / 2, y: frame.minY, width: size.width, height: size.height)
+    }
+}
+
+// MARK: - Words on a picture
+
+/// The title, the second line and how far through it the viewer is, on a wide card (`MediaCard`).
+private final class WideCaption: UIView {
+    private static let titleFont = AppType.interFont(size: 28, weight: AppType.Weight.heading).map { $0 as UIFont }
+        ?? .systemFont(ofSize: 28, weight: .semibold)
+    /// Digits of one width, so that the time does not jump.
+    private static let timeFont = UIFont(descriptor: CardCell.subtitleFont.fontDescriptor.addingAttributes([
+        .featureSettings: [[
+            UIFontDescriptor.FeatureKey.type: kNumberSpacingType,
+            UIFontDescriptor.FeatureKey.selector: kMonospacedNumbersSelector,
+        ]],
+    ]), size: 0)
+    private static let side: CGFloat = 18, bottom: CGFloat = 16, bar: CGFloat = 6
+
+    private let title = UILabel(), subtitle = UILabel(), time = UILabel()
+    private let track = UIView(), fill = CAGradientLayer()
+    private var fraction: CGFloat?
+
+    init() {
+        super.init(frame: .zero)
+        isUserInteractionEnabled = false
+        title.font = Self.titleFont
+        title.textColor = .white
+        subtitle.font = CardCell.subtitleFont
+        time.font = Self.timeFont
+        for label in [subtitle, time] { label.textColor = UIColor(white: 1, alpha: 0.85) }
+        track.backgroundColor = UIColor(white: 1, alpha: 0.30)
+        track.layer.cornerRadius = Self.bar / 2
+        fill.cornerRadius = Self.bar / 2
+        fill.startPoint = CGPoint(x: 0, y: 0.5)
+        fill.endPoint = CGPoint(x: 1, y: 0.5)
+        track.layer.addSublayer(fill)
+        for view in [title, subtitle, time, track] { addSubview(view) }
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError() }
+
+    func show(_ card: RowCard, light: ArtworkLight) {
+        title.text = card.title
+        subtitle.text = card.subtitle
+        time.text = card.progress?.remaining
+        fraction = card.progress.map { CGFloat(min(max($0.fraction, 0), 1)) }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        wear(light)
+        place()
+        CATransaction.commit()
+    }
+
+    func wear(_ light: ArtworkLight) {
+        fill.colors = [UIColor.white.cgColor, UIColor(light.one.color).cgColor]
+    }
+
+    private func place() {
+        let width = bounds.width - 2 * Self.side
+        var y = bounds.height - Self.bottom
+        track.isHidden = fraction == nil
+        if let fraction {
+            y -= Self.bar
+            track.frame = CGRect(x: Self.side, y: y, width: width, height: Self.bar)
+            fill.frame = CGRect(x: 0, y: 0, width: max(Self.bar, width * fraction), height: Self.bar)
+            y -= 12
+        }
+        let line = CardCell.subtitleFont.lineHeight.rounded(.up)
+        y -= line
+        let timeWidth = time.text == nil ? 0 : min(width, time.intrinsicContentSize.width.rounded(.up))
+        time.frame = CGRect(x: Self.side + width - timeWidth, y: y, width: timeWidth, height: line)
+        subtitle.frame = CGRect(
+            x: Self.side, y: y, width: max(0, width - (timeWidth > 0 ? timeWidth + 12 : 0)), height: line)
+        let titleLine = Self.titleFont.lineHeight.rounded(.up)
+        title.frame = CGRect(x: Self.side, y: y - 3 - titleLine, width: width, height: titleLine)
+    }
+}
+
+/// A network's logo, and its name until that is there or where it has none.
+private final class ProviderLogo: UIView {
+    private let logo = UIImageView(), name = UIImageView()
+    private var url: URL?
+    private var loading: Task<Void, Never>?
+
+    init() {
+        super.init(frame: .zero)
+        isUserInteractionEnabled = false
+        logo.contentMode = .scaleAspectFit
+        addSubview(name)
+        addSubview(logo)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError() }
+
+    func show(_ url: URL?, name picture: UIImage?) {
+        name.image = picture
+        name.frame = bounds.insetBy(dx: -CardPictures.margin, dy: -CardPictures.margin)
+        logo.frame = bounds.insetBy(dx: 28, dy: 28)
+        guard self.url != url else { return }
+        self.url = url
+        loading?.cancel()
+        loading = nil
+        logo.image = nil
+        name.isHidden = false
+    }
+
+    func load(auth: ImageAuth) {
+        guard let url, logo.image == nil, loading == nil else { return }
+        if let known = CardArtwork.known([url]) { return set(known) }
+        loading = Task { [weak self] in
+            let image = await CardArtwork.load([url], auth: auth)
+            guard !Task.isCancelled, let self else { return }
+            loading = nil
+            if let image { set(image) }
+        }
+    }
+
+    private func set(_ image: UIImage) {
+        logo.image = image
+        name.isHidden = true
     }
 }
 #endif

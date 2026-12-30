@@ -131,30 +131,8 @@ struct CardRowsPage<Header: View>: View, Equatable {
         }
     }
 
-    /// The hold menu of the other cards on this page (`MediaContextMenu`).
     private func menu(_ card: RowCard, _ row: CardRow) -> UIMenu? {
-        guard let item = card.item else { return nil }
-        let marks = item.userData, isPlayed = marks?.played ?? false, isFavorite = marks?.isFavorite ?? false
-        func action(_ title: String.LocalizationValue, _ symbol: String, _ run: @escaping () -> Void) -> UIAction {
-            UIAction(title: String(localized: title), image: UIImage(systemName: symbol)) { _ in run() }
-        }
-        let open = action("detail.episode.showDetails", "info.circle") { select(row, card) }
-        var changes: [UIAction] = []
-        if item.type == .movie {
-            changes.append(action(
-                isPlayed ? "contextMenu.markUnwatched" : "contextMenu.markWatched",
-                isPlayed ? "eye.slash" : "checkmark.circle"
-            ) { MediaMarks.setPlayed(!isPlayed, item, dependencies) })
-        }
-        changes.append(action(
-            isFavorite ? "contextMenu.unfavorite" : "contextMenu.favorite", isFavorite ? "heart.slash" : "heart"
-        ) { MediaMarks.setFavorite(!isFavorite, item, dependencies) })
-        if item.type == .movie, (marks?.playbackPositionTicks ?? 0) > 0 {
-            changes.append(action("contextMenu.removeFromContinueWatching", "xmark.circle") {
-                MediaMarks.clearPosition(item, dependencies)
-            })
-        }
-        return UIMenu(children: [open, UIMenu(options: .displayInline, children: changes)])
+        card.item.map { RowCardMenu.menu(for: $0, dependencies, ways: .init(open: { _ in select(row, card) })) }
     }
 }
 
@@ -218,25 +196,32 @@ struct RowCardMaker {
         })
     }
 
-    private func tile(id: String, title: String, picture: URL?) -> RowCard {
+    func tile(id: String, title: String, picture: URL?) -> RowCard {
         RowCard(id: id, kind: .tile, title: title, pictures: [picture].compactMap { $0 })
     }
 
-    private func poster(_ item: JellyfinItem, id: String, picture: URL?, policy: SpoilerPolicy) -> RowCard {
+    /// `style` is the picture's shape, and with `.landscape` the words are on it.
+    func poster(
+        _ item: JellyfinItem, id: String, picture: URL?, policy: SpoilerPolicy, style: MediaCardStyle = .poster
+    ) -> RowCard {
         let appearance = dependencies.appearancePreferences, marks = item.userData
         var card = RowCard(id: id, title: policy.displayName(of: item))
+        if style == .landscape { card.kind = .wide }
         card.subtitle = item.productionYear.map(String.init) ?? ""
         card.pictures = [picture].compactMap { $0 }
-        card.pills = appearance.showPosterBadges ? dependencies.posterBadgeStore.badges(for: item).pills : []
-        card.rating = appearance.showPosterRating ? marks?.rating : nil
+        // An album has no picture to describe.
+        if style != .square {
+            card.pills = appearance.showPosterBadges ? dependencies.posterBadgeStore.badges(for: item).pills : []
+            card.rating = appearance.showPosterRating ? marks?.rating : nil
+        }
         card.isPlayed = marks?.played == true
         card.progress = ResumeIndicator.cardFraction(
-            style: .poster, posterProgressEnabled: appearance.showPosterProgress,
+            style: style, posterProgressEnabled: appearance.showPosterProgress,
             playedPercentage: marks?.playedPercentage, isPlayed: card.isPlayed,
             playbackPositionTicks: marks?.playbackPositionTicks
         ).map { RowCard.Progress(fraction: $0, remaining: item.resumeRemainingTicks?.ticksToDurationDisplay) }
         card.item = item
-        if item.type == .series { card.symbol = "tv" }
+        card.symbol = MediaCard.symbol(for: item.type)
         return card
     }
 }
@@ -244,7 +229,7 @@ struct RowCardMaker {
 // MARK: - Into UIKit
 
 /// Its own view, so that what the shell says to a page does not work the rows out again.
-private struct CardRowsHost<Header: View>: View {
+struct CardRowsHost<Header: View>: View {
     let rows: [CardRow]
     let metrics: CardRowsMetrics
     let style: CardPictures.Style
@@ -258,6 +243,9 @@ private struct CardRowsHost<Header: View>: View {
     let select: (CardRow, RowCard) -> Void
     let near: (CardRow) -> Void
     let menu: (RowCard, CardRow) -> UIMenu?
+    var play: (RowCard) -> (() -> Void)? = { _ in nil }
+    var isInRows: (Bool) -> Void = { _ in }
+    var scrolled: (CGFloat) -> Void = { _ in }
 
     @Environment(\.shellPage) private var page
     @ShellPageIsShown private var isShown
@@ -301,8 +289,13 @@ private struct CardRowsHost<Header: View>: View {
             return CardRowsController.Actions(
                 select: host.select, near: host.near, menu: host.menu,
                 auth: { ImageAuth.snapshot(registry) },
-                scrolled: { bar?.report($0) },
-                barHasFocus: { bar?.barHasFocus ?? false })
+                scrolled: { offset in
+                    // Clamped, so nothing changes once the page is clearly under the bar.
+                    bar?.report(min(offset, TopBarMetrics.travel))
+                    host.scrolled(offset)
+                },
+                barHasFocus: { bar?.barHasFocus ?? false },
+                isInRows: host.isInRows, play: host.play)
         }
 
         func updateUIViewController(_ controller: CardRowsController, context: Context) {

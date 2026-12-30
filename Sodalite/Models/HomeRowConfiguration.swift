@@ -81,7 +81,7 @@ enum HomeRowType: String, Codable, Sendable, CaseIterable, Identifiable {
     /// Built from the Trakt snapshot by `TraktHomeRows`, never by the Jellyfin fan-out.
     var isTraktRow: Bool { self == .traktWatchlist || self == .traktLists }
 
-    var localizedTitle: LocalizedStringKey {
+    var localizedTitle: LocalizedStringResource {
         switch self {
         case .continueWatching: "home.continueWatching"
         case .nextUp: "home.nextUp"

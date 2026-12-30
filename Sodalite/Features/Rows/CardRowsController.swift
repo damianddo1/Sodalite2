@@ -3,7 +3,7 @@ import SwiftUI
 
 /// A page of rows on `UICollectionView`: what stands above the rows, then one collection view per row in
 /// one scroll view. The focus engine does all the scrolling; this prepares what it is about to reach.
-final class CardRowsController: UIViewController, UIScrollViewDelegate {
+final class CardRowsController: UIViewController, UIScrollViewDelegate, UIGestureRecognizerDelegate {
     struct Actions {
         var select: (CardRow, RowCard) -> Void = { _, _ in }
         /// A row is about to be looked at, so what the library knows about its titles is asked for.
@@ -13,6 +13,10 @@ final class CardRowsController: UIViewController, UIScrollViewDelegate {
         /// How far the page is scrolled, for the top bar.
         var scrolled: (CGFloat) -> Void = { _ in }
         var barHasFocus: () -> Bool = { false }
+        /// The focus came into the rows, or left them.
+        var isInRows: (Bool) -> Void = { _ in }
+        /// What the remote's Play button does on a card, where it does anything.
+        var play: (RowCard) -> (() -> Void)? = { _ in nil }
     }
 
     private let stage: ArtworkStage
@@ -38,6 +42,7 @@ final class CardRowsController: UIViewController, UIScrollViewDelegate {
     private var lighting: Task<Void, Never>?
     private var leaving: Task<Void, Never>?
     private var isInFront = true
+    private var isInRows = false
     private var returning = false
     /// The card the page's light belongs to.
     private var lit: UUID?
@@ -64,6 +69,10 @@ final class CardRowsController: UIViewController, UIScrollViewDelegate {
         view.addSubview(scroll)
         scroll.addSubview(page)
         page.addSubview(glow)
+        let play = UITapGestureRecognizer(target: self, action: #selector(playPressed))
+        play.allowedPressTypes = [NSNumber(value: UIPress.PressType.playPause.rawValue)]
+        play.delegate = self
+        view.addGestureRecognizer(play)
         for child in [header, status] {
             addChild(child)
             child.view.backgroundColor = .clear
@@ -108,7 +117,7 @@ final class CardRowsController: UIViewController, UIScrollViewDelegate {
         guard let metrics, let style else { return }
         waiting = nil
         let known = Dictionary(rows.map { ($0.row.id, $0) }, uniquingKeysWith: { first, _ in first })
-        let isSamePage = new.map(\.id) == rows.map(\.row.id)
+        let isSamePage = new.map(\.id) == rows.map(\.row.id), heights = rows.map(\.height)
         let views = new.map { row -> CardRowView in
             if let view = known[row.id] {
                 view.update(row, metrics: metrics, style: style, restyled: restyled)
@@ -119,7 +128,7 @@ final class CardRowsController: UIViewController, UIScrollViewDelegate {
         for view in rows where !views.contains(where: { $0 === view }) { view.removeFromSuperview() }
         for view in views where view.superview == nil { page.addSubview(view) }
         rows = views
-        if !isSamePage || restyled { view.setNeedsLayout() }
+        if !isSamePage || restyled || rows.map(\.height) != heights { view.setNeedsLayout() }
         if !isSamePage { prepareFirstScreen() }
         rest(after: 0.1)
     }
@@ -151,11 +160,12 @@ final class CardRowsController: UIViewController, UIScrollViewDelegate {
             if wasAtTop { scroll.contentOffset.y = -safe.top }
         }
         let width = view.bounds.width, inner = width - safe.left - safe.right
-        var y = CardRowsMetrics.top
+        guard let metrics else { return }
+        var y = metrics.top
         let fitting = CGSize(width: inner, height: UIView.layoutFittingExpandedSize.height)
         let headerHeight = header.sizeThatFits(in: fitting).height
         header.view.frame = CGRect(x: safe.left, y: y, width: inner, height: headerHeight)
-        if headerHeight > 0 { y += headerHeight + CardRowsMetrics.rowGap }
+        y = headerHeight > 0 ? y + headerHeight + metrics.headerGap : metrics.topWithoutHeader
         if showsStatus {
             let height = status.sizeThatFits(in: fitting).height
             status.view.frame = CGRect(x: safe.left, y: y, width: inner, height: height)
@@ -203,6 +213,10 @@ final class CardRowsController: UIViewController, UIScrollViewDelegate {
         lighting?.cancel()
         glow.leave()
         unlight()
+        if (place != nil) != isInRows {
+            isInRows = place != nil
+            actions.isInRows(isInRows)
+        }
         if let place, let row = rows.firstIndex(where: { $0 === place.row }) {
             let card = place.row.row.cards[place.index]
             memory.selected(card.id, in: place.row.row.id)
@@ -282,6 +296,19 @@ final class CardRowsController: UIViewController, UIScrollViewDelegate {
         actions.select(row.row, row.row.cards[index])
     }
 
+    private var focusedCard: RowCard? {
+        guard let cell = UIFocusSystem.focusSystem(for: self)?.focusedItem as? CardCell, cell.isDescendant(of: page)
+        else { return nil }
+        return cell.card
+    }
+
+    /// Only where the card plays. The press is the app's otherwise, for the music in the background.
+    func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+        focusedCard.flatMap(actions.play) != nil
+    }
+
+    @objc private func playPressed() { focusedCard.flatMap(actions.play)?() }
+
     // MARK: - Scrolling
 
     private var top: CGFloat { -scroll.contentInset.top }
@@ -289,7 +316,10 @@ final class CardRowsController: UIViewController, UIScrollViewDelegate {
     private var offset: CGFloat { scroll.contentOffset.y - top }
 
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
-        actions.scrolled(min(max(offset, 0), TopBarMetrics.travel))
+        // Going up into a tall header, the focus engine is still scrolling when `scrollToTop` starts, and
+        // the two together would take the page past its top.
+        if offset < 0 { scrollView.contentOffset.y = top }
+        actions.scrolled(max(offset, 0))
     }
 
     private func scrollToTop() {
@@ -426,15 +456,17 @@ final class CardRowView: UIView, UICollectionViewDataSource, UICollectionViewDel
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError() }
 
-    private var isTiles: Bool { row.cards.first?.kind == .tile }
-    private var cardHeight: CGFloat { isTiles ? metrics.tile.height : metrics.poster.height + CardCell.captionHeight }
+    private var cardHeight: CGFloat {
+        (row.cards.map { metrics.size(of: $0).height }.max() ?? 0)
+            + (row.cards.contains(where: \.kind.hasCaption) ? CardCell.captionHeight : 0)
+    }
     private var titleHeight: CGFloat { CardCell.rowTitleFont.lineHeight.rounded(.up) }
     var height: CGFloat { titleHeight + CardRowsMetrics.titleGap + cardHeight + 2 * metrics.vertical }
 
     /// Where the cards stand; a Top 10's are as wide as their numbers make them.
     private func place() {
         layout.place(row.cards.map {
-            CardCell.pictureX(for: $0, metrics: metrics, style: style) + metrics.size(of: $0.kind).width
+            CardCell.pictureX(for: $0, metrics: metrics, style: style) + metrics.size(of: $0).width
         }, height: cardHeight, spacing: metrics.spacing)
     }
 
@@ -468,6 +500,7 @@ final class CardRowView: UIView, UICollectionViewDataSource, UICollectionViewDel
         self.style = style
         if old.title != new.title { showTitle() }
         let isRearranged = restyled || old.cards.map(\.id) != new.cards.map(\.id)
+            || old.cards.first?.size != new.cards.first?.size
         if isRearranged { place() }
         guard isReady else { return }
         if isRearranged {
@@ -500,7 +533,7 @@ final class CardRowView: UIView, UICollectionViewDataSource, UICollectionViewDel
     func center(of index: Int, on page: UIView) -> CGPoint? {
         guard row.cards.indices.contains(index),
               let place = cards.layoutAttributesForItem(at: IndexPath(item: index, section: 0)) else { return nil }
-        let size = metrics.size(of: row.cards[index].kind)
+        let size = metrics.size(of: row.cards[index])
         let x = CardCell.pictureX(for: row.cards[index], metrics: metrics, style: style)
         return convert(CGPoint(
             x: place.frame.minX + x + size.width / 2 - cards.contentOffset.x + cards.frame.minX,

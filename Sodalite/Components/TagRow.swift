@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct TagRow: View {
-    let title: LocalizedStringKey
+    let title: LocalizedStringResource
     /// A heading the user typed, shown as is instead of `title`.
     var verbatimTitle: String? = nil
     let tags: [TagCardData]

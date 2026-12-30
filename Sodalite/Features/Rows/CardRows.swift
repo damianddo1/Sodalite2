@@ -13,14 +13,37 @@ struct CardRow: Identifiable, Equatable {
 struct RowCard: Identifiable, Equatable {
     enum Kind: Equatable {
         case poster
+        /// A landscape picture with its words on it, as in Continue Watching.
+        case wide
         /// With its place in a Top 10 standing behind it.
         case ranked(Int)
         case tile
+        /// Its picture usually carries the library's name already.
+        case library(showsName: Bool)
+        /// A network's logo on a dimmed picture.
+        case provider(logo: URL?)
         case showAll
+
+        var isTile: Bool {
+            switch self {
+            case .tile, .library, .provider: true
+            case .poster, .wide, .ranked, .showAll: false
+            }
+        }
+
+        /// Whether two lines of text stand under the picture.
+        var hasCaption: Bool {
+            switch self {
+            case .poster, .ranked: true
+            case .wide, .tile, .library, .provider, .showAll: false
+            }
+        }
     }
 
     let id: String
     var kind = Kind.poster
+    /// The picture's size where the row has one of its own.
+    var size: CGSize?
     var title = ""
     var subtitle = ""
     /// Best first, the way `ArtworkSource` lists them.
@@ -28,11 +51,17 @@ struct RowCard: Identifiable, Equatable {
     var backdrop: URL?
     /// "Requested", or the day it comes out.
     var mark: String?
+    /// When an announced episode airs, in the lower corner.
+    var airs: String?
+    /// The server a library tile comes from.
+    var server: String?
     var pills: [String] = []
     var rating: Double?
     var isPlayed = false
     /// In the picture's place until it is there.
     var symbol = "film"
+    /// The viewer hides what the picture gives away.
+    var isVeiled = false
     var progress: Progress?
     /// The title for the page behind it and, with `hasMenu`, for the hold menu.
     var item: JellyfinItem?
@@ -54,14 +83,18 @@ struct CardRowsMetrics: Equatable {
     /// Room above and below the cards for the lift.
     var vertical: CGFloat
 
+    /// Above what stands at the top of the page, under it, and above the first row where nothing does.
+    var top: CGFloat = 24
+    var headerGap: CGFloat = 40
+    var topWithoutHeader: CGFloat = 24
+
     static let titleGap: CGFloat = 12
     static let captionGap: CGFloat = 8
     static let captionSpacing: CGFloat = 2
     static let rowGap: CGFloat = 40
-    static let top: CGFloat = 24
     static let bottom: CGFloat = 40
 
-    func size(of kind: RowCard.Kind) -> CGSize { kind == .tile ? tile : poster }
+    func size(of card: RowCard) -> CGSize { card.size ?? (card.kind.isTile ? tile : poster) }
 }
 
 /// Which card a row is entered on: its first, or the one last selected in it. Leaving the page for the
