@@ -1,5 +1,12 @@
 import SwiftUI
 
+/// Whether something stands over Home, or another page is up. The banner alone watches it: as a plain
+/// value it made the whole page, with every card on it, over again each time Home was left.
+@MainActor @Observable
+final class HomeCover {
+    var isUp = false
+}
+
 /// The top of Home: the profile's HomeHeroMode titles as a full-width banner that pages by itself,
 /// the way the TV app opens. The art runs to the window's top edge under the toolbar; the title, a
 /// line of facts, the overview (not on tvOS) and Play sit at the bottom leading corner. An upright
@@ -15,7 +22,8 @@ struct HomeHeroCarousel: View {
     /// `onDisappear`, so without this it kept paging every 8 s behind an open detail page, and closing
     /// the page came back to another title with focus thrown into the tab bar (measured on the Apple
     /// TV, 2026-11-14).
-    let isCovered: Bool
+    let cover: HomeCover
+    private var isCovered: Bool { cover.isUp }
     /// False for a title that is not in the library: nothing to play or to mark there, only its page.
     let isPlayable: (JellyfinItem) -> Bool
 
@@ -34,11 +42,11 @@ struct HomeHeroCarousel: View {
         posterURL: @escaping (JellyfinItem) -> URL?,
         onOpen: @escaping (JellyfinItem) -> Void,
         onPlay: @escaping (JellyfinItem) -> Void,
-        isCovered: Bool = false,
+        cover: HomeCover,
         isPlayable: @escaping (JellyfinItem) -> Bool = { _ in true }
     ) {
         self.isPlayable = isPlayable
-        self.isCovered = isCovered
+        self.cover = cover
         self.items = items
         self.backdropURL = backdropURL
         self.tallBackdropURL = tallBackdropURL

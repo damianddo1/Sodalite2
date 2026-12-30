@@ -127,7 +127,7 @@ struct DiscoveryPageUpkeep: ViewModifier {
             .onAppear {
                 // Every tab page is built once and kept, so this is a first showing, or getting ready for it.
                 guard pageIsShown || page?.isPrepared == true else { return }
-                store.pageAppears(kind, for: appState.cacheIdentity)
+                store.pageAppears(kind, for: appState.cacheIdentity, isShown: pageIsShown)
             }
             .onChange(of: appState.cacheIdentity) { _, identity in
                 guard pageIsShown else { return }
@@ -137,8 +137,13 @@ struct DiscoveryPageUpkeep: ViewModifier {
                 if shown {
                     store.pageAppears(kind, for: appState.cacheIdentity)
                 } else {
-                    store.pageIsAway(kind)
+                    store.pageLeaves(kind)
                 }
+            }
+            .task(id: pageIsShown) {
+                guard !pageIsShown else { return }
+                try? await Task.sleep(for: ShellPageReadiness.letsGoAfter)
+                if !Task.isCancelled { store.pageIsAway(kind) }
             }
             .onChange(of: scenePhase) { _, phase in
                 switch phase {

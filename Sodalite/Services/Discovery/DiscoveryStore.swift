@@ -68,7 +68,14 @@ final class DiscoveryStore {
     static let staleAfter: TimeInterval = 15 * 60
 
     /// On screen, per page. Replaced only when the page is next shown.
-    private var shown: [PageKind: DiscoveryScreenPage] = [:]
+    @ObservationIgnored private var places: [PageKind: Place] = [:]
+    /// Each page watches its own, so that one with something new does not put the others together again.
+    @Observable
+    final class Place {
+        fileprivate(set) var page: DiscoveryScreenPage?
+    }
+    /// The pages somebody is looking at.
+    @ObservationIgnored private var onScreen: Set<PageKind> = []
     private var failed: Set<PageKind> = []
     private var loading: Set<PageKind> = []
     /// Moves on when the viewer changed something (watched, favourite) that the cards show.
@@ -115,9 +122,16 @@ final class DiscoveryStore {
     /// Asked for with the identity on screen, so one person's rows cannot answer for another's.
     func screenPage(_ kind: PageKind, for identity: CacheIdentity?) -> DiscoveryScreenPage? {
         // Read first, so a view that got nothing is still told when there is something.
-        let page = shown[kind]
+        let page = place(kind).page
         guard Self.isSupported, let identity, identity == self.identity else { return nil }
         return page
+    }
+
+    private func place(_ kind: PageKind) -> Place {
+        if let place = places[kind] { return place }
+        let place = Place()
+        places[kind] = place
+        return place
     }
 
     func isLoading(_ kind: PageKind) -> Bool { loading.contains(kind) }
@@ -126,16 +140,22 @@ final class DiscoveryStore {
     // MARK: - Page life
 
     /// The page is coming on screen: show the newest one there is, and ask for a newer one when that
-    /// is 15 minutes old. What comes back waits for the next time, unless there was nothing to show.
-    func pageAppears(_ kind: PageKind, for identity: CacheIdentity?) {
+    /// is 15 minutes old. What comes back waits for the next time, unless there was nothing to show, or
+    /// the page is only getting ready (`isShown` false): then it is there before anyone arrives.
+    func pageAppears(_ kind: PageKind, for identity: CacheIdentity?, isShown: Bool = true) {
         guard Self.isSupported, let identity else { return }
         open(identity)
+        if isShown { onScreen.insert(kind) }
         if latest[kind] == nil, let saved = cache.discoveryPage(kind.name, identity: identity) {
             latest[kind] = DiscoveryScreenPage(saved, serverID: identity.serverID)
         }
         showLatest(kind)
         refreshIfStale(kind)
     }
+
+    /// Somebody went to another page. The rows move a moment later (`pageIsAway`): now they would hold up
+    /// the page that is arriving.
+    func pageLeaves(_ kind: PageKind) { onScreen.remove(kind) }
 
     /// The page is off screen, which is when rows may move without anyone seeing it.
     func pageIsAway(_ kind: PageKind) {
@@ -188,9 +208,10 @@ final class DiscoveryStore {
             LogTap.shared.note("[Discover] \(kind.logName): \(page.rows.count) rows")
             failed.remove(kind)
             refreshedAt[kind] = now()
-            latest[kind] = DiscoveryScreenPage(page, serverID: identity.serverID)
+            // The same again changes nothing, and every card would be worked out anew.
+            if latest[kind]?.page != page { latest[kind] = DiscoveryScreenPage(page, serverID: identity.serverID) }
             cache.setDiscoveryPage(page, name: kind.name, identity: identity)
-            if shown[kind] == nil, kind != .home || !isBrowsingHome { showLatest(kind) }
+            if place(kind).page == nil || !onScreen.contains(kind), kind != .home || !isBrowsingHome { showLatest(kind) }
         case .failure(let error):
             if case Failure.off = error {} else {
                 LogTap.shared.note("[Discover] \(kind.logName): not refreshed (\(Self.describe(error)))")
@@ -200,8 +221,8 @@ final class DiscoveryStore {
     }
 
     private func showLatest(_ kind: PageKind) {
-        guard let page = latest[kind], shown[kind] !== page else { return }
-        shown[kind] = page
+        guard let page = latest[kind], place(kind).page !== page else { return }
+        place(kind).page = page
     }
 
     /// Everything on screen belongs to one profile; another one starts from its own saved pages.
@@ -215,7 +236,8 @@ final class DiscoveryStore {
         generation += 1
         tasks.values.forEach { $0.cancel() }
         tasks = [:]
-        shown = [:]
+        // Kept, and emptied: the pages on screen are watching them.
+        for place in places.values where place.page != nil { place.page = nil }
         latest = [:]
         failed = []
         loading = []

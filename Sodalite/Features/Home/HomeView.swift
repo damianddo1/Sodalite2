@@ -55,6 +55,7 @@ struct HomeView: View {
     @ShellPageIsShown private var pageIsShown
 
     /// Home is not the screen: covered, playing from a card, or (tvOS) another tab page on top.
+    @State private var cover = HomeCover()
     /// Every reload gate and the banner read this one value (audit BRW-201, BRW-R205).
     private var homeIsHidden: Bool {
         HomeVisibility.isHidden(covered: isCovered, heroPlayActive: heroPlayItem != nil, pageShown: pageIsShown,
@@ -203,6 +204,7 @@ struct HomeView: View {
         // cover already arrives by notification, what passed in the meantime does not.
         // Also the way back to a kept tvOS tab page, where `onAppear` never fires again (BRW-204).
         .onChange(of: homeIsHidden) { _, hidden in
+            cover.isUp = hidden
             viewModel?.isHidden = hidden
             guard !hidden else { return }
             Task { await viewModel?.refreshIfStale(trigger: .coverDismissed) }
@@ -519,7 +521,7 @@ struct HomeView: View {
                     heroPlayFromBeginning = false
                     heroPlayItem = $0
                 },
-                isCovered: homeIsHidden,
+                cover: cover,
                 isPlayable: { entries[$0.id]?.item.isInLibrary ?? false }
             )
             .task(id: dependencies.discoveryStore.libraryRevision) {
@@ -536,7 +538,7 @@ struct HomeView: View {
                     heroPlayFromBeginning = false
                     heroPlayItem = $0
                 },
-                isCovered: homeIsHidden
+                cover: cover
             )
         }
     }
@@ -552,14 +554,13 @@ struct HomeView: View {
         let entries: [DiscoveryEntry]
         let items: [JellyfinItem]
         let isOff: Bool
-        let isCovered: Bool
         let unreachable: [String]
     }
 
     private func contentView(vm: HomeViewModel) -> some View {
         let look = HeroLook(
             entries: discoveryPage?.hero.entries ?? [], items: vm.heroItems,
-            isOff: HomeHeroMode.stored(scope: vm.homeScope) == .off, isCovered: homeIsHidden,
+            isOff: HomeHeroMode.stored(scope: vm.homeScope) == .off,
             unreachable: vm.unreachableServerNames)
         return HomeRowsPage(
             vm: vm, look: AnyHashable(look), hero: hero(vm: vm),

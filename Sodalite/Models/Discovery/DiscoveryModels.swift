@@ -198,7 +198,7 @@ nonisolated struct DiscoveryTile: Codable, Sendable, Equatable, Identifiable {
     }
 }
 
-nonisolated struct DiscoveryRow: Codable, Sendable, Identifiable {
+nonisolated struct DiscoveryRow: Codable, Sendable, Equatable, Identifiable {
     enum Style: String, Codable, Sendable {
         case poster, ranked, tiles
     }
@@ -238,7 +238,7 @@ nonisolated struct DiscoveryRow: Codable, Sendable, Identifiable {
     var isEmpty: Bool { style == .tiles ? tiles.isEmpty : items.isEmpty }
 }
 
-nonisolated struct DiscoveryPage: Codable, Sendable {
+nonisolated struct DiscoveryPage: Codable, Sendable, Equatable {
     let hero: [DiscoveryItem]
     let rows: [DiscoveryRow]
 

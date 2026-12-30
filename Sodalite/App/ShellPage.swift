@@ -93,7 +93,7 @@ enum ShellPagePreparation {
         tabs.first { tab in
             guard !built.contains(tab) else { return false }
             switch tab {
-            case .browse, .discover, .home: return true
+            case .browse, .discover, .home, .app(.search): return true
             default: return false
             }
         }

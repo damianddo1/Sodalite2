@@ -298,6 +298,56 @@ struct DiscoveryStoreTests {
         #expect(title(store, anna) == "Newer")
     }
 
+    @Test("new rows are in place before anyone arrives, not as they land on the page")
+    func gettingReady() async {
+        DiscoveryStub.reset(Self.works)
+        let store = makeStore()
+        store.pageAppears(.home, for: anna, isShown: false)
+        await store.refresh(.home)?.value
+        DiscoveryStub.reset { path, _ in (200, path == "/health" ? #"{"ok":true}"# : Self.page("Newer")) }
+        await store.refresh(.home)?.value
+        #expect(title(store, anna) == "Newer")
+
+        store.pageAppears(.home, for: anna)
+        DiscoveryStub.reset { path, _ in (200, path == "/health" ? #"{"ok":true}"# : Self.page("Newest")) }
+        await store.refresh(.home)?.value
+        #expect(title(store, anna) == "Newer")
+        store.pageLeaves(.home)
+        #expect(title(store, anna) == "Newer")
+        store.pageIsAway(.home)
+        #expect(title(store, anna) == "Newest")
+    }
+
+    @Test("the same rows again leave the page as it is")
+    func sameAgain() async {
+        DiscoveryStub.reset(Self.works)
+        let store = makeStore()
+        store.pageAppears(.home, for: anna)
+        await store.refresh(.home)?.value
+        let page = store.screenPage(.home, for: anna)
+        await store.refresh(.home)?.value
+        store.pageAppears(.home, for: anna)
+        #expect(page != nil && store.screenPage(.home, for: anna) === page)
+    }
+
+    @Test("something new on one page does not wake another")
+    func pagesStayApart() async {
+        DiscoveryStub.reset(Self.works)
+        let store = makeStore()
+        store.pageAppears(.home, for: anna)
+        await store.refresh(.home)?.value
+        nonisolated final class Flag: @unchecked Sendable { var isSet = false }
+        let woken = Flag()
+        withObservationTracking { _ = store.screenPage(.home, for: anna) } onChange: { woken.isSet = true }
+        store.pageAppears(.discover, for: anna)
+        await store.refresh(.discover)?.value
+        #expect(store.screenPage(.discover, for: anna) != nil && !woken.isSet)
+        DiscoveryStub.reset { path, _ in (200, path == "/health" ? #"{"ok":true}"# : Self.page("Newer")) }
+        await store.refresh(.home)?.value
+        store.pageAppears(.home, for: anna)
+        #expect(woken.isSet)
+    }
+
     @Test("the first rows do not push in while Home is being browsed")
     func browsing() async {
         DiscoveryStub.reset(Self.works)
