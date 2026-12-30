@@ -47,6 +47,8 @@ struct CatalogView: View {
                         .padding(.leading, leadingInset)
                         .padding(.trailing, metrics.rowInset)
                         .padding(.top, 20)
+                        // Over the light of the rows below it.
+                        .zIndex(1)
 
                         switch selectedSection {
                         case .discover:

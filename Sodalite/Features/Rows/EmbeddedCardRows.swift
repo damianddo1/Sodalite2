@@ -5,7 +5,7 @@ import SwiftUI
 /// moves its keyboard with the scroll view it finds on the page.
 struct EmbeddedCardRows: View {
     let rows: [CardRow]
-    /// Lit by the selected card. The rows themselves give off no light here.
+    /// The page behind, which the selected title lights up.
     let stage: ArtworkStage?
     /// The screen's own margins, which the rows run through.
     let safeArea: EdgeInsets
@@ -30,7 +30,7 @@ struct EmbeddedCardRows: View {
             libraryRevision: dependencies.discoveryStore.libraryRevision,
             showsBadges: dependencies.appearancePreferences.showPosterBadges,
             select: select, near: near, menu: menu, play: play, entered: entered,
-            manner: .init(isEmbedded: true, glows: false), takesFocus: false
+            manner: .init(isEmbedded: true), takesFocus: false
         )
         .frame(height: CardRowsController.height(of: rows, metrics: metrics))
         .padding(.leading, -safeArea.leading)

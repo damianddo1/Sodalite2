@@ -36,6 +36,7 @@ struct ShowAllCard: View {
             }
             .frame(width: cardSize.width, height: cardSize.height)
             .overlay(MediaFocusRing(cornerRadius: ArtworkCorner.radius, isFocused: isFocused))
+            .neutralLight(isFocused: isFocused)
 
             // Empty title and subtitle lines, the height a MediaCard's caption takes.
             if !MediaCard.captionsInside(style) {

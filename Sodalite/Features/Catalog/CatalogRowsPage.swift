@@ -30,7 +30,7 @@ struct CatalogRowsPage: View {
                     guard let kind = CatalogRows.Titles(rawValue: row.id)?.row else { return }
                     Task { await viewModel.loadMore(row: kind) }
                 },
-                manner: .init(glows: false, clips: true), takesFocus: false
+                manner: .init(clips: true), takesFocus: false
             )
             .ignoresSafeArea(edges: [.horizontal, .bottom])
         }

@@ -49,7 +49,7 @@ struct HelpMePickView: View {
     var body: some View {
         ZStack(alignment: .topLeading) {
             switch step {
-            case .kind: kindStep
+            case .kind: kindStep.artworkGlowLayer().environment(\.artworkStage, stage)
             case .moods: moodStep
             case .time: timeStep
             case .picks: picksPage
@@ -137,6 +137,7 @@ struct HelpMePickView: View {
             .background { RoundedRectangle(cornerRadius: 28).fill(.white.opacity(isFocused ? 0.16 : 0)) }
             .appGlass(in: RoundedRectangle(cornerRadius: 28), shade: 0.12)
             .overlay(MediaFocusRing(cornerRadius: 28, isFocused: isFocused))
+            .neutralLight(isFocused: isFocused)
             .accessibilityElement(children: .combine)
         }
     }

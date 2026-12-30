@@ -142,3 +142,159 @@ struct ArtworkCostTests {
     }
 }
 #endif
+
+#if os(tvOS)
+/// The glow list: every card that can be selected, and the light it gives off. A new kind of card has to
+/// be put on it, or the first test here fails.
+struct GlowListTests {
+    nonisolated enum Light: Equatable {
+        /// Its artwork's, or the neutral one where that is missing or does not load.
+        case artwork
+        /// The neutral one, always.
+        case neutral
+        case none(String)
+    }
+
+    /// Cards SwiftUI draws, by the file with their focus ring.
+    nonisolated static let cards: [String: Light] = [
+        "Components/ArtworkTile.swift": .artwork,
+        "Components/MediaCard.swift": .artwork,
+        "Components/SeerrMediaCard.swift": .artwork,
+        "Features/Catalog/CatalogProviderRow.swift": .artwork,
+        "Features/Detail/CastCrewRow.swift": .artwork,
+        "Features/Detail/EpisodeRowComponents.swift": .artwork,
+        "Features/Home/UpcomingRow.swift": .artwork,
+        "Components/ShowAllCard.swift": .neutral,
+        "Features/Discovery/HelpMePickView.swift": .neutral,
+        "Features/Discovery/PageEntryTile.swift": .neutral,
+        "Components/MediaCastRow.swift": .none("round portraits on title pages; Search draws its own"),
+        "Features/Catalog/CatalogCollectionView.swift": .none("a banner as wide as the page"),
+        "Features/Catalog/SeerrEpisodeCard.swift": .none("episodes of a title that is not in the library"),
+        "Features/Detail/TrailersAndExtrasRow.swift": .none("YouTube trailers, not on Apple TV; the server's are media cards"),
+        "Features/Library/PlaceholderCard.swift": .none("stands in only until the card has loaded"),
+        "Features/LiveTV/LiveProgramsView.swift": .none("Live TV has no light"),
+        "Features/Settings/SettingsPages.swift": .none("a button, not a card"),
+    ]
+
+    /// Pages with a layer for the light. The native rows bring their own.
+    nonisolated static let pages = [
+        "Features/Detail/TitlePage.swift", "Features/Discovery/DiscoveryGridView.swift",
+        "Features/Discovery/HelpMePickView.swift", "Features/Library/FilteredGridView.swift",
+        "Features/Rows/CardRowsPage.swift",
+    ]
+
+    @Test("every card with a focus ring is on the list")
+    func listIsComplete() throws {
+        let app = Self.app.standardizedFileURL.path + "/"
+        let files = try #require(FileManager.default.enumerator(at: Self.app, includingPropertiesForKeys: nil))
+        var ringed: Set<String> = []
+        for case let file as URL in files where file.pathExtension == "swift" {
+            guard try String(contentsOf: file, encoding: .utf8).contains("MediaFocusRing(") else { continue }
+            ringed.insert(file.standardizedFileURL.path.replacingOccurrences(of: app, with: ""))
+        }
+        #expect(ringed == Set(Self.cards.keys))
+    }
+
+    @Test("a card gives off the light the list says", arguments: Self.cards.keys.sorted())
+    func cardsAreLit(file: String) throws {
+        let source = try Self.source(file)
+        #expect(source.contains(".artworkLight(") == (Self.cards[file] == .artwork))
+        #expect(source.contains(".neutralLight(") == (Self.cards[file] == .neutral))
+    }
+
+    @Test("a page that lights its cards has a layer for it", arguments: Self.pages)
+    func pagesHaveALayer(file: String) throws {
+        let source = try Self.source(file)
+        #expect(source.contains(".artworkGlowLayer()"))
+        #expect(source.contains(".environment(\\.artworkStage, "))
+    }
+
+    private static let app = URL(fileURLWithPath: #filePath)
+        .deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Sodalite")
+
+    private static func source(_ file: String) throws -> String {
+        try String(contentsOf: app.appendingPathComponent(file), encoding: .utf8)
+    }
+}
+
+/// The light of a card that has no artwork, or whose artwork does not come.
+@MainActor
+struct NeutralLightTests {
+    private let card = CGSize(width: 208, height: 312)
+
+    /// How much light there is, from 0 to 1, `x` and `y` points from the middle of the card.
+    private func strength(_ image: CGImage, x: CGFloat, y: CGFloat) throws -> CGFloat {
+        let width = image.width, height = image.height
+        var pixels = [UInt8](repeating: 0, count: width * height * 4)
+        let context = try #require(CGContext(
+            data: &pixels, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+            space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+        let column = width / 2 + Int(x / 8), line = height / 2 + Int(y / 8)
+        return CGFloat(pixels[(line * width + column) * 4 + 3]) / 255
+    }
+
+    @Test("it shines around the card, not through it, and ends before its edge")
+    func shinesAround() throws {
+        let glow = try #require(ArtworkGlow.glow(of: nil, card: card, light: .neutral))
+        #expect(try strength(glow, x: 0, y: 0) == 0)
+        // Nor where the card reaches once it is selected.
+        #expect(try strength(glow, x: 104, y: 0) == 0)
+        #expect(try strength(glow, x: 0, y: 164) == 0)
+        let near = try strength(glow, x: 124, y: 0), far = try strength(glow, x: 244, y: 0)
+        #expect(near > far && far > 0)
+        #expect(try strength(glow, x: 104 + ArtworkGlow.reach - 16, y: 0) < 0.02)
+    }
+
+    @Test("it leaves room for the card as large as it gets", arguments: [150, 208, 270, 430, 640] as [CGFloat])
+    func roomForTheLift(width: CGFloat) {
+        #expect(abs(ArtworkGlow.selectedScale(width: width) - FocusResponse.card.lifted(width: width).scale) < 0.001)
+    }
+
+    @Test("a portrait's light is round")
+    func roundIsRound() throws {
+        let size = CGSize(width: 200, height: 200)
+        let round = try #require(ArtworkGlow.glow(of: nil, card: size, light: .neutral, isRound: true))
+        let square = try #require(ArtworkGlow.glow(of: nil, card: size, light: .neutral))
+        #expect(try strength(round, x: 128, y: 128) < strength(square, x: 128, y: 128))
+    }
+
+    @Test("a card without artwork has it, and the next one of its size has it at once")
+    func withoutArtwork() async throws {
+        let size = CGSize(width: 211, height: 317)
+        #expect(ArtworkReadings.known([], card: size) == nil)
+        let reading = try #require(await ArtworkReadings.light(of: [], card: size))
+        #expect(reading.light == .neutral && reading.glow != nil)
+        #expect(ArtworkReadings.known([], card: size)?.glow === reading.glow)
+    }
+
+    @Test("a card whose artwork does not come has it too")
+    func failedArtwork() async throws {
+        let missing = try #require(URL(string: "http://a.lan/missing.jpg"))
+        let reading = try #require(await ArtworkReadings.light(of: [missing], card: card))
+        #expect(reading.light == .neutral && reading.glow != nil)
+        // Not remembered as that picture's: it may still come.
+        #expect(ArtworkReadings.known([missing], card: card) == nil)
+    }
+
+    @Test("a card that was left gets none")
+    func leftCard() async {
+        let task = Task { await ArtworkReadings.light(of: [], card: CGSize(width: 97, height: 89)) }
+        task.cancel()
+        #expect(await task.value == nil)
+    }
+
+    @Test("a tile without artwork leaves nothing behind the rows")
+    func tileClearsThePage() {
+        let stage = ArtworkStage(), title = UUID(), tile = UUID()
+        stage.select(title)
+        stage.light(title, reading: ArtworkReading(light: .neutral, glow: nil),
+                    source: ArtworkSource(URL(string: "http://a.lan/a.jpg")), size: card, frame: .zero)
+        #expect(stage.selection != nil)
+        stage.deselect(title)
+        stage.select(tile)
+        stage.light(tile, reading: ArtworkReading(light: .neutral, glow: nil), source: ArtworkSource(), size: card, frame: .zero)
+        #expect(stage.selection == nil)
+    }
+}
+#endif

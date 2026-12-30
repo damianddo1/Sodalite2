@@ -27,8 +27,6 @@ final class CardRowsController: UIViewController, UIScrollViewDelegate, UIGestur
     struct Manner {
         /// Stands in a scroll view that belongs to someone else, as tall as all its rows.
         var isEmbedded = false
-        /// Whether the selected card gives off light behind the rows.
-        var glows = true
         /// Something stands above the rows that they must not slide over.
         var clips = false
     }
@@ -40,6 +38,8 @@ final class CardRowsController: UIViewController, UIScrollViewDelegate, UIGestur
     private let scroll = UIScrollView()
     private let page = UIView()
     private let glow = RowGlow()
+    /// The light of the tiles above the rows, which SwiftUI draws.
+    let headerStage = ArtworkStage()
     private let header = UIHostingController(rootView: AnyView(EmptyView()))
     private let status = UIHostingController(rootView: AnyView(EmptyView()))
     private var showsStatus = false
@@ -91,7 +91,8 @@ final class CardRowsController: UIViewController, UIScrollViewDelegate, UIGestur
             view.addSubview(scroll)
             scroll.addSubview(page)
         }
-        page.addSubview(glow)
+        // Rows cut off at an edge would cut the light off with them.
+        if manner.clips { view.insertSubview(glow, belowSubview: scroll) } else { page.addSubview(glow) }
         let play = UITapGestureRecognizer(target: self, action: #selector(playPressed))
         play.allowedPressTypes = [NSNumber(value: UIPress.PressType.playPause.rawValue)]
         play.delegate = self
@@ -272,19 +273,22 @@ final class CardRowsController: UIViewController, UIScrollViewDelegate, UIGestur
 
     /// The page's light, once the card has kept the focus for a moment, exactly as `ArtworkLightSource`.
     private func follow(_ card: RowCard, at index: Int, in row: CardRowView) {
-        guard !card.pictures.isEmpty, !card.kind.isPerson else { return }
-        let id = UUID()
-        lit = id
-        stage?.select(id)
+        let id = UUID(), isRound = card.kind.isPerson
+        // The page behind follows titles only. A portrait or a card without artwork leaves it alone.
+        let lightsPage = !card.pictures.isEmpty && !isRound
+        if lightsPage {
+            lit = id
+            stage?.select(id)
+        }
         lighting = Task { [weak self, weak row] in
             try? await Task.sleep(for: ArtworkLightTiming.rest)
-            guard !Task.isCancelled, let manner = self?.manner, let size = row?.cell(at: index)?.pictureFrame.size else { return }
-            let lit = manner.glows ? size : nil
-            var reading = card.pictures.lazy.compactMap { ArtworkReadings.known($0, card: lit) }.first
-            if reading == nil { reading = await ArtworkReadings.reading(of: card.pictures, card: lit) }
+            guard !Task.isCancelled, let size = row?.cell(at: index)?.pictureFrame.size else { return }
+            var reading = ArtworkReadings.known(card.pictures, card: size, isRound: isRound)
+            if reading == nil { reading = await ArtworkReadings.light(of: card.pictures, card: size, isRound: isRound) }
             guard let reading, !Task.isCancelled, let self, let row, let cell = row.cell(at: index) else { return }
             cell.wear(reading.light)
-            if manner.glows, let image = reading.glow { glow.light(image, card: size, at: index, in: row) }
+            if let image = reading.glow { glow.light(image, card: size, at: index, in: row) }
+            guard lightsPage else { return }
             // The page's own backdrop. The glow is drawn here, so the stage gets none.
             stage?.light(
                 id, reading: ArtworkReading(light: reading.light, glow: nil),
@@ -356,6 +360,7 @@ final class CardRowsController: UIViewController, UIScrollViewDelegate, UIGestur
         // Going up into a tall header, the focus engine is still scrolling when `scrollToTop` starts, and
         // the two together would take the page past its top.
         if offset < 0 { scrollView.contentOffset.y = top }
+        if manner.clips { glow.follow() }
         actions.scrolled(max(offset, 0))
     }
 
@@ -749,9 +754,10 @@ private final class RowGlow: UIView {
         }
     }
 
-    func follow(_ row: CardRowView) {
+    /// `nil` where the whole page moved, and the glow does not stand on it.
+    func follow(_ row: CardRowView? = nil) {
         for glow in [lit, fading] {
-            if let glow, glow.row === row { place(glow) }
+            if let glow, row == nil || glow.row === row { place(glow) }
         }
     }
 

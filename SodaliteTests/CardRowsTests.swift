@@ -279,7 +279,7 @@ struct CatalogAndSearchRowsTests {
         let person = RowCard(id: "p", kind: .person(initials: "A"), title: "A", subtitle: "B")
         let rows = [row("a"), CardRow(id: "people", title: "People", cards: [person])]
         let page = CardRowsController(
-            stage: nil, actions: .init(auth: { ImageAuth(bases: []) }), manner: .init(isEmbedded: true, glows: false))
+            stage: nil, actions: .init(auth: { ImageAuth(bases: []) }), manner: .init(isEmbedded: true))
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 1920, height: 1080))
         window.rootViewController = page
         window.isHidden = false

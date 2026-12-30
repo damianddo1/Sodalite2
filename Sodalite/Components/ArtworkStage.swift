@@ -15,6 +15,9 @@ struct ArtworkSource {
         self.item = item
         self.backdropURL = backdropURL
     }
+
+    /// Nothing for the page behind it to show.
+    var isEmpty: Bool { urls.isEmpty && item == nil && backdropURL == nil }
 }
 
 extension View {
@@ -26,6 +29,17 @@ extension View {
     func artworkLight(_ source: ArtworkSource, isFocused: Bool) -> some View {
         #if os(tvOS)
         modifier(ArtworkLightSource(source: source, isFocused: isFocused))
+        #else
+        self
+        #endif
+    }
+
+    /// The soft neutral light of a tile that never has artwork, such as Show All. The page behind it
+    /// stays as it is, and the tile gets no edge.
+    @ViewBuilder
+    func neutralLight(isFocused: Bool) -> some View {
+        #if os(tvOS)
+        modifier(ArtworkLightSource(source: ArtworkSource(), isFocused: isFocused, hasEdge: false))
         #else
         self
         #endif
@@ -94,7 +108,7 @@ final class ArtworkStage {
     /// The selected card's artwork has been read. Late answers, for a card already left, are dropped.
     func light(_ card: UUID, reading: ArtworkReading, source: ArtworkSource, size: CGSize, frame: CGRect) {
         guard selectedCard == card else { return }
-        selection = Selection(card: card, source: source, light: reading.light)
+        selection = source.isEmpty ? nil : Selection(card: card, source: source, light: reading.light)
         guard let image = reading.glow else { return }
         for glow in glows where glow.id != card { glow.isOn = false }
         // One glow and the one it takes over from: each covers most of the screen.
@@ -152,6 +166,7 @@ enum ArtworkLightTiming {
 private struct ArtworkLightSource: ViewModifier {
     let source: ArtworkSource
     let isFocused: Bool
+    var hasEdge = true
 
     /// Holds the frame without redrawing anything for it: a scroll reports here on every frame.
     private final class FrameBox {
@@ -172,9 +187,11 @@ private struct ArtworkLightSource: ViewModifier {
             // The faint edge every picture has. One plain colour: a gradient edge has to be painted by
             // the processor for every card a scroll brings in.
             .overlay {
-                RoundedRectangle(cornerRadius: ArtworkCorner.radius)
-                    .strokeBorder(.white.opacity(0.12), lineWidth: 1)
-                    .allowsHitTesting(false)
+                if hasEdge {
+                    RoundedRectangle(cornerRadius: ArtworkCorner.radius)
+                        .strokeBorder(.white.opacity(0.12), lineWidth: 1)
+                        .allowsHitTesting(false)
+                }
             }
             .environment(\.artworkLight, light)
             .onGeometryChange(for: CGSize.self) { $0.size } action: { box.size = $0 }
@@ -209,10 +226,8 @@ private struct ArtworkLightSource: ViewModifier {
         guard !Task.isCancelled else { return }
         tracks = true
         let card = stage == nil ? nil : box.size
-        var reading = source.urls.lazy.compactMap { ArtworkReadings.known($0, card: card) }.first
-        if reading == nil {
-            reading = await ArtworkReadings.reading(of: source.urls, card: card)
-        }
+        var reading = ArtworkReadings.known(source.urls, card: card)
+        if reading == nil { reading = await ArtworkReadings.light(of: source.urls, card: card) }
         guard let reading, !Task.isCancelled else { return }
         withAnimation(.easeOut(duration: 0.3)) { light = reading.light }
         stage?.light(id, reading: reading, source: source, size: box.size, frame: box.frame)

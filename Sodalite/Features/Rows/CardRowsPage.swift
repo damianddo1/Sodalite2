@@ -336,7 +336,10 @@ struct CardRowsHost<Header: View>: View {
             if context.coordinator.look != look {
                 context.coordinator.look = look
                 controller.set(
-                    header: AnyView(host.header.environment(\.self, environment)),
+                    header: AnyView(host.header
+                        .artworkGlowLayer()
+                        .environment(\.artworkStage, controller.headerStage)
+                        .environment(\.self, environment)),
                     status: host.status.map { AnyView($0.environment(\.self, environment)) })
             }
             controller.set(rows: host.rows, metrics: host.metrics, style: host.style)
