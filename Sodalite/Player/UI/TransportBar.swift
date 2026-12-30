@@ -70,9 +70,9 @@ struct TransportBar: View {
     #if os(tvOS)
     private var bar: some View {
         VStack(spacing: 0) {
-            if viewModel.isSeekBrowsing {
-                scrubPreviewArea
-            } else {
+            ZStack(alignment: .bottom) {
+                // Stays in place, unseen, behind the thumbnails: building the glass again on Select
+                // would hold up the seek it asks for.
                 HStack(alignment: .bottom, spacing: 16) {
                     PlayerBarTitle(item: viewModel.item, spoilerPolicy: viewModel.spoilerPolicy)
                     Spacer(minLength: 40)
@@ -80,6 +80,9 @@ struct TransportBar: View {
                     buttons
                 }
                 .padding(.bottom, PlayerBarMetrics.titleGap)
+                .opacity(viewModel.isSeekBrowsing ? 0 : 1)
+                .accessibilityHidden(viewModel.isSeekBrowsing)
+                if viewModel.isSeekBrowsing { scrubPreviewArea }
             }
 
             PlayerBarTrack(viewModel: viewModel)

@@ -901,8 +901,7 @@ private extension PlayerOverlayView {
                             .fontWeight(.semibold)
                             .foregroundStyle(.white)
                             // Films and episodes have no dark fade up here, so a snowy scene needs this.
-                            .shadow(color: .black.opacity(linesUpWithBar ? 0.6 : 0), radius: 3, y: 1)
-                            .shadow(color: .black.opacity(linesUpWithBar ? 0.45 : 0), radius: 14)
+                            .shadow(color: .black.opacity(linesUpWithBar ? 0.7 : 0), radius: 6, y: 1)
                             .opacity(controlsOverlayVisible ? 1 : 0)
                             .animation(controlsOverlayVisible
                                        ? .easeInOut(duration: 0.3)

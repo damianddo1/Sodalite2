@@ -407,7 +407,8 @@ extension PlayerViewModel {
         isScrubbing = false
         scrubPreview.clear()
         openSkipBackSubtitlesIfNeeded(targetTime: targetTime)
-        Task {
+        // Immediate, or the seek waits until the controls have been drawn again for the state above.
+        Task.immediate {
             await player.seek(to: targetTime)
             if resumes {
                 // Seeking again before this landed: stay paused, and let Back do the resuming.

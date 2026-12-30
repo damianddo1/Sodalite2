@@ -57,8 +57,9 @@ struct PlayerBarTitle: View {
                 .tracking(-1.3)
                 .foregroundStyle(.white)
         }
+        // No shadow here or on the times: the dark fade behind them does that job, and every shadow
+        // is another pass over the moving video.
         .lineLimit(1)
-        .shadow(color: .black.opacity(0.45), radius: 8, y: 2)
     }
 }
 
@@ -84,8 +85,13 @@ struct PlayerBarTrack: View {
                 Rectangle()
                     .fill(fill(isBrowsing: browse != nil))
                     .frame(width: played)
-                    .shadow(color: (browse == nil ? viewModel.artworkLight.one.color : Color.Theme.nexusOrange)
-                        .opacity(isActive ? 0.75 : 0), radius: 13)
+                // The glow past the played part, drawn: a real one is blurred again on every tick.
+                LinearGradient(colors: [
+                    (browse == nil ? viewModel.artworkLight.one.color : Color.Theme.nexusOrange).opacity(0.5), .clear,
+                ], startPoint: .leading, endPoint: .trailing)
+                    .frame(width: 26)
+                    .offset(x: played)
+                    .opacity(isActive ? 1 : 0)
                 if viewModel.preferences.showChapterMarks, duration > 0 {
                     ForEach(viewModel.chapters.indices.dropFirst(), id: \.self) { index in
                         let mark = viewModel.chapters[index].startSeconds / duration
@@ -145,7 +151,6 @@ struct PlayerBarTimes: View {
         .monospacedDigit()
         .lineLimit(1)
         .foregroundStyle(.white.opacity(0.85))
-        .shadow(color: .black.opacity(0.45), radius: 6, y: 1)
     }
 
     private var elapsed: String {
@@ -189,7 +194,9 @@ struct PlayerBarButtonRow: View {
         row { button in
             icon(button)
                 .overlay { if focus == button { rim(button) } }
-                .overlay(alignment: .bottom) { name(button) }
+                .overlay(alignment: .bottom) {
+                    if focus == button, button != .skipSegmentButton, !isMenuOpen { name(button) }
+                }
         }
         .background {
             // No spacing: the pieces must never run into each other.
@@ -199,7 +206,10 @@ struct PlayerBarButtonRow: View {
             .accessibilityHidden(true)
         }
         .background {
-            row { button in icon(button).hidden().background { glow(button) } }
+            row { button in
+                icon(button).hidden()
+                    .background { if focus == button, button != .skipSegmentButton { glow(button) } }
+            }
                 .accessibilityHidden(true)
         }
         .fixedSize()
@@ -281,7 +291,7 @@ struct PlayerBarButtonRow: View {
             .shadow(color: .black.opacity(0.8), radius: 5, y: 2)
             .fixedSize()
             .padding(.bottom, PlayerBarMetrics.button + 12)
-            .opacity(focus == button && button != .skipSegmentButton && !isMenuOpen ? 1 : 0)
+            .transition(.opacity)
             .accessibilityHidden(true)
     }
 
@@ -323,7 +333,8 @@ struct PlayerBarButtonRow: View {
             .init(color: .clear, location: 1),
         ])
         .padding(-32)
-        .opacity(focus == button && button != .skipSegmentButton ? 0.8 : 0)
+        .opacity(0.8)
+        .transition(.opacity)
     }
 }
 #endif
