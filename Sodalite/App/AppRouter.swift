@@ -285,6 +285,13 @@ struct AppRouter: View {
         .task(id: PendingContinueWatching(requested: appState.requestContinueWatching, held: repromptHolds)) {
             await resolveContinueWatchingRequest()
         }
+        #if os(tvOS)
+        .task(id: appState.isAuthenticated) {
+            guard PlayerTestMode.isOn, appState.isAuthenticated, let user = appState.activeUser else { return }
+            await PlayerTestLookup.run(library: dependencies.jellyfinLibraryService,
+                                       items: dependencies.jellyfinItemService, userID: user.id)
+        }
+        #endif
         // A switch to a server this device holds no resumable session for (Sodalite#74). Nothing was
         // switched, so the current session stands: offer that server's profiles (and the sign-in behind
         // "Add another profile") and let the pick do the switching.

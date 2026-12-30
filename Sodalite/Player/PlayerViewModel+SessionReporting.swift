@@ -5,7 +5,7 @@ extension PlayerViewModel {
 
     /// Sodalite#81: every position the server would get also lands in the manifest, online or not.
     func recordLocalProgress(positionTicks: Int64, played: Bool) {
-        guard let local = localDownload, let store = downloadStore, positionTicks > 0 || played else { return }
+        guard !PlayerTestMode.isOn, let local = localDownload, let store = downloadStore, positionTicks > 0 || played else { return }
         let now = Date()
         try? store.update(itemID: local.id) {
             $0.progress.positionTicks = played ? 0 : positionTicks

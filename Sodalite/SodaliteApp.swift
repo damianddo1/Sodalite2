@@ -115,6 +115,10 @@ struct SodaliteApp: App {
             LogTap.shared.note(line)
         }
         LogTap.shared.note(LogTap.environmentLine)
+        #if os(tvOS)
+        // Says at launch that the option took, so a script can check it before anything plays.
+        if PlayerTestMode.isOn { PlayerTestLog.shared.note("ready") }
+        #endif
 
         // Same door for the Top Shelf code the app runs itself (the pre-render pass). What the extension
         // logged in its own process comes in from a file, on every activation, because the shelf runs

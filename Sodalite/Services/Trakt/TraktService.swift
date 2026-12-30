@@ -209,7 +209,7 @@ final class TraktService {
 
     /// Starts a sync unless one ran within `syncInterval` or one is running.
     func sync(force: Bool = false, ignoringInterval: Bool = false) {
-        guard client != nil, let session else { return }
+        guard !PlayerTestMode.isOn, client != nil, let session else { return }
         guard syncTask == nil else {
             if force || ignoringInterval { syncAgain = true }
             return
@@ -736,7 +736,7 @@ final class TraktService {
     /// One playback event. Live TV and items Trakt cannot identify are skipped. Failures only log:
     /// a scrobble that did not land must never disturb playback.
     func scrobble(_ action: TraktEndpoint.ScrobbleAction, item: JellyfinItem, positionTicks: Int64) {
-        guard let client, session?.options.scrobble == true,
+        guard !PlayerTestMode.isOn, let client, session?.options.scrobble == true,
               let runtime = item.runTimeTicks, runtime > 0 else { return }
         let progress = min(100, max(0, Double(positionTicks) / Double(runtime) * 100))
         Task {
