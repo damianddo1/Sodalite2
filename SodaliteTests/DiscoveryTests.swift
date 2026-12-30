@@ -342,10 +342,13 @@ struct DiscoveryStoreTests {
         store.pageAppears(.discover, for: anna)
         await store.refresh(.discover)?.value
         #expect(store.screenPage(.discover, for: anna) != nil && !woken.isSet)
+        let before = store.screenPage(.home, for: anna)?.id
         DiscoveryStub.reset { path, _ in (200, path == "/health" ? #"{"ok":true}"# : Self.page("Newer")) }
         await store.refresh(.home)?.value
         store.pageAppears(.home, for: anna)
         #expect(woken.isSet)
+        // What the library knows is asked for by this.
+        #expect(store.screenPage(.home, for: anna)?.id != before)
     }
 
     @Test("the first rows do not push in while Home is being browsed")

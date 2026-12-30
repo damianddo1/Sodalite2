@@ -52,7 +52,8 @@ struct HomeRowsPage<Hero: View>: View, Equatable {
                     posterWidth: LayoutMetrics.tv.posterSize.width, scale: scale, theme: theme),
                 look: AnyHashable([look, AnyHashable(height)]), header: hero, status: notice, stage: stage,
                 safeArea: geometry.safeAreaInsets,
-                libraryRevision: dependencies.discoveryStore.libraryRevision,
+                libraryRevision: AnyHashable(
+                    [AnyHashable(dependencies.discoveryStore.libraryRevision), AnyHashable(discoveryPage?.id)]),
                 showsBadges: dependencies.appearancePreferences.showPosterBadges,
                 select: select, near: lookUp, menu: menu, play: play,
                 isInRows: { dependencies.discoveryStore.isBrowsingHome = $0 },

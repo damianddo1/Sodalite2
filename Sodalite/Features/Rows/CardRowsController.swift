@@ -494,7 +494,7 @@ final class CardRowView: UIView, UICollectionViewDataSource, UICollectionViewDel
     required init?(coder: NSCoder) { fatalError() }
 
     private var cardHeight: CGFloat { Self.cardHeight(of: row, metrics: metrics) }
-    private var titleHeight: CGFloat { Self.titleFont(row).lineHeight.rounded(.up) }
+    private var titleHeight: CGFloat { Self.titleHeight(row) }
     var height: CGFloat { Self.height(of: row, metrics: metrics) }
 
     private static func cardHeight(of row: CardRow, metrics: CardRowsMetrics) -> CGFloat {
@@ -503,8 +503,12 @@ final class CardRowView: UIView, UICollectionViewDataSource, UICollectionViewDel
     }
 
     static func height(of row: CardRow, metrics: CardRowsMetrics) -> CGFloat {
-        titleFont(row).lineHeight.rounded(.up) + CardRowsMetrics.titleGap + cardHeight(of: row, metrics: metrics)
+        titleHeight(row) + CardRowsMetrics.titleGap + cardHeight(of: row, metrics: metrics)
             + 2 * metrics.vertical
+    }
+
+    private static func titleHeight(_ row: CardRow) -> CGFloat {
+        row.heading == .large ? CardCell.largeRowTitleHeight : CardCell.rowTitleFont.lineHeight.rounded(.up)
     }
 
     private static func titleFont(_ row: CardRow) -> UIFont {

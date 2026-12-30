@@ -175,6 +175,8 @@ final class DiscoveryShelf: Identifiable {
 /// A page as it is on screen. It stays as it is until the page is next shown.
 @MainActor
 final class DiscoveryScreenPage {
+    /// New contents know nothing yet of what the library has on their titles, so it is asked again.
+    nonisolated let id = UUID()
     let page: DiscoveryPage
     let hero: DiscoveryShelf
     let rows: [DiscoveryShelf]

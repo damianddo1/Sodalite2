@@ -524,7 +524,7 @@ struct HomeView: View {
                 cover: cover,
                 isPlayable: { entries[$0.id]?.item.isInLibrary ?? false }
             )
-            .task(id: dependencies.discoveryStore.libraryRevision) {
+            .task(id: [AnyHashable(dependencies.discoveryStore.libraryRevision), AnyHashable(discoveryPage?.id)]) {
                 await dependencies.discoveryStore.fillIn(shelf)
             }
         } else {

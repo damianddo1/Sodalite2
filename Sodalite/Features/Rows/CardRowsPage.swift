@@ -54,7 +54,7 @@ struct CardRowsPage<Header: View>: View, Equatable {
                 style: CardPictures.Style(
                     posterWidth: LayoutMetrics.tv.posterSize.width, scale: scale, theme: theme),
                 look: look, header: header, status: status, stage: stage, safeArea: geometry.safeAreaInsets,
-                libraryRevision: dependencies.discoveryStore.libraryRevision,
+                libraryRevision: AnyHashable([AnyHashable(dependencies.discoveryStore.libraryRevision), AnyHashable(pageID)]),
                 showsBadges: dependencies.appearancePreferences.showPosterBadges,
                 select: select, near: lookUp, menu: menu
             )
@@ -71,6 +71,8 @@ struct CardRowsPage<Header: View>: View, Equatable {
     }
 
     // MARK: - Contents
+
+    private var pageID: UUID? { if case .service(let page) = source { page.id } else { nil } }
 
     private static var showAllID: String { "showAll" }
     private static var genresID: String { "genres" }
@@ -258,7 +260,8 @@ struct CardRowsHost<Header: View>: View {
     let status: AnyView?
     let stage: ArtworkStage?
     let safeArea: EdgeInsets
-    let libraryRevision: Int
+    /// Moves on when what the library knows about the cards has to be asked for again.
+    let libraryRevision: AnyHashable
     let showsBadges: Bool
     let select: (CardRow, RowCard) -> Void
     let near: (CardRow) -> Void
@@ -301,7 +304,7 @@ struct CardRowsHost<Header: View>: View {
             }
         }
 
-        private var library: AnyHashable { AnyHashable([host.libraryRevision, host.showsBadges ? 1 : 0]) }
+        private var library: AnyHashable { AnyHashable([host.libraryRevision, AnyHashable(host.showsBadges)]) }
 
         func makeCoordinator() -> Coordinator { Coordinator(toTop: toTop, focus: focus, library: library) }
 

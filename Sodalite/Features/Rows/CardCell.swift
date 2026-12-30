@@ -10,7 +10,7 @@ final class CardCell: UICollectionViewCell {
     static func captionHeight(of card: RowCard) -> CGFloat {
         guard card.kind.hasCaption else { return 0 }
         guard card.kind.isPerson else { return twoLines }
-        let name = CardRowsMetrics.captionGap + nameFont.lineHeight.rounded(.up)
+        let name = CardRowsMetrics.captionGap + nameHeight
         return card.subtitle.isEmpty ? name : name + CardRowsMetrics.captionSpacing + roleHeight(card.subtitle)
     }
 
@@ -18,14 +18,21 @@ final class CardCell: UICollectionViewCell {
         + CardRowsMetrics.captionSpacing + subtitleFont.lineHeight.rounded(.up)
 
     private static func roleHeight(_ role: String) -> CGFloat {
-        func height(_ text: String) -> CGFloat {
-            (text as NSString).boundingRect(
-                with: CGSize(width: CardRowsMetrics.person.width, height: .greatestFiniteMagnitude),
-                options: [.usesLineFragmentOrigin, .usesFontLeading], attributes: [.font: roleFont], context: nil
-            ).height.rounded(.up)
-        }
-        return min(height(role), height("A\nA"))
+        let width = (role as NSString).size(withAttributes: [.font: roleFont]).width
+        return width > CardRowsMetrics.person.width ? twoRoleLines : oneRoleLine
     }
+
+    /// The system's text styles stand on taller lines on some Apple TVs than their fonts say, so
+    /// SwiftUI is asked for theirs.
+    private static func height(of text: Text) -> CGFloat {
+        UIHostingController(rootView: text.fixedSize()).sizeThatFits(in: UIView.layoutFittingExpandedSize)
+            .height.rounded(.up)
+    }
+
+    static let largeRowTitleHeight = height(of: Text(verbatim: "A").font(.title3).fontWeight(.semibold))
+    private static let nameHeight = height(of: Text(verbatim: "A").font(.caption))
+    private static let oneRoleLine = height(of: Text(verbatim: "A").font(.caption2))
+    private static let twoRoleLines = height(of: Text(verbatim: "A\nA").font(.caption2))
 
     static let titleFont = font(size: 25, weight: AppType.Weight.control)
     static let subtitleFont = font(size: 22, weight: AppType.Weight.body)
@@ -166,7 +173,7 @@ final class CardCell: UICollectionViewCell {
         titleLabel.isHidden = !card.kind.hasCaption
         subtitleLabel.isHidden = titleLabel.isHidden
         if !titleLabel.isHidden {
-            let top = size.height + CardRowsMetrics.captionGap, line = titleLabel.font.lineHeight.rounded(.up)
+            let top = size.height + CardRowsMetrics.captionGap, line = isPerson ? Self.nameHeight : Self.titleFont.lineHeight.rounded(.up)
             titleLabel.frame = CGRect(x: 0, y: top, width: size.width, height: line)
             subtitleLabel.frame = CGRect(
                 x: 0, y: top + line + CardRowsMetrics.captionSpacing, width: size.width,
