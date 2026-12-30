@@ -167,6 +167,8 @@ struct BrowsePage: View {
                 onOpenDownloads: dependencies.downloadStore.items.isEmpty ? nil : { appState.requestedTab = .downloads }
             )
             .frame(maxWidth: .infinity, minHeight: 500)
+            // Its button stands in the middle, not below the tiles.
+            .focusSection()
         case .idle, .loading, .loaded:
             NexusLoader(.page).frame(maxWidth: .infinity, minHeight: 500)
         }

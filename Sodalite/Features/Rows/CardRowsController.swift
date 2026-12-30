@@ -78,11 +78,16 @@ final class CardRowsController: UIViewController, UIScrollViewDelegate {
     /// What stands above the rows, and what stands in their place while there are none.
     func set(header: AnyView, status: AnyView?) {
         loadViewIfNeeded()
-        self.header.rootView = header
-        self.status.rootView = status ?? AnyView(EmptyView())
+        self.header.rootView = Self.asTallAsItNeeds(header)
+        self.status.rootView = Self.asTallAsItNeeds(status ?? AnyView(EmptyView()))
         showsStatus = status != nil
         self.status.view.isHidden = !showsStatus
         view.setNeedsLayout()
+    }
+
+    /// As in a scroll view. A view that fills its space, or an empty one, would take all it is offered.
+    private static func asTallAsItNeeds(_ view: AnyView) -> AnyView {
+        AnyView(VStack(spacing: 0) { view }.fixedSize(horizontal: false, vertical: true))
     }
 
     func set(rows new: [CardRow], metrics: CardRowsMetrics, style: CardPictures.Style) {
@@ -150,7 +155,7 @@ final class CardRowsController: UIViewController, UIScrollViewDelegate {
         let fitting = CGSize(width: inner, height: UIView.layoutFittingExpandedSize.height)
         let headerHeight = header.sizeThatFits(in: fitting).height
         header.view.frame = CGRect(x: safe.left, y: y, width: inner, height: headerHeight)
-        y += headerHeight + CardRowsMetrics.rowGap
+        if headerHeight > 0 { y += headerHeight + CardRowsMetrics.rowGap }
         if showsStatus {
             let height = status.sizeThatFits(in: fitting).height
             status.view.frame = CGRect(x: safe.left, y: y, width: inner, height: height)

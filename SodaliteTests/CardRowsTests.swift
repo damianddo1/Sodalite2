@@ -83,6 +83,29 @@ struct CardRowsControllerTests {
         page.children.first?.view.superview?.subviews.compactMap { $0 as? CardRowView } ?? []
     }
 
+    /// Discover while the service has stopped answering.
+    @Test func withoutAHeaderTheFirstRowStandsAtTheTop() {
+        let (page, window) = page([row("row0")])
+        defer { window.isHidden = true }
+        page.set(header: AnyView(EmptyView()), status: nil)
+        page.view.setNeedsLayout()
+        page.view.layoutIfNeeded()
+        #expect(views(page).first?.frame.minY == CardRowsMetrics.top)
+    }
+
+    /// The message that the server is out of reach fills the space it is given.
+    @Test func whatStandsInTheRowsPlaceIsOnScreen() throws {
+        let (page, window) = page([])
+        defer { window.isHidden = true }
+        let message = Color.clear.frame(maxWidth: .infinity, maxHeight: .infinity).frame(minHeight: 500)
+        page.set(header: AnyView(Color.clear.frame(height: 136)), status: AnyView(message))
+        page.view.setNeedsLayout()
+        page.view.layoutIfNeeded()
+        let status = try #require(page.children.last?.view)
+        #expect(!status.isHidden)
+        #expect(status.frame.height == 500)
+    }
+
     @Test func aPageOpensWithItsFirstScreenAndNothingBelowIt() {
         let (page, window) = page((0..<40).map { row("row\($0)") })
         let ready = views(page).filter(\.isReady)
