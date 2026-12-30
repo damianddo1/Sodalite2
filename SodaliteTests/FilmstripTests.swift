@@ -16,7 +16,7 @@ struct FilmstripTests {
     @Test("the pictures are one step apart, and the next press lands on the one to the right")
     func stepsApart() {
         var slots = FilmstripSlots()
-        slots.reset(to: 100, back: 10, forward: 30, duration: 7200)
+        slots.show(100, back: 10, forward: 30, duration: 7200)
         #expect(seconds(slots, 0) == 100)
         #expect(seconds(slots, 1) == 130)
         #expect(seconds(slots, -1) == 90)
@@ -24,37 +24,26 @@ struct FilmstripTests {
         #expect(slots.moments.count == 7)
     }
 
-    @Test("a step slides every picture by one and uses the last one again at the other end")
-    func slides() {
+    @Test("a step changes the moments and leaves every place where it is")
+    func staysInPlace() {
         var slots = FilmstripSlots()
-        slots.reset(to: 100, back: 10, forward: 10, duration: 7200)
-        let right = slots.slots.firstIndex { $0.offset == 1 }!
-        let (shift, wrapped) = slots.move(to: 110, back: 10, forward: 10, duration: 7200)
-        #expect(shift == 1)
-        #expect(wrapped.count == 1)
-        #expect(slots.slots[right] == .init(offset: 0, seconds: 110))
-        #expect(Set(slots.slots.map(\.offset)) == Set(-3...3))
-    }
-
-    @Test("a hold that speeds up, and a swipe, still slide only a little")
-    func neverLeaps() {
-        var slots = FilmstripSlots()
-        slots.reset(to: 1000, back: 10, forward: 10, duration: 7200)
-        #expect(slots.move(to: 1050, back: 50, forward: 50, duration: 7200).shift == 1)
-        #expect(seconds(slots, 1) == 1100)
-        #expect(slots.move(to: 3000, back: 10, forward: 10, duration: 7200).shift == 2)
-        #expect(slots.move(to: 2998, back: 10, forward: 10, duration: 7200).shift == 0)
-        #expect(seconds(slots, 0) == 2998)
-        #expect(Set(slots.slots.map(\.offset)) == Set(-3...3))
+        slots.show(100, back: 10, forward: 10, duration: 7200)
+        let places = slots.slots.map(\.offset)
+        slots.show(110, back: 10, forward: 10, duration: 7200)
+        #expect(seconds(slots, 0) == 110)
+        #expect(seconds(slots, 1) == 120)
+        slots.show(3000, back: 50, forward: 50, duration: 7200)
+        #expect(seconds(slots, -1) == 2950)
+        #expect(slots.slots.map(\.offset) == places)
     }
 
     @Test("past the beginning and the end there is nothing")
     func ends() {
         var slots = FilmstripSlots()
-        slots.reset(to: 0, back: 10, forward: 10, duration: 7200)
+        slots.show(0, back: 10, forward: 10, duration: 7200)
         #expect(seconds(slots, -1) == nil)
         #expect(seconds(slots, 1) == 10)
-        slots.reset(to: 7200, back: 10, forward: 10, duration: 7200)
+        slots.show(7200, back: 10, forward: 10, duration: 7200)
         #expect(seconds(slots, 1) == nil)
         #expect(seconds(slots, 0) == 7200)
     }

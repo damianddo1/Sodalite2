@@ -49,10 +49,8 @@ private struct FilmstripHost: UIViewRepresentable {
     }
 }
 
-/// Seven picture views that Core Animation slides; a step costs the main thread a few assignments.
+/// Seven picture views in fixed places; a step swaps their pictures and moves nothing.
 final class FilmstripUIView: UIView {
-    private static let slide: TimeInterval = 0.2
-
     private let provider: ScrubPreviewProvider
     private let pictures: FilmstripPictures
     private let dim = UIView()
@@ -85,7 +83,7 @@ final class FilmstripUIView: UIView {
             card.backgroundColor = UIColor(white: 0.13, alpha: 1)
             strip.addSubview(card)
         }
-        // The frame around the selection stays put while the pictures slide under it.
+        // The frame around the selection.
         ring.layer.borderColor = UIColor(red: 1, green: 122 / 255, blue: 34 / 255, alpha: 1).cgColor
         ring.layer.borderWidth = 5
         ring.layer.cornerRadius = 21
@@ -116,17 +114,8 @@ final class FilmstripUIView: UIView {
         if !isOpen {
             open(at: seconds, duration: duration, back: back, forward: forward)
         } else if seconds != slots.center || steps != [back, forward] {
-            let (shift, wrapped) = slots.move(to: seconds, back: back, forward: forward, duration: duration)
-            UIView.performWithoutAnimation {
-                for index in wrapped {
-                    // In from beyond the edge it comes around to.
-                    place(index, at: slots.slots[index].offset + shift)
-                    cards[index].alpha = 0
-                    cards[index].image = nil
-                    keys[index] = nil
-                }
-            }
-            slideIntoPlace(animated: shift != 0)
+            slots.show(seconds, back: back, forward: forward, duration: duration)
+            arrange()
             settle()
         }
         steps = [back, forward]
@@ -167,11 +156,11 @@ final class FilmstripUIView: UIView {
     private func open(at seconds: Double, duration: Double, back: Double, forward: Double) {
         isOpen = true
         isHidden = false
-        slots.reset(to: seconds, back: back, forward: forward, duration: duration)
+        slots.show(seconds, back: back, forward: forward, duration: duration)
         keys = keys.map { _ in nil }
         cards.forEach { $0.image = nil }
         if let aspect = provider.serverTiles?.aspect { reshape(aspect) }
-        slideIntoPlace(animated: false)
+        arrange()
         settle()
         UIView.animate(withDuration: 0.25, delay: 0, options: [.beginFromCurrentState, .curveLinear]) {
             self.dim.alpha = 0.84
@@ -185,28 +174,19 @@ final class FilmstripUIView: UIView {
         sharpen()
     }
 
-    private func place(_ index: Int, at offset: Int) {
-        let card = cards[index]
-        card.center = CGPoint(x: layout.x(offset: offset), y: layout.centerY)
-        card.transform = offset == 0 ? .identity
-            : CGAffineTransform(scaleX: FilmstripLayout.sideScale, y: FilmstripLayout.sideScale)
-    }
-
-    private func slideIntoPlace(animated: Bool) {
-        let move = {
-            for (index, slot) in self.slots.slots.enumerated() {
-                self.place(index, at: slot.offset)
-                self.cards[index].layer.zPosition = slot.offset == 0 ? 1 : 0
-                self.cards[index].alpha = slot.seconds == nil ? 0 : FilmstripLayout.opacity(offset: slot.offset)
+    /// Each picture in its place; past the beginning or the end a place is empty.
+    private func arrange() {
+        UIView.performWithoutAnimation {
+            for (index, slot) in slots.slots.enumerated() {
+                let card = cards[index]
+                card.center = CGPoint(x: layout.x(offset: slot.offset), y: layout.centerY)
+                card.transform = slot.offset == 0 ? .identity
+                    : CGAffineTransform(scaleX: FilmstripLayout.sideScale, y: FilmstripLayout.sideScale)
+                card.layer.zPosition = slot.offset == 0 ? 1 : 0
+                card.alpha = slot.seconds == nil ? 0 : FilmstripLayout.opacity(offset: slot.offset)
+                if slot.seconds == nil { card.image = nil; keys[index] = nil }
             }
         }
-        guard animated, !UIAccessibility.isReduceMotionEnabled else {
-            UIView.performWithoutAnimation(move)
-            return
-        }
-        // From wherever they are, so a hold keeps up and nothing queues.
-        UIView.animate(withDuration: Self.slide, delay: 0, options: [.beginFromCurrentState, .curveEaseOut],
-                       animations: move)
     }
 
     private func fill() {
@@ -218,9 +198,8 @@ final class FilmstripUIView: UIView {
             if let image = pictures.picture(for: key) {
                 setImage(image, on: index, fades: false)
                 keys[index] = key
-            } else if slot.offset != 0, !pictures.isClose(seconds) {
-                cards[index].image = nil
             }
+            // Until it is there, the picture before it stays: an empty place would flicker.
         }
     }
 
@@ -256,7 +235,7 @@ final class FilmstripUIView: UIView {
         guard abs(new.size.height - layout.size.height) > 4 || abs(new.size.width - layout.size.width) > 4 else { return }
         layout = new
         applyShape()
-        slideIntoPlace(animated: false)
+        arrange()
     }
 
     private func applyShape() {

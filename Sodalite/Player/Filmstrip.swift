@@ -1,8 +1,8 @@
 import CoreGraphics
 import Foundation
 
-/// Which moment each picture of the filmstrip shows. A fixed set of pictures is moved along and used
-/// again at the other end, so a long hold never builds a view.
+/// Which moment each place of the filmstrip shows. The places are fixed and only their pictures change,
+/// so the frame around the selected one never stands around a gap.
 struct FilmstripSlots: Equatable {
     /// Pictures on each side of the selected one. The last is off the screen, so it is ready early.
     static let reach = 3
@@ -10,7 +10,7 @@ struct FilmstripSlots: Equatable {
 
     struct Slot: Equatable {
         /// 0 is the selected moment, negative ones are earlier.
-        var offset: Int
+        let offset: Int
         /// Nil past the beginning or the end.
         var seconds: Double?
     }
@@ -18,42 +18,19 @@ struct FilmstripSlots: Equatable {
     private(set) var slots = (0..<count).map { Slot(offset: $0 - reach) }
     private(set) var center: Double = 0
 
-    /// Puts the strip somewhere without moving it there.
-    mutating func reset(to seconds: Double, back: Double, forward: Double, duration: Double) {
-        slots = (0..<Self.count).map { Slot(offset: $0 - Self.reach) }
+    /// Every place takes the moment that belongs there now. The pictures stay where they are.
+    mutating func show(_ seconds: Double, back: Double, forward: Double, duration: Double) {
         center = seconds
-        assign(back: back, forward: forward, duration: duration)
-    }
-
-    /// Moves on to `seconds`. Returns how far the pictures slide and which of them came around to the
-    /// other end. A swipe can cross hundreds of moments at once; the strip still slides one or two.
-    mutating func move(to seconds: Double, back: Double, forward: Double,
-                       duration: Double) -> (shift: Int, wrapped: Set<Int>) {
-        let delta = seconds - center
-        let step = delta < 0 ? back : forward
-        let shift = step > 0 ? max(-2, min(2, Int((delta / step).rounded()))) : 0
-        center = seconds
-        var wrapped: Set<Int> = []
-        for index in slots.indices {
-            slots[index].offset -= shift
-            if slots[index].offset < -Self.reach { slots[index].offset += Self.count; wrapped.insert(index) }
-            if slots[index].offset > Self.reach { slots[index].offset -= Self.count; wrapped.insert(index) }
-        }
-        assign(back: back, forward: forward, duration: duration)
-        return (shift, wrapped)
-    }
-
-    /// The moments shown, the selected one first and then outward.
-    var moments: [Double] {
-        slots.sorted { abs($0.offset) < abs($1.offset) }.compactMap(\.seconds)
-    }
-
-    private mutating func assign(back: Double, forward: Double, duration: Double) {
         for index in slots.indices {
             let offset = slots[index].offset
             let seconds = center + Double(offset) * (offset < 0 ? back : forward)
             slots[index].seconds = offset == 0 || (seconds >= 0 && seconds <= duration - 1) ? seconds : nil
         }
+    }
+
+    /// The moments shown, the selected one first and then outward.
+    var moments: [Double] {
+        slots.sorted { abs($0.offset) < abs($1.offset) }.compactMap(\.seconds)
     }
 }
 
@@ -114,9 +91,6 @@ final class FilmstripPictures {
     }
 
     func picture(for key: Int) -> CGImage? { kept[key] }
-
-    /// False while a picture for `seconds` would have to come over the network first.
-    func isClose(_ seconds: Double) -> Bool { provider.serverTiles?.isReady(seconds: seconds) ?? false }
 
     func want(_ moments: [Double]) {
         wanted = Set(moments.map(key))
