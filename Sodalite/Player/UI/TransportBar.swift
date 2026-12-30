@@ -14,9 +14,6 @@ struct TransportBar: View {
     // than passed down as scalars, so the parent PlayerOverlayView body does not re-evaluate every tick
     // while the controls are visible; only this transport bar does. (perf: observation altitude)
     let viewModel: PlayerViewModel
-    private var progress: Float { viewModel.displayedProgress }
-    private var isScrubbing: Bool { viewModel.isScrubbing }
-    private var scrubTime: String { viewModel.scrubTime }
     let controlsFocus: PlayerViewModel.ControlsFocus
     let isMenuOpen: Bool
     /// Label of the skippable segment (intro or recap) at the leftmost slot, nil when there is nothing
@@ -31,11 +28,6 @@ struct TransportBar: View {
     let episodeImageURL: (JellyfinItem) -> URL?
     /// The buttons left to right: `PlayerViewModel.barFocusOrder`, which already holds every gate.
     let controlsOrder: [PlayerViewModel.ControlsFocus]
-    /// Scrub-position preview frame; nil falls back to the time-only label.
-    let previewImage: CGImage?
-    /// The compositor-drawn preview (Dolby Vision Profile 5 / 10.0), set only while it holds the
-    /// picture for the knob's position. Takes the image's place in the same card.
-    var previewView: AetherScrubPreviewView? = nil
 
     var body: some View {
         #if os(tvOS)
@@ -48,20 +40,17 @@ struct TransportBar: View {
     #if os(tvOS)
     private var bar: some View {
         VStack(spacing: 0) {
-            ZStack(alignment: .bottom) {
-                // Stays in place, unseen, behind the thumbnails: building it again on Select
-                // would hold up the seek it asks for.
-                HStack(alignment: .bottom, spacing: 16) {
-                    PlayerBarTitle(lines: PlayerBarLines(item: viewModel.item, spoilerPolicy: viewModel.spoilerPolicy))
-                    Spacer(minLength: 40)
+            // Stays in place, unseen, under the filmstrip: building it again on Select would hold up
+            // the seek it asks for.
+            HStack(alignment: .bottom, spacing: 16) {
+                PlayerBarTitle(lines: PlayerBarLines(item: viewModel.item, spoilerPolicy: viewModel.spoilerPolicy))
+                Spacer(minLength: 40)
 
-                    buttons
-                }
-                .padding(.bottom, PlayerBarMetrics.titleGap)
-                .opacity(viewModel.isSeekBrowsing ? 0 : 1)
-                .accessibilityHidden(viewModel.isSeekBrowsing)
-                if viewModel.isSeekBrowsing { PlayerBarScope { scrubPreviewArea } }
+                buttons
             }
+            .padding(.bottom, PlayerBarMetrics.titleGap)
+            .opacity(viewModel.isSeekBrowsing ? 0 : 1)
+            .accessibilityHidden(viewModel.isSeekBrowsing)
 
             PlayerBarTrack(viewModel: viewModel)
             PlayerBarTimes(viewModel: viewModel)
@@ -76,102 +65,14 @@ struct TransportBar: View {
     }
     #endif
 
-    // MARK: - Scrub Preview
-
     private static let scrubCardWidth: CGFloat = 320
 
-    /// The card's clock, and the gap above it.
-    ///
-    /// Sodalite#151 round 2: the row holds a clock and nothing else now that the readout draws below
-    /// the track, so it is that clock's line rather than the tallest glyph that could stand beside
-    /// it. Derived either way: the 34 pt it started as was this number with the second half guessed.
-    static let cardClockSize: CGFloat = 22
-    static let cardClockSpacing: CGFloat = 6
-    static let cardClockRowHeight =
-        ceil(UIFont.systemFont(ofSize: cardClockSize, weight: .semibold).lineHeight)
-
-    /// The centred clock that stands in for the card whenever no frame has resolved for the position
-    /// under the knob, which is a moment-to-moment answer and not a property of the library.
-    static let centredClockSize: CGFloat = 56
-
-    @ViewBuilder
-    private var scrubPreviewArea: some View {
-        if let previewImage {
-            let imageHeight = Self.previewImageHeight(for: previewImage)
-            let cardHeight = imageHeight + Self.cardClockSpacing + Self.cardClockRowHeight
-            GeometryReader { geo in
-                let width = geo.size.width
-                let half = Self.scrubCardWidth / 2
-                let knobX = max(0, min(width, width * CGFloat(progress)))
-                let clampedX = max(half, min(width - half, knobX))
-                scrubPreviewCard(imageHeight: imageHeight) {
-                    Image(decorative: previewImage, scale: 1.0).resizable()
-                }
-                .position(x: clampedX, y: cardHeight / 2)
-            }
-            .frame(height: cardHeight)
-            .padding(.bottom, 12)
-            .transition(.opacity)
-        } else if let previewView {
-            let imageHeight = Self.scrubCardWidth * 9 / 16
-            let cardHeight = imageHeight + Self.cardClockSpacing + Self.cardClockRowHeight
-            GeometryReader { geo in
-                let width = geo.size.width
-                let half = Self.scrubCardWidth / 2
-                let knobX = max(0, min(width, width * CGFloat(progress)))
-                let clampedX = max(half, min(width - half, knobX))
-                scrubPreviewCard(imageHeight: imageHeight) {
-                    ScrubPreviewViewHost(view: previewView)
-                }
-                .position(x: clampedX, y: cardHeight / 2)
-            }
-            .frame(height: cardHeight)
-            .padding(.bottom, 12)
-            .transition(.opacity)
-        } else {
-            scrubClock(font: .system(size: Self.centredClockSize, weight: .medium))
-                .transition(.opacity)
-                .padding(.bottom, 16)
-        }
-    }
-
-    /// Where the knob is pointing, in two sizes depending on whether a frame stands above it.
-    ///
-    /// Sodalite#151 round 2: no readout beside it any more. A clock that comes in two sizes, in two
-    /// places, chosen by a thumbnail that may or may not have arrived yet, is a fine thing to be a
-    /// clock and the wrong thing to hang a gesture's feedback on. That lives in `timeRow` now.
-    private func scrubClock(font: Font) -> some View {
-        Text(scrubTime)
-            .font(font)
-            .monospacedDigit()
-            .foregroundStyle(.white)
-            .fixedSize()
-    }
-
-    /// Preview height at the fixed card width from the frame's own (SAR-corrected) aspect, so a
-    /// 4:3 DVD stays 4:3 instead of being stretched to 16:9. Clamped; degenerate frames use 16:9.
+    /// Live TV's preview card: its height at the fixed width from the frame's own (SAR-corrected)
+    /// aspect, so a 4:3 picture stays 4:3. Clamped; degenerate frames use 16:9.
     static func previewImageHeight(for image: CGImage) -> CGFloat {
         guard image.width > 0, image.height > 0 else { return scrubCardWidth * 9 / 16 }
         let h = scrubCardWidth * CGFloat(image.height) / CGFloat(image.width)
         return min(max(h, scrubCardWidth * 9 / 21), scrubCardWidth)
-    }
-
-    private func scrubPreviewCard<Picture: View>(imageHeight: CGFloat,
-                                                @ViewBuilder picture: () -> Picture) -> some View {
-        VStack(spacing: Self.cardClockSpacing) {
-            picture()
-                .frame(width: Self.scrubCardWidth, height: imageHeight)
-                .clipShape(RoundedRectangle(cornerRadius: 10))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 10)
-                        .strokeBorder(Color.Theme.hairline, lineWidth: 1)
-                )
-                .shadow(color: .black.opacity(0.5), radius: 12, y: 4)
-
-            let clockFont = Font.system(size: Self.cardClockSize, weight: .semibold)
-            scrubClock(font: clockFont)
-                .frame(height: Self.cardClockRowHeight)
-        }
     }
 
     /// "1×" / "1.5×", deliberately not localized (× glyph + arabic digits are universal).
@@ -290,17 +191,5 @@ struct PauseMark: View {
     }
 }
 #endif
-
-/// Hosts the engine's compositor preview view inside the scrub card.
-private struct ScrubPreviewViewHost: UIViewRepresentable {
-    let view: AetherScrubPreviewView
-
-    func makeUIView(context: Context) -> AetherScrubPreviewView {
-        view.videoGravity = .resizeAspectFill
-        return view
-    }
-
-    func updateUIView(_ uiView: AetherScrubPreviewView, context: Context) {}
-}
 
 #endif

@@ -113,24 +113,6 @@ struct SeekReadoutChromeTests {
                 == 0.8)
     }
 
-    // MARK: - What the preview card is left holding
-
-    /// The card's clock row was sized for a glyph that stood beside it, and that glyph moved below
-    /// the track. A row that still reserves the glyph's height is a gap under the frame that nothing
-    /// ever fills, so the reservation goes with it.
-    @Test func theCardClockRowIsItsOwnClockAndNothingElse() {
-        let clock = size(Text(verbatim: "01:23:45")
-            .font(.system(size: TransportBar.cardClockSize, weight: .semibold))).height
-        #expect(TransportBar.cardClockRowHeight >= clock)
-        let withGlyph = SeekReadoutMetrics.rowHeight(
-            symbol: UIImage.SymbolConfiguration(pointSize: TransportBar.cardClockSize,
-                                                weight: .semibold),
-            lineHeight: UIFont.systemFont(ofSize: TransportBar.cardClockSize,
-                                          weight: .semibold).lineHeight)
-        #expect(TransportBar.cardClockRowHeight < withGlyph,
-                "the card still reserves \(withGlyph) pt for a readout that is drawn below the track")
-    }
-
     // MARK: - The measurement both bars ask
 
     /// `SeekReadoutMetrics` is what replaced a literal per bar, and the literal went a point short on

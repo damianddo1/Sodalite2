@@ -38,6 +38,60 @@ struct SeekBrowseTests {
         #expect(isAt(vm, Self.start + 10))
     }
 
+    @Test("a single skip leaves the hidden bar hidden and shows its mark, briefly")
+    func quietSkip() async throws {
+        let vm = try makeVM()
+        vm.remoteSeekClick(direction: 1)
+        #expect(!vm.showControls)
+        #expect(vm.skipMark == SkipMark(seconds: 10, direction: 1, presses: 1, isShown: true))
+        try await Task.sleep(for: .seconds(SeekBrowse.rapidClickWindow + 0.1))
+        // A separate press adds up in the same mark; the other way starts again.
+        vm.remoteSeekClick(direction: 1)
+        #expect(vm.skipMark.seconds == 20)
+        #expect(!vm.isSeekBrowsing)
+        try await Task.sleep(for: .seconds(SeekBrowse.rapidClickWindow + 0.1))
+        vm.remoteSeekClick(direction: -1)
+        #expect(vm.skipMark.seconds == 10)
+        #expect(vm.skipMark.direction == -1)
+        try await Task.sleep(for: .seconds(1))
+        #expect(!vm.skipMark.isShown)
+        #expect(!vm.showControls)
+    }
+
+    @Test("a skip with the bar up leaves it up")
+    func skipUnderTheBar() throws {
+        let vm = try makeVM()
+        vm.showControls = true
+        vm.remoteSeekClick(direction: 1)
+        #expect(vm.showControls)
+        #expect(vm.skipMark.isShown)
+        vm.cancelScrub()
+    }
+
+    @Test("the filmstrip takes the mark away and brings the bar")
+    func browsingHidesTheMark() throws {
+        let vm = try makeVM()
+        vm.remoteSeekClick(direction: 1)
+        vm.remoteSeekClick(direction: 1)
+        #expect(!vm.skipMark.isShown)
+        #expect(vm.showControls)
+        vm.cancelScrub()
+    }
+
+    @Test("ten steps at once land where ten single ones do, also at the end")
+    func stepsAtOnce() throws {
+        let one = try makeVM(), all = try makeVM()
+        for vm in [one, all] { vm.beginSeekBrowse() }
+        for _ in 0..<10 { one.seekJumpByConfiguredInterval(direction: 1) }
+        all.seekJumpByConfiguredInterval(direction: 1, steps: 10)
+        #expect(isAt(one, Self.start + 100) && isAt(all, Self.start + 100))
+        #expect(one.seekReadout == all.seekReadout)
+        all.scrubProgress = Float(7175 / Self.duration)
+        all.seekJumpByConfiguredInterval(direction: 1, steps: 10)
+        #expect(isAt(all, Self.duration))
+        one.cancelScrub(); all.cancelScrub()
+    }
+
     @Test("a click after the first one has landed is another single jump")
     func slowClicks() async throws {
         let vm = try makeVM()

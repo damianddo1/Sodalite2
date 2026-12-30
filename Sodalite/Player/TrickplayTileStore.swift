@@ -64,6 +64,38 @@ final class TrickplayTileStore {
         return Self.crop(sheet, to: placement.crop)
     }
 
+    /// Width over height of one thumbnail.
+    var aspect: CGFloat? {
+        tileSet.info.height > 0 ? CGFloat(tileSet.info.width) / CGFloat(tileSet.info.height) : nil
+    }
+
+    /// Counts the thumbnails through the whole title, so moments that share one share a number.
+    func pictureIndex(seconds: Double) -> Int? {
+        guard tileSet.info.interval > 0, tileSet.info.thumbnailCount > 0 else { return nil }
+        return min(Int(max(0, seconds) * 1000 / Double(tileSet.info.interval)), tileSet.info.thumbnailCount - 1)
+    }
+
+    func isReady(seconds: Double) -> Bool {
+        guard let index = tileSet.tile(forSeconds: seconds)?.tileIndex else { return false }
+        return sheets.contains { $0.index == index }
+    }
+
+    /// The thumbnail at `seconds` as a small picture of its own, cut off the main thread. Skipped when
+    /// `stillWanted` says no by the time its sprite is there.
+    func picture(seconds: Double, stillWanted: () -> Bool) async -> CGImage? {
+        guard let placement = tileSet.tile(forSeconds: seconds),
+              let url = tileURL(placement.tileIndex) else { return nil }
+        let sheet: PlatformImage
+        if let cached = resident(placement.tileIndex) {
+            sheet = cached
+        } else {
+            guard let decoded = await self.sheet(placement.tileIndex, url: url) else { return nil }
+            sheet = decoded
+        }
+        guard stillWanted() else { return nil }
+        return await Self.cut(sheet, to: placement.crop)
+    }
+
     /// Fetches every sprite's bytes after `delay`, nearest `position()` first, one at a time so it
     /// stays out of the way of the stream beside it. Stops at `byteBudget`.
     func prefetch(after delay: Duration = .seconds(3), position: @escaping () -> Double) {
@@ -145,6 +177,16 @@ final class TrickplayTileStore {
     @concurrent nonisolated private static func decode(_ data: Data) async -> PlatformImage? {
         guard let image = PlatformImage(data: data) else { return nil }
         return image.preparedForDisplay() ?? image
+    }
+
+    @concurrent nonisolated private static func cut(_ sheet: PlatformImage, to rect: CGRect) async -> CGImage? {
+        guard let piece = crop(sheet, to: rect),
+              let context = CGContext(data: nil, width: piece.width, height: piece.height, bitsPerComponent: 8,
+                                      bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue
+                                          | CGBitmapInfo.byteOrder32Little.rawValue) else { return nil }
+        context.draw(piece, in: CGRect(x: 0, y: 0, width: piece.width, height: piece.height))
+        return context.makeImage()
     }
 
     nonisolated private static func crop(_ sheet: PlatformImage, to rect: CGRect) -> CGImage? {

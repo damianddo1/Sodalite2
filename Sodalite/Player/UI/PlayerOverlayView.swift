@@ -171,6 +171,10 @@ struct PlayerOverlayView: View {
 
             #if os(tvOS)
             tvOSControlScrims
+            if !viewModel.isLiveSession {
+                Filmstrip(viewModel: viewModel)
+                PlayerBarScope { SkipMarkView(mark: viewModel.skipMark) }
+            }
             #endif
 
             #if os(tvOS)
@@ -849,9 +853,7 @@ struct PlayerOverlayView: View {
                         remaining: viewModel.isCountdownActive ? viewModel.nextEpisodeCountdown : 0,
                         total: viewModel.nextEpisodeCountdownTotal),
                     episodeImageURL: { episodeThumbnailURL(for: $0) },
-                    controlsOrder: viewModel.barFocusOrder,
-                    previewImage: viewModel.scrubPreview.previewImage,
-                    previewView: viewModel.scrubPreview.showsPreviewView ? viewModel.scrubPreview.previewView : nil
+                    controlsOrder: viewModel.barFocusOrder
                 )
                 }
             }

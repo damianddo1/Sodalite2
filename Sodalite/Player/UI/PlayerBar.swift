@@ -157,6 +157,13 @@ struct PlayerBarTimes: View {
     var body: some View {
         HStack(spacing: 22) {
             Text(elapsed)
+                .opacity(viewModel.isSeekBrowsing ? 0 : 1)
+                // The filmstrip has no time of its own, so this one grows, and its line keeps its height.
+                .overlay(alignment: .leadingFirstTextBaseline) {
+                    if viewModel.isSeekBrowsing {
+                        Text(elapsed).font(AppType.font(size: 36, weight: 640)).foregroundStyle(.white).fixedSize()
+                    }
+                }
             Spacer()
             Text(remaining)
             PlayerEndTimeText(viewModel: viewModel)

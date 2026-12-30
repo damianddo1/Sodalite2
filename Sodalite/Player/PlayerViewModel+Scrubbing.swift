@@ -131,6 +131,8 @@ struct SeekScan: Equatable {
 struct SeekBrowse: Equatable {
     let originSeconds: Double
     var wasPlaying: Bool
+    /// Steps one move takes, more once a hold speeds up. The filmstrip's pictures stand this far apart.
+    var holdSteps = 1
 
     /// Two clicks closer together than this are rapid and open the thumbnails. A single click waits
     /// this long before it seeks, because until then it may still be the first of several.
@@ -151,6 +153,19 @@ struct SeekBrowse: Equatable {
         if heldSeconds >= fastestHoldDelay { return fastestHoldSteps }
         return heldSeconds >= fastHoldDelay ? fastHoldSteps : 1
     }
+}
+
+/// "10" in a turning arrow: all a single skip shows on the Apple TV.
+struct SkipMark: Equatable {
+    static let stays: Duration = .milliseconds(650)
+    /// Presses this close together add up.
+    static let addsUpWithin: Duration = .milliseconds(1300)
+
+    var seconds = 10
+    var direction = 1
+    /// Every press turns the arrow, also when the number stays the same.
+    var presses = 0
+    var isShown = false
 }
 
 extension PlayerViewModel {
@@ -226,7 +241,7 @@ extension PlayerViewModel {
         // is still fed for live via updateLiveScrubPreview.
         if !isLiveSession {
             scrubTime = formatSeconds(Double(scrubProgress) * dur)
-            scrubPreview.update(fraction: scrubProgress, durationSeconds: dur)
+            updateBrowsePreview(duration: dur)
         } else { updateLiveScrubPreview() }
     }
 
@@ -253,8 +268,9 @@ extension PlayerViewModel {
         seekBrowse = SeekBrowse(originSeconds: Double(progress) * dur, wasPlaying: isPlaying)
         showControls = true
         scrubTime = formatSeconds(Double(scrubProgress) * dur)
+        hideSkipMark()
         scrubPreview.prewarm()
-        scrubPreview.update(fraction: scrubProgress, durationSeconds: dur)
+        updateBrowsePreview(duration: dur)
         if isPlaying {
             resumePressPending = false
             player.pause()
@@ -270,6 +286,7 @@ extension PlayerViewModel {
             return
         }
         if skipCommitTask != nil, isScrubbing { beginSeekBrowse() }
+        if isSeekBrowsing { seekBrowse?.holdSteps = 1 }
         seekJumpByConfiguredInterval(direction: direction, commitDelay: SeekBrowse.rapidClickWindow)
     }
 
@@ -289,9 +306,9 @@ extension PlayerViewModel {
             while !Task.isCancelled {
                 guard let self, self.isSeekBrowsing else { return }
                 let before = self.scrubProgress
-                for _ in 0..<SeekBrowse.holdSteps(heldSeconds: began.duration(to: clock.now) / .seconds(1)) {
-                    self.seekJumpByConfiguredInterval(direction: direction)
-                }
+                let steps = SeekBrowse.holdSteps(heldSeconds: began.duration(to: clock.now) / .seconds(1))
+                if self.seekBrowse?.holdSteps != steps { self.seekBrowse?.holdSteps = steps }
+                self.seekJumpByConfiguredInterval(direction: direction, steps: steps)
                 // The beginning or the end: nothing left to step through.
                 guard self.scrubProgress != before else { return }
                 // A step that ran late is not made up for, so a hitch never turns into a leap.
@@ -308,7 +325,38 @@ extension PlayerViewModel {
             return
         }
         stopContinuousSeek()
+        // The next press is one step again, and the pictures beside the selection say so.
+        if seekBrowse?.holdSteps != 1 { seekBrowse?.holdSteps = 1 }
         scrubStartProgress = scrubProgress
+    }
+
+    /// The selection's picture. Server thumbnails are the filmstrip's own business on the Apple TV.
+    func updateBrowsePreview(duration: Double) {
+        if isQuietTransport, !isSeekBrowsing || scrubPreview.serverTiles != nil { return }
+        scrubPreview.update(fraction: scrubProgress, durationSeconds: duration)
+    }
+
+    // MARK: - Apple TV remote: a single skip
+
+    /// Shows or adds to the mark of a single skip.
+    func showSkipMark(seconds: Int, direction: Int) {
+        let adds = skipMark.direction == direction
+            && skipMarkedAt.map { $0.duration(to: .now) < SkipMark.addsUpWithin } == true
+        skipMark = SkipMark(seconds: adds ? skipMark.seconds + seconds : seconds, direction: direction,
+                            presses: skipMark.presses + 1, isShown: true)
+        skipMarkedAt = .now
+        skipMarkTask?.cancel()
+        skipMarkTask = Task { [weak self] in
+            try? await Task.sleep(for: SkipMark.stays)
+            guard !Task.isCancelled else { return }
+            self?.skipMark.isShown = false
+        }
+    }
+
+    func hideSkipMark() {
+        skipMarkTask?.cancel()
+        skipMarkedAt = nil
+        if skipMark.isShown { skipMark.isShown = false }
     }
 
     /// A swipe that has proved deliberate. It moves on from the thumbnail already showing.

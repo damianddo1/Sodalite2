@@ -109,6 +109,10 @@ final class PlayerViewModel {
     }
     /// Set while the Apple TV remote browses a paused title by thumbnail (see `SeekBrowse`).
     var seekBrowse: SeekBrowse?
+    /// The mark a single skip leaves at the side of the picture (Apple TV).
+    var skipMark = SkipMark()
+    @ObservationIgnored var skipMarkedAt: ContinuousClock.Instant?
+    @ObservationIgnored var skipMarkTask: Task<Void, Never>?
     var scrubProgress: Float = 0
     var scrubTime: String = "00:00"
     var displayedProgress: Float { isScrubbing ? scrubProgress : progress }
@@ -1303,6 +1307,7 @@ final class PlayerViewModel {
                 service.buildTrickplayTileURL(itemID: itemID, width: tileSet.width, tileIndex: index)
             }
             scrubPreview.configure(serverTiles: tiles, enabled: preferences.showScrubPreview)
+            if isQuietTransport { configureSharpFrame() }
             if preferences.showScrubPreview {
                 tiles.prefetch { [weak self] in
                     guard let self else { return 0 }
@@ -1349,7 +1354,30 @@ final class PlayerViewModel {
                 releaseDecoders: { [weak engine] in await engine?.releaseScrubPreviewDecoders() },
                 enabled: preferences.showScrubPreview
             )
+            if isQuietTransport { (scrubPreview.stillWidth, scrubPreview.refinedWidth) = (640, 1080) }
         }
+    }
+
+    /// The large frame that replaces a small server thumbnail once the selection rests: from what is
+    /// already loaded, or else read beside the paused film. Too slow, and the thumbnail simply stays.
+    private func configureSharpFrame() {
+        let engine = player
+        let extractor = frameExtractor
+        scrubPreview.setSharpFrame({ [weak self, weak engine] seconds in
+            guard let self, !self.isPlaying, let engine, engine.discTitles.isEmpty,
+                  !engine.scrubPreviewDrawsInView else { return nil }
+            let work = Task { () -> CGImage? in
+                if let frame = await engine.scrubPreviewFrame(atSeconds: seconds, refined: true, maxWidth: 1080,
+                                                              isCancelled: { false }), frame.refined {
+                    return frame.image
+                }
+                guard !Task.isCancelled else { return nil }
+                return await extractor?.snapshot(at: seconds, maxSize: CGSize(width: 1080, height: 1080))
+            }
+            let limit = Task { try await Task.sleep(for: .seconds(2)); work.cancel() }
+            defer { limit.cancel() }
+            return await withTaskCancellationHandler { await work.value } onCancel: { work.cancel() }
+        }, release: { [weak engine] in await engine?.releaseScrubPreviewDecoders() })
     }
 
     func startPlayback() async {
@@ -2476,10 +2504,10 @@ final class PlayerViewModel {
 
     /// Seek by the user's configured interval; direction +1 (right) or -1 (left). Wraps the seconds
     /// variant so the press handler doesn't need a Preferences lookup.
-    func seekJumpByConfiguredInterval(direction: Int, commitDelay: Double = skipCommitDelay) {
+    func seekJumpByConfiguredInterval(direction: Int, commitDelay: Double = skipCommitDelay, steps: Int = 1) {
         let interval = preferences.skipSeconds(direction: direction)
         let signed = (direction < 0 ? -1 : 1) * interval
-        seekJump(seconds: Double(signed), commitDelay: commitDelay)
+        seekJump(seconds: Double(signed), commitDelay: commitDelay, steps: steps)
     }
 
     /// Where a press-seek lands, given where it starts from and what it is allowed to reach.
@@ -2495,16 +2523,18 @@ final class PlayerViewModel {
         return max(0, min(ceiling, base + Float(seconds / duration)))
     }
 
-    func seekJump(seconds: Double, commitDelay: Double = skipCommitDelay) {
+    /// `steps` jumps at once, as a long hold takes them: one move of the picture, not ten.
+    func seekJump(seconds: Double, commitDelay: Double = skipCommitDelay, steps: Int = 1) {
         let dur = scrubReferenceDuration
         guard dur > 0 else { return }
 
         let base = isScrubbing ? scrubProgress : progress
-        let target = Self.jumpTarget(from: base, seconds: seconds, duration: dur,
+        let target = Self.jumpTarget(from: base, seconds: seconds * Double(steps), duration: dur,
                                      ceiling: scrubCeiling)
         guard target != base else {
             // The press was made even though the playhead cannot answer it, so the bar stays up:
-            // what it is saying is that the end is the end.
+            // what it is saying is that the end is the end. A hidden one stays hidden on the Apple TV.
+            if isQuietTransport, !showControls { return }
             showControlsTemporarily()
             return
         }
@@ -2538,14 +2568,19 @@ final class PlayerViewModel {
         // Sodalite#104: a press is exact and countable, so the readout says the interval and how many
         // of them this burst has landed. A burst that changes direction starts counting again.
         let direction = seconds < 0 ? -1 : 1
+        let landed = max(1, min(steps, Int((Double(abs(target - base)) * dur / abs(seconds)).rounded(.up))))
         if case .press(let interval, let count, let previous) = seekReadout,
            previous == direction, interval == abs(Int(seconds.rounded())) {
-            seekReadout = .press(seconds: interval, count: count + 1, direction: direction)
+            seekReadout = .press(seconds: interval, count: count + landed, direction: direction)
         } else {
-            seekReadout = .press(seconds: abs(Int(seconds.rounded())), count: 1, direction: direction)
+            seekReadout = .press(seconds: abs(Int(seconds.rounded())), count: landed, direction: direction)
         }
 
-        showControls = true
+        if isQuietTransport, !isSeekBrowsing {
+            showSkipMark(seconds: abs(Int(seconds.rounded())), direction: direction)
+        } else {
+            showControls = true
+        }
         controlsTimer?.cancel()
 
         scrubProgress = target
@@ -2553,7 +2588,7 @@ final class PlayerViewModel {
         // via updateLiveScrubPreview (DVR-cache thumbnails).
         if !isLiveSession {
             scrubTime = formatSeconds(Double(scrubProgress) * dur)
-            scrubPreview.update(fraction: scrubProgress, durationSeconds: dur)
+            updateBrowsePreview(duration: dur)
         } else { updateLiveScrubPreview() }
 
         // Sodalite#114 (was the opt-in of #60): the press IS the seek and the transport rising is its

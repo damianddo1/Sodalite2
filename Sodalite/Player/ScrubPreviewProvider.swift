@@ -13,6 +13,13 @@ final class ScrubPreviewProvider {
 
     /// Frame to draw above the playhead; nil = show time only.
     private(set) var previewImage: CGImage?
+    /// The position `previewImage` was made for.
+    @ObservationIgnored private(set) var previewSeconds: Double?
+    /// How wide the decoded stills are. The Apple TV filmstrip asks for more than the small card does.
+    @ObservationIgnored var stillWidth = 320
+    @ObservationIgnored var refinedWidth = 320
+    /// Sessions with server thumbnails: one large frame of the film itself, for the resting selection.
+    @ObservationIgnored private(set) var sharpFrame: ((Double) async -> CGImage?)?
     /// True while `previewView` holds the picture for the position under the knob. Dolby Vision
     /// Profile 5 / 10.0 only: the system compositor colours those, so they come as a view, not an image.
     private(set) var showsPreviewView = false
@@ -94,6 +101,11 @@ final class ScrubPreviewProvider {
         self.serverTiles = serverTiles
     }
 
+    func setSharpFrame(_ frame: @escaping (Double) async -> CGImage?, release: @escaping () async -> Void) {
+        sharpFrame = frame
+        releaseDecoders = release
+    }
+
     /// Set up for a live session, mutually exclusive with
     /// `configure(extractor:enabled:)` (reset() clears both). Closure retained
     /// until next reset(); capture the engine weakly (process-wide singleton).
@@ -132,8 +144,8 @@ final class ScrubPreviewProvider {
     /// then FrameExtractor second demuxer (network seek). Non-private for unit tests.
     func resolveThumbnail(seconds: Double) async -> CGImage? {
         if let server = serverThumbnail { return await server(seconds) }
-        if let cache = cacheThumbnail, let img = await cache(seconds, 320) { return img }
-        if let ext = extractor { return await ext.thumbnail(at: seconds, maxWidth: 320) }
+        if let cache = cacheThumbnail, let img = await cache(seconds, stillWidth) { return img }
+        if let ext = extractor { return await ext.thumbnail(at: seconds, maxWidth: stillWidth) }
         return nil
     }
 
@@ -150,6 +162,7 @@ final class ScrubPreviewProvider {
         }
         let image = await resolveThumbnail(seconds: seconds)
         guard gen == generation else { return false }
+        previewSeconds = seconds
         previewImage = image
         showsPreviewView = false
         return image != nil
@@ -163,11 +176,12 @@ final class ScrubPreviewProvider {
         guard !Task.isCancelled, gen == generation else { return }
         let cancelled = CancelFlag()
         let image = await withTaskCancellationHandler {
-            await refinedThumbnail(seconds, 320) { cancelled.isSet }
+            await refinedThumbnail(seconds, refinedWidth) { cancelled.isSet }
         } onCancel: {
             cancelled.set()
         }
         guard let image, gen == generation, !Task.isCancelled else { return }
+        previewSeconds = seconds
         previewImage = image
     }
 
@@ -263,6 +277,8 @@ final class ScrubPreviewProvider {
         stopLoading()
         shownGeneration = generation
         previewImage = nil
+        previewSeconds = nil
+        sharpFrame = nil
         showsPreviewView = false
         previewView?.clear()
         viewPreview = nil
