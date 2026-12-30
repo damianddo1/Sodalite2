@@ -9,6 +9,10 @@ enum CardPictures {
         let scale: CGFloat
         let theme: ResolvedAppearanceTheme
 
+        func fitting(_ card: RowCard) -> Style {
+            card.hasOwnSize ? Style(posterWidth: posterWidth, scale: 1, theme: theme) : self
+        }
+
         static func == (lhs: Style, rhs: Style) -> Bool {
             lhs.posterWidth == rhs.posterWidth && lhs.scale == rhs.scale && lhs.theme == rhs.theme
         }

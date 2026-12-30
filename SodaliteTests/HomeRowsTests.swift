@@ -46,6 +46,18 @@ struct HomeCardMakerTests {
         #expect(Set(cards.map(\.size)) == [maker.rules.continueWatchingSize(.continueWatching)?.cardSize])
     }
 
+    /// "Larger cards" leaves the rows with a size setting of their own alone, marks included.
+    @Test func onlyRowsWithoutTheirOwnSizeGrowWithTheOthers() throws {
+        let style = CardPictures.Style(posterWidth: 220, scale: 1.25, theme: .default)
+        func scale(_ type: HomeRowType) throws -> CGFloat? {
+            let row = HomeRowData(type: type, items: [try item(started)])
+            return maker.row(row, id: row.id, hasMore: false).cards.first.map { style.fitting($0).scale }
+        }
+        #expect(try scale(.continueWatching) == 1)
+        #expect(try scale(.nextUp) == 1)
+        #expect(try scale(.favoriteEpisodes) == 1.25)
+    }
+
     @Test func showAllIsAsLargeAsItsRow() throws {
         let row = HomeRowData(type: .favoriteEpisodes, items: [try item(started)])
         let cards = maker.row(row, id: row.id, hasMore: true).cards

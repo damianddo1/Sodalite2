@@ -44,6 +44,8 @@ struct RowCard: Identifiable, Equatable {
     var kind = Kind.poster
     /// The picture's size where the row has one of its own.
     var size: CGSize?
+    /// The row has a size setting of its own, so the one for all cards does not enlarge its marks either.
+    var hasOwnSize = false
     var title = ""
     var subtitle = ""
     /// Best first, the way `ArtworkSource` lists them.

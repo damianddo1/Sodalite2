@@ -215,13 +215,15 @@ struct HomeCardMaker {
         let title = rules.heading(of: row) ?? String(localized: row.type.localizedTitle)
         if row.type == .upcoming { return CardRow(id: id, title: title, cards: row.items.map { upcoming($0, in: row) }) }
         let style = ArtworkShape.style(for: row.items, default: row.type.cardStyle), policy = policy
-        let size = style == .landscape ? rules.continueWatchingSize(row.type)?.cardSize ?? size(style) : size(style)
+        let ownSize = style == .landscape ? rules.continueWatchingSize(row.type)?.cardSize : nil
+        let size = ownSize ?? size(style)
         // Show-level art gives nothing away.
         let veils = rules.image(row.type) == .still
         var result = row.items.map { item in
             var card = cards.poster(
                 item, id: item.originKey, picture: rules.picture(of: item, in: row.type), policy: policy, style: style)
             card.size = size
+            card.hasOwnSize = ownSize != nil
             if let fallback = rules.fallback(of: item, in: row.type) { card.pictures.append(fallback) }
             card.isVeiled = veils && policy.isHidden(item, surface: .artwork)
             card.hasMenu = true

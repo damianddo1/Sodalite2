@@ -103,6 +103,7 @@ final class CardCell: UICollectionViewCell {
     }
 
     func show(_ card: RowCard, metrics: CardRowsMetrics, style: CardPictures.Style) {
+        let style = style.fitting(card)
         let isNew = self.card?.id != card.id
         let isOther = isNew || self.card?.pictures != card.pictures || self.card?.isVeiled != card.isVeiled
         self.card = card
