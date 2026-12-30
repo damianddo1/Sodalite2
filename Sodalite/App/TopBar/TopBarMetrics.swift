@@ -34,7 +34,9 @@ enum TopBarMetrics {
     static let widestCapsule: CGFloat = 1240
     /// How long the droplet has to stand on a tab before its page comes. Quick clicks pass it.
     static let pageRest: Duration = .milliseconds(150)
-    /// The leaving page is nearly gone before the arriving one shows, or the two stand over each other.
-    static let pageFadeOut = Animation.easeOut(duration: 0.1)
-    static let pageFadeIn = Animation.easeOut(duration: 0.18).delay(0.05)
+    /// The leaving page is gone before the arriving one shows. While both are half seen the graphics chip
+    /// draws two whole screens apart from everything else, 17 to 31 ms a frame on the Apple TV against 10
+    /// to 14 for one.
+    static let pageFadeOut = Animation.easeOut(duration: 0.08)
+    static let pageFadeIn = Animation.easeOut(duration: 0.15).delay(0.08)
 }
