@@ -146,7 +146,8 @@ struct FilteredGridView: View {
     }
     private static func memoryKey(opening: LibraryGridOpening?, sortScope: LibrarySortScope?) -> LibraryFilterMemory.Key? {
         #if os(tvOS)
-        sortScope.map { LibraryFilterMemory.Key(grid: $0, genre: opening?.genre) }
+        guard opening?.isRemembered ?? true else { return nil }
+        return sortScope.map { LibraryFilterMemory.Key(grid: $0, genre: opening?.genre) }
         #else
         nil
         #endif
@@ -188,13 +189,15 @@ struct FilteredGridView: View {
         opening: LibraryGridOpening? = nil
     ) {
         self.opening = opening
-        var filters = LibraryFilterSelection()
+        var filters = opening?.filters ?? LibraryFilterSelection()
         if let genre = opening?.genre { filters.genres = [genre] }
         if let key = Self.memoryKey(opening: opening, sortScope: sortScope),
            let remembered = LibraryFilterMemory.shared[key],
            // A genre's grid that was cleared last time still opens on its genre.
            opening?.genre == nil || !remembered.genres.isEmpty { filters = remembered }
         _filterSelection = State(initialValue: filters)
+        let watch = opening?.watch ?? .all
+        _watchFilter = State(initialValue: watch)
         self.isTabRoot = isTabRoot
         self.showsWatchFilter = showsWatchFilter
         self.title = title
@@ -211,7 +214,7 @@ struct FilteredGridView: View {
         // Only the default sort: the cache holds one order per key, so a custom sort would paint the
         // alphabetical list and then reshuffle it once the fetch lands.
         let sparse = Self.usesSparseGrid(sources: sources, smartProviderID: smartProviderID, query: query)
-        if storedSort == .default, filters.isEmpty,
+        if storedSort == .default, filters.isEmpty, watch == .all,
            let scope = cacheScope,
            let cached = FilterCache.shared.homeFilterItems(filterKey: scope.key, identity: scope.identity),
            !cached.isEmpty {
@@ -855,7 +858,9 @@ struct FilteredGridView: View {
         LibraryFilterBar(
             baseType: BrowseTab(itemTypes: query.includeItemTypes ?? []),
             selection: $filterSelection,
-            watch: showsWatchFilter ? $watchFilter : nil,
+            watch: showsWatchFilter || opening?.watch ?? .all != .all ? $watchFilter : nil,
+            studios: opening?.studios ?? [],
+            offersFavorites: opening?.filters?.states.contains(.favorites) == true,
             sort: sortScope == nil ? nil : sort,
             facets: facets,
             count: titleCount,

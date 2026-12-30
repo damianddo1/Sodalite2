@@ -10,11 +10,14 @@ struct CardRowsPage<Header: View>: View, Equatable {
         case service(DiscoveryScreenPage)
         /// Nil while there is nothing to show yet.
         case library(LocalBrowseRows?)
+        /// The Library page's own rows, and nil while there is nothing to show yet.
+        case shelf(LibraryShelf?)
 
         var id: ObjectIdentifier? {
             switch self {
             case .service(let page): ObjectIdentifier(page)
             case .library(let rows): rows.map { ObjectIdentifier($0) }
+            case .shelf(let shelf): shelf.map { ObjectIdentifier($0) }
             }
         }
     }
@@ -25,6 +28,8 @@ struct CardRowsPage<Header: View>: View, Equatable {
         case genre(String)
         case list(id: String, title: String)
         case libraryRow(LocalBrowseRows.Row)
+        /// A tile of a Library row, or without one its See All.
+        case shelf(LibraryShelf.Kind, tile: String?)
     }
 
     let source: Source
@@ -87,6 +92,8 @@ struct CardRowsPage<Header: View>: View, Equatable {
             var rows = local.rows.map { maker.row($0, id: Self.id(of: $0), showAllID: Self.showAllID) }
             if !local.genres.isEmpty { rows.insert(maker.genres(local.genres, id: Self.genresID), at: 0) }
             return rows
+        case .shelf(let shelf):
+            return shelf?.rows.map { maker.row($0, showAllID: Self.showAllID) } ?? []
         }
     }
 
@@ -110,6 +117,10 @@ struct CardRowsPage<Header: View>: View, Equatable {
                     onChoose(.genre(genre))
                 }
             }
+            return
+        }
+        if case .shelf = source, let kind = LibraryShelf.Kind(rawValue: row.id) {
+            onChoose(card.item.map { .item($0) } ?? .shelf(kind, tile: card.kind == .showAll ? nil : card.id))
             return
         }
         guard case .library(let local?) = source else { return }
@@ -183,6 +194,48 @@ struct RowCardMaker {
         }
         if row.items.count >= LocalBrowseRows.rowLength { cards.append(RowCard(id: showAllID, kind: .showAll)) }
         return CardRow(id: id, title: row.kind.title, cards: cards)
+    }
+
+    func row(_ row: LibraryShelf.Row, showAllID: String) -> CardRow {
+        let policy = dependencies.spoilerPolicy(userID: userID), images = dependencies.jellyfinImageService
+        var cards = row.items.map { item in
+            var card = poster(item, id: item.originKey, picture: images.posterURL(for: item), policy: policy)
+            card.hasMenu = true
+            return card
+        }
+        if cards.count >= LibraryShelf.rowLength { cards.append(RowCard(id: showAllID, kind: .showAll)) }
+        cards += row.tiles.map { tile in
+            switch row.kind {
+            case .studios: studio(tile)
+            case .decades: self.tile(
+                id: tile.id, title: Int(tile.id).map(LibraryFilterBar.decadeTitle) ?? tile.id, picture: wide(tile.art))
+            default: self.tile(id: tile.id, title: tile.id, picture: wide(tile.art))
+            }
+        }
+        return CardRow(id: row.kind.rawValue, title: row.kind.title, cards: cards)
+    }
+
+    private func wide(_ item: JellyfinItem?) -> URL? {
+        let images = dependencies.jellyfinImageService
+        return item.flatMap {
+            images.backdropURL(for: $0, maxWidth: ImageWidth.wideCard) ?? images.posterURL(for: $0, maxWidth: ImageWidth.wideCard)
+        }
+    }
+
+    /// The server's picture of a studio is its logo on a ground of its own. One that has only a bare
+    /// logo gets the app's, and one with neither its name.
+    private func studio(_ tile: LibraryShelf.Tile) -> RowCard {
+        func picture(_ type: ImageType, _ tag: String?) -> URL? {
+            guard let art = tile.art, let tag else { return nil }
+            return dependencies.jellyfinImageService.imageURL(
+                itemID: art.id, serverID: art.serverID, imageType: type, tag: tag, maxWidth: ImageWidth.wideCard)
+        }
+        let tags = tile.art?.imageTags
+        if let thumb = picture(.thumb, tags?.thumb) {
+            return RowCard(id: tile.id, kind: .library(showsName: false), title: tile.id, pictures: [thumb], symbol: "building.2")
+        }
+        return RowCard(
+            id: tile.id, kind: .provider(logo: picture(.logo, tags?.logo) ?? picture(.primary, tags?.primary)), title: tile.id)
     }
 
     func genres(_ genres: [LocalBrowseRows.Genre], id: String) -> CardRow {

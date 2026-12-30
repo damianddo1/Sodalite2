@@ -38,7 +38,7 @@ struct DiscoverView: View {
             switch choice {
             case .entry(let entry): selected = entry
             case .list(let id, let title): list = DiscoveryListRef(id: id, title: title)
-            case .genre, .item, .libraryRow: break
+            case .genre, .item, .libraryRow, .shelf: break
             }
         }
         .equatable()

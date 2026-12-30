@@ -10,11 +10,16 @@ protocol JellyfinLibraryServiceProtocol: Sendable {
     func getUpcoming(userID: String, limit: Int) async throws -> [JellyfinItem]
     /// What a library grid's filter menu lists for that grid's own library (Sodalite#252).
     func getFilterFacets(userID: String, scope: FacetScope) async throws -> ServerFacets
+    /// One studio with the tags of its own pictures.
+    func getStudio(userID: String, name: String) async throws -> JellyfinItem?
 }
 
 extension JellyfinLibraryServiceProtocol {
     /// Test doubles that never exercise the Upcoming row answer with nothing.
     func getUpcoming(userID: String, limit: Int) async throws -> [JellyfinItem] { [] }
+
+    /// Test doubles that never picture a studio know none.
+    func getStudio(userID: String, name: String) async throws -> JellyfinItem? { nil }
 
     /// Test doubles that never open a filter menu list nothing, so the menu shows its fixed groups.
     func getFilterFacets(userID: String, scope: FacetScope) async throws -> ServerFacets { ServerFacets() }
@@ -134,6 +139,11 @@ final class JellyfinLibraryService: JellyfinLibraryServiceProtocol {
             audioLanguages: (extra?.audioLanguages ?? []).map { LanguageFacet(name: $0.name, value: $0.value) },
             subtitleLanguages: (extra?.subtitleLanguages ?? []).map { LanguageFacet(name: $0.name, value: $0.value) }
         )
+    }
+
+    func getStudio(userID: String, name: String) async throws -> JellyfinItem? {
+        try await client.request(
+            endpoint: JellyfinEndpoint.studio(userID: userID, name: name), responseType: JellyfinItem.self)
     }
 
     func getGenres(userID: String) async throws -> [NamedItem] {

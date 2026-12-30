@@ -37,6 +37,7 @@ nonisolated final class FilterCache: @unchecked Sendable {
     private static let catalogSlice = "catalog"
     private static let homeFeedSlice = "homeFeed"
     private static let discoverySlice = "discovery"
+    private static let libraryShelfSlice = "libraryShelf"
     /// The feed is one entry per identity rather than one per tile, so its key segment is a constant. It still travels through the same filename layout, which is what puts it under the identity trim and both evictions without a line of its own.
     private static let homeFeedKey = "rows"
 
@@ -193,6 +194,17 @@ nonisolated final class FilterCache: @unchecked Sendable {
             HomeFeedEntry(rows: rows, libraries: libraries),
             slice: Self.homeFeedSlice, key: Self.homeFeedKey, identity: identity
         )
+    }
+
+    // MARK: - Library page
+
+    /// What the Library page last showed this person.
+    func libraryShelf(identity: CacheIdentity) -> [LibraryShelf.Row]? {
+        read([LibraryShelf.Row].self, slice: Self.libraryShelfSlice, key: Self.homeFeedKey, identity: identity)
+    }
+
+    func setLibraryShelf(_ rows: [LibraryShelf.Row], identity: CacheIdentity) {
+        write(rows, slice: Self.libraryShelfSlice, key: Self.homeFeedKey, identity: identity)
     }
 
     // MARK: - Discovery pages

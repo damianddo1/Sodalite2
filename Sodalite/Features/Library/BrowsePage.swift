@@ -7,6 +7,10 @@ struct LibraryGridRef: Identifiable, Hashable {
     var genre: String?
     /// For this visit only: a row's See All opens in the row's own order.
     var sort: LibrarySort?
+    /// See `LibraryGridOpening`.
+    var filters: LibraryFilterSelection?
+    var watch = WatchStatusFilter.all
+    var studios: [String] = []
 
     var id: Self { self }
 }
@@ -133,6 +137,7 @@ struct BrowsePage: View {
             case .genre(let name): genre = GenreRef(name: name)
             case .list(let id, let title): open(DiscoveryListRef(id: id, title: title, type: kind.type, genre: kind.genre))
             case .libraryRow(let row): showAll(row)
+            case .shelf: break
             }
         }
         .equatable()
@@ -147,37 +152,49 @@ struct BrowsePage: View {
         grid = LibraryGridRef(tab: tab, genre: genre, sort: order)
     }
 
-    private var trouble: ServerReachability {
-        appState.serverReachability.blockingState(hasContent: false, loadFailedEntirely: true) ?? .unreachable
-    }
+    private var trouble: ServerReachability { LibraryRowsWaiting.trouble(appState) }
 
-    /// In the rows' place while there are none.
-    @ViewBuilder
     private var waiting: some View {
-        switch local.state {
-        case .failed:
-            ServerUnreachableView(
-                state: trouble,
-                serverName: appState.activeServer?.name ?? "",
-                onAddExternalAddress: nil,
-                onRetry: {
-                    await dependencies.retryAfterFailure()
-                    await loadLocal()
-                },
-                onOpenDownloads: dependencies.downloadStore.items.isEmpty ? nil : { appState.requestedTab = .downloads }
-            )
-            .frame(maxWidth: .infinity, minHeight: 500)
-            // Its button stands in the middle, not below the tiles.
-            .focusSection()
-        case .idle, .loading, .loaded:
-            NexusLoader(.page).frame(maxWidth: .infinity, minHeight: 500)
-        }
+        LibraryRowsWaiting(hasFailed: local.state == .failed) { await loadLocal() }
     }
 
     private func showAll(_ row: LocalBrowseRows.Row) {
         var genre = kind.genre
         if case .genre(let name) = row.kind { genre = name }
         grid = LibraryGridRef(tab: tab, genre: genre, sort: row.sort)
+    }
+}
+
+/// In the rows' place while there are none.
+struct LibraryRowsWaiting: View {
+    let hasFailed: Bool
+    let load: () async -> Void
+
+    @Environment(\.appState) private var appState
+    @Environment(\.dependencies) private var dependencies
+
+    static func trouble(_ appState: AppState) -> ServerReachability {
+        appState.serverReachability.blockingState(hasContent: false, loadFailedEntirely: true) ?? .unreachable
+    }
+
+    var body: some View {
+        if hasFailed {
+            ServerUnreachableView(
+                state: Self.trouble(appState),
+                serverName: appState.activeServer?.name ?? "",
+                onAddExternalAddress: nil,
+                onRetry: {
+                    await dependencies.retryAfterFailure()
+                    await load()
+                },
+                onOpenDownloads: dependencies.downloadStore.items.isEmpty ? nil : { appState.requestedTab = .downloads }
+            )
+            .frame(maxWidth: .infinity, minHeight: 500)
+            // Its button stands in the middle, not below the tiles.
+            .focusSection()
+        } else {
+            NexusLoader(.page).frame(maxWidth: .infinity, minHeight: 500)
+        }
     }
 }
 
@@ -219,7 +236,9 @@ struct LibraryGridPage: View {
             sources: sources.count > 1 ? sources : nil,
             isTabRoot: isTabRoot,
             showsWatchFilter: false,
-            opening: LibraryGridOpening(tab: ref.tab, genre: ref.genre, sort: ref.sort)
+            opening: LibraryGridOpening(
+                tab: ref.tab, genre: ref.genre, sort: ref.sort, filters: ref.filters, watch: ref.watch,
+                studios: ref.studios)
         )
     }
 }

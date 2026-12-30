@@ -12063,6 +12063,28 @@
         }
       }
     },
+    "browse.row.collections" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your Collections"
+          }
+        }
+      }
+    },
+    "browse.row.decades" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Decades"
+          }
+        }
+      }
+    },
     "browse.row.notWatched" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -12081,6 +12103,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Recently Added"
+          }
+        }
+      }
+    },
+    "browse.row.studios" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Studios and Networks"
           }
         }
       }
@@ -114883,6 +114916,28 @@
         }
       }
     },
+    "library.bar.allStudios" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All Studios"
+          }
+        }
+      }
+    },
+    "library.bar.allTitles" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All Titles"
+          }
+        }
+      }
+    },
     "library.bar.allTypes" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -114961,6 +115016,17 @@
         }
       }
     },
+    "library.bar.favoritesOnly" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Favorites Only"
+          }
+        }
+      }
+    },
     "library.bar.genre" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -115023,6 +115089,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Release Date"
+          }
+        }
+      }
+    },
+    "library.bar.studio" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Studio"
           }
         }
       }

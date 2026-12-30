@@ -6,14 +6,14 @@ import SwiftUI
 // redrawn when their tab, or the profile behind it, changes.
 
 #if os(tvOS)
-/// Library is the grid itself. Movies and Shows open on their rows, with the grid behind Show All.
+/// Each opens on its rows, with the grid behind Show All.
 struct BrowseTabPage: View {
     let tab: BrowseTab
 
     var body: some View {
         ThemeNavigationStack {
             switch tab {
-            case .library: LibraryGridPage(ref: LibraryGridRef(tab: .library), isTabRoot: true)
+            case .library: LibraryPage()
             case .movies: BrowsePage(kind: .movies)
             case .shows: BrowsePage(kind: .shows)
             }

@@ -9,6 +9,11 @@ struct LibraryFilterBar: View {
     let baseType: BrowseTab?
     @Binding var selection: LibraryFilterSelection
     let watch: Binding<WatchStatusFilter>?
+    /// What the Studio menu offers beside All Studios. A library has far too many to list them all here;
+    /// they are under More Filters.
+    var studios: [String] = []
+    /// Opened on the favorites, so their menu stays when they are switched off.
+    var offersFavorites = false
     /// Nil where the grid has no order of its own to pick.
     let sort: LibrarySort?
     let facets: LibraryFacets?
@@ -36,6 +41,8 @@ struct LibraryFilterBar: View {
                 genreMenu
                 yearMenu
                 if !isShowsOnly { lengthMenu }
+                if !studios.isEmpty || !selection.studios.isEmpty { studioMenu }
+                if offersFavorites || selection.states.contains(.favorites) { favoritesMenu }
                 if let watch { watchMenu(watch) }
                 if let sort { sortMenu(sort) }
                 moreMenu
@@ -142,6 +149,45 @@ struct LibraryFilterBar: View {
             Picker(selection: $selection.length) {
                 Text("library.bar.anyLength").tag(LibraryLength?.none)
                 ForEach(LibraryLength.allCases, id: \.self) { Text(verbatim: $0.title).tag(LibraryLength?.some($0)) }
+            } label: { EmptyView() }
+                .pickerStyle(.inline)
+        }
+    }
+
+    private var studioMenu: some View {
+        let picked = selection.studios.sorted()
+        let title: Text = switch picked.count {
+        case 0: Text("library.bar.studio")
+        case 1: Text(verbatim: Self.shortened(picked[0]))
+        default: Text(verbatim: "\(Self.shortened(picked[0])) +\(picked.count - 1)")
+        }
+        let choices = studios + picked.filter { !studios.contains($0) }
+        return menu(title, isSet: !picked.isEmpty) {
+            Picker(selection: Binding(
+                get: { picked.count == 1 ? picked[0] : nil },
+                set: { selection.studios = $0.map { [$0] } ?? [] }
+            )) {
+                Text("library.bar.allStudios").tag(String?.none)
+                ForEach(choices, id: \.self) { Text(verbatim: $0).tag(String?.some($0)) }
+            } label: { EmptyView() }
+                .pickerStyle(.inline)
+        }
+    }
+
+    /// The bar's words keep their full width, and some studios have very long names.
+    static func shortened(_ name: String) -> String {
+        name.count <= 22 ? name : name.prefix(21).trimmingCharacters(in: .whitespaces) + "…"
+    }
+
+    private var favoritesMenu: some View {
+        let isSet = selection.states.contains(.favorites)
+        return menu(Text("library.filter.favorites"), isSet: isSet) {
+            Picker(selection: Binding(
+                get: { isSet },
+                set: { if $0 { selection.states.insert(.favorites) } else { selection.states.remove(.favorites) } }
+            )) {
+                Text("library.bar.allTitles").tag(false)
+                Text("library.bar.favoritesOnly").tag(true)
             } label: { EmptyView() }
                 .pickerStyle(.inline)
         }

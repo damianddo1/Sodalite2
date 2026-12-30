@@ -61,6 +61,7 @@ enum JellyfinEndpoint: APIEndpoint {
     case itemFilters(userID: String, scope: FacetScope)
     case itemFilters2(userID: String, scope: FacetScope)
     case studios(userID: String, scope: FacetScope)
+    case studio(userID: String, name: String)
 
     // PlaybackInfo body is the DeviceProfile dict (DirectPlayProfile [String: Any]) bridged through JSONValue for the Encodable body path.
     case playbackInfo(itemID: String, userID: String, payload: JSONValue)
@@ -178,6 +179,8 @@ enum JellyfinEndpoint: APIEndpoint {
             "/Items/Filters2"
         case .studios:
             "/Studios"
+        case .studio(_, let name):
+            "/Studios/\(name)"
         case .playbackInfo(let itemID, _, _), .livePlaybackInfo(let itemID, _, _, _, _):
             "/Items/\(itemID)/PlaybackInfo"
         case .sessionPlaying:
@@ -241,6 +244,9 @@ enum JellyfinEndpoint: APIEndpoint {
 
     var percentEncodedPath: String? {
         switch self {
+        // A name can hold a slash.
+        case .studio(_, let name):
+            return "/Studios/\(name.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? name)"
         case .downloadRemoteSubtitle(let itemID, let subtitleID):
             let encodedID = subtitleID.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? subtitleID
             return "/Items/\(itemID)/RemoteSearch/Subtitles/\(encodedID)"
@@ -311,6 +317,9 @@ enum JellyfinEndpoint: APIEndpoint {
 
         case .itemFilters(let userID, let scope), .itemFilters2(let userID, let scope):
             return [URLQueryItem(name: "UserId", value: userID)] + scope.queryItems(sendsRecursive: true)
+
+        case .studio(let userID, _):
+            return [URLQueryItem(name: "UserId", value: userID)]
 
         case .studios(let userID, let scope):
             return [
