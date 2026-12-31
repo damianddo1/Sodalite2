@@ -147,14 +147,14 @@ struct CardRowsControllerTests {
     @Test(arguments: [900, 9000] as [CGFloat])
     func backEndsAtTheTopWithTheRowsAtTheirStart(from distance: CGFloat) async throws {
         let (page, window) = page((0..<40).map { row("row\($0)") })
-        let scroll = try #require(page.view.subviews.compactMap { $0 as? UIScrollView }.first)
+        let scroll = try #require(page.view.subviews.compactMap { $0 as? FocusPage }.first)
         let first = try #require(views(page).first).cards
         let start = first.contentOffset
         first.contentOffset.x += 800
-        scroll.contentOffset.y = -157 + distance
+        scroll.contentOffset.y = distance
         page.returnToTop()
-        for _ in 0..<30 where scroll.contentOffset.y != -157 { try await Task.sleep(for: .milliseconds(50)) }
-        #expect(scroll.contentOffset.y == -157)
+        for _ in 0..<30 where scroll.contentOffset.y != 0 { try await Task.sleep(for: .milliseconds(50)) }
+        #expect(scroll.contentOffset.y == 0)
         #expect(first.contentOffset == start)
         window.isHidden = true
     }

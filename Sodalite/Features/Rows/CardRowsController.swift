@@ -35,7 +35,7 @@ final class CardRowsController: UIViewController, UIScrollViewDelegate, UIGestur
     private let manner: Manner
     var actions: Actions
 
-    private let scroll = UIScrollView()
+    private let scroll = FocusPage()
     private let page = UIView()
     private let glow = RowGlow()
     /// The light of the tiles above the rows, which SwiftUI draws.
@@ -80,11 +80,8 @@ final class CardRowsController: UIViewController, UIScrollViewDelegate, UIGestur
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        scroll.delegate = self
-        scroll.contentInsetAdjustmentBehavior = .never
-        scroll.showsVerticalScrollIndicator = false
+        scroll.scrolled = { [weak self] in self?.pageScrolled() }
         scroll.clipsToBounds = manner.clips
-        scroll.scrollsWithFocusOnly()
         if manner.isEmbedded {
             view.addSubview(page)
         } else {
@@ -186,11 +183,6 @@ final class CardRowsController: UIViewController, UIScrollViewDelegate, UIGestur
         super.viewDidLayoutSubviews()
         scroll.frame = view.bounds
         let safe = insets
-        if scroll.contentInset.top != safe.top {
-            let wasAtTop = offset <= 0.5
-            scroll.contentInset.top = safe.top
-            if wasAtTop { scroll.contentOffset.y = -safe.top }
-        }
         let width = view.bounds.width, inner = width - safe.left - safe.right
         guard let metrics else { return }
         var y = metrics.top
@@ -209,8 +201,8 @@ final class CardRowsController: UIViewController, UIScrollViewDelegate, UIGestur
             y += row.height + CardRowsMetrics.rowGap
         }
         let height = y - CardRowsMetrics.rowGap + metrics.bottom
-        page.frame = CGRect(x: 0, y: 0, width: width, height: height)
-        if scroll.contentSize != page.frame.size { scroll.contentSize = page.frame.size }
+        page.frame = CGRect(x: 0, y: manner.isEmbedded ? 0 : safe.top, width: width, height: height)
+        scroll.contentSize = CGSize(width: width, height: page.frame.maxY)
     }
 
     // MARK: - Resting and moving
@@ -352,14 +344,14 @@ final class CardRowsController: UIViewController, UIScrollViewDelegate, UIGestur
 
     // MARK: - Scrolling
 
-    private var top: CGFloat { -scroll.contentInset.top }
+    private var top: CGFloat { 0 }
     /// How far the page is from its top.
     private var offset: CGFloat { scroll.contentOffset.y - top }
 
-    func scrollViewDidScroll(_ scrollView: UIScrollView) {
+    private func pageScrolled() {
         // Going up into a tall header, the focus engine is still scrolling when `scrollToTop` starts, and
         // the two together would take the page past its top.
-        if offset < 0 { scrollView.contentOffset.y = top }
+        if offset < 0 { scroll.contentOffset.y = top }
         if manner.clips { glow.follow() }
         actions.scrolled(max(offset, 0))
     }
@@ -378,7 +370,7 @@ final class CardRowsController: UIViewController, UIScrollViewDelegate, UIGestur
     func returnToTop() {
         forgetPlaces(scrollsBack: false)
         // Whatever the last press still had to scroll is over.
-        scroll.setContentOffset(scroll.contentOffset, animated: false)
+        scroll.layer.removeAllAnimations()
         switch RowsReturn.way(from: offset) {
         case .stay:
             resetRows()
