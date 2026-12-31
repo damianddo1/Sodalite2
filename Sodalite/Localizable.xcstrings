@@ -200425,157 +200425,157 @@
         "cs" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Služba na domácím serveru, která sestavuje řádky na obrazovkách Domů a Objevovat. Nechte prázdné, aby se hledala vedle Jellyfinu v domácí síti."
+            "value" : "Služba na domácím serveru, která sestavuje řádky na obrazovkách Domů a Objevovat. Nechte prázdné, aby se hledala vedle Jellyfinu, v domácí síti i přes jeho zabezpečenou vnější adresu."
           }
         },
         "da" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tjenesten på din hjemmeserver, der laver rækkerne på Hjem og Udforsk. Lad feltet stå tomt for at lede efter den ved siden af Jellyfin på hjemmenetværket."
+            "value" : "Tjenesten på din hjemmeserver, der laver rækkerne på Hjem og Udforsk. Lad feltet stå tomt for at lede efter den ved siden af Jellyfin, både på hjemmenetværket og via dens sikre eksterne adresse."
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Der Dienst auf deinem Heimserver, der die Reihen für Home und Entdecken zusammenstellt. Leer lassen, um ihn neben Jellyfin im Heimnetz zu suchen."
+            "value" : "Der Dienst auf deinem Heimserver, der die Reihen für Home und Entdecken zusammenstellt. Leer lassen, um ihn neben Jellyfin zu suchen, im Heimnetz und über dessen sichere externe Adresse."
           }
         },
         "el" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Η υπηρεσία στον οικιακό διακομιστή που φτιάχνει τις σειρές για την Αρχική και την Ανακάλυψη. Αφήστε το κενό για αναζήτηση δίπλα στο Jellyfin στο οικιακό δίκτυο."
+            "value" : "Η υπηρεσία στον οικιακό διακομιστή που φτιάχνει τις σειρές για την Αρχική και την Ανακάλυψη. Αφήστε το κενό για αναζήτηση δίπλα στο Jellyfin, στο οικιακό δίκτυο ή μέσω της ασφαλούς εξωτερικής του διεύθυνσης."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The service on your home server that builds the rows on Home and Discover. Leave this empty to look for it beside Jellyfin on your home network."
+            "value" : "The service on your home server that builds the rows on Home and Discover. Leave this empty to look for it beside Jellyfin, on your home network or through its secure outside address."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "El servicio de tu servidor doméstico que crea las filas de Inicio y Descubrir. Déjalo vacío para buscarlo junto a Jellyfin en tu red doméstica."
+            "value" : "El servicio de tu servidor doméstico que crea las filas de Inicio y Descubrir. Déjalo vacío para buscarlo junto a Jellyfin, en tu red doméstica o a través de su dirección externa segura."
           }
         },
         "fi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kotipalvelimen palvelu, joka koostaa Koti- ja Löydä-sivujen rivit. Jätä tyhjäksi, niin sitä etsitään Jellyfinin rinnalta kotiverkosta."
+            "value" : "Kotipalvelimen palvelu, joka koostaa Koti- ja Löydä-sivujen rivit. Jätä tyhjäksi, niin sitä etsitään Jellyfinin rinnalta kotiverkosta tai sen suojatun ulkoisen osoitteen kautta."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Le service de votre serveur domestique qui compose les rangées d’Accueil et de Découvrir. Laissez vide pour le chercher à côté de Jellyfin sur votre réseau domestique."
+            "value" : "Le service de votre serveur domestique qui compose les rangées d’Accueil et de Découvrir. Laissez vide pour le chercher à côté de Jellyfin, sur votre réseau domestique ou via son adresse externe sécurisée."
           }
         },
         "hr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Usluga na kućnom poslužitelju koja slaže redove na zaslonima Početna i Otkrij. Ostavite prazno da se traži uz Jellyfin na kućnoj mreži."
+            "value" : "Usluga na kućnom poslužitelju koja slaže redove na zaslonima Početna i Otkrij. Ostavite prazno da se traži uz Jellyfin, na kućnoj mreži ili putem njegove sigurne vanjske adrese."
           }
         },
         "hu" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Az otthoni szerver szolgáltatása, amely a Kezdőlap és a Felfedezés sorait összeállítja. Hagyd üresen, hogy a Jellyfin mellett keresse az otthoni hálózaton."
+            "value" : "Az otthoni szerver szolgáltatása, amely a Kezdőlap és a Felfedezés sorait összeállítja. Hagyd üresen, hogy a Jellyfin mellett keresse, az otthoni hálózaton vagy annak biztonságos külső címén keresztül."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Il servizio sul tuo server di casa che crea le righe di Home e Scopri. Lascia vuoto per cercarlo accanto a Jellyfin nella rete di casa."
+            "value" : "Il servizio sul tuo server di casa che crea le righe di Home e Scopri. Lascia vuoto per cercarlo accanto a Jellyfin, nella rete di casa o tramite il suo indirizzo esterno sicuro."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ホームと「見つける」の列を作る、ホームサーバー上のサービスです。空欄にすると、ホームネットワークの Jellyfin と同じ場所で探します。"
+            "value" : "ホームと「見つける」の列を作る、ホームサーバー上のサービスです。空欄にすると、Jellyfin と同じ場所を、ホームネットワークまたは Jellyfin の安全な外部アドレスから探します。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "홈과 둘러보기의 행을 만드는 홈 서버의 서비스입니다. 비워 두면 홈 네트워크의 Jellyfin 옆에서 찾습니다."
+            "value" : "홈과 둘러보기의 행을 만드는 홈 서버의 서비스입니다. 비워 두면 홈 네트워크 또는 Jellyfin의 보안 외부 주소를 통해 Jellyfin 옆에서 찾습니다."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tjenesten på hjemmeserveren som lager radene på Hjem og Oppdag. La feltet stå tomt for å lete etter den ved siden av Jellyfin på hjemmenettverket."
+            "value" : "Tjenesten på hjemmeserveren som lager radene på Hjem og Oppdag. La feltet stå tomt for å lete etter den ved siden av Jellyfin, på hjemmenettverket eller via den sikre eksterne adressen."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "De dienst op je thuisserver die de rijen op Home en Ontdekken samenstelt. Laat leeg om hem naast Jellyfin op je thuisnetwerk te zoeken."
+            "value" : "De dienst op je thuisserver die de rijen op Home en Ontdekken samenstelt. Laat leeg om hem naast Jellyfin te zoeken, op je thuisnetwerk of via het beveiligde externe adres."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Usługa na serwerze domowym, która tworzy wiersze na ekranach Główna i Odkrywaj. Zostaw puste, aby szukać jej obok Jellyfin w sieci domowej."
+            "value" : "Usługa na serwerze domowym, która tworzy wiersze na ekranach Główna i Odkrywaj. Zostaw puste, aby szukać jej obok Jellyfin, w sieci domowej lub przez jego bezpieczny adres zewnętrzny."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "O serviço no seu servidor doméstico que monta as fileiras de Início e Descobrir. Deixe vazio para procurá-lo ao lado do Jellyfin na rede doméstica."
+            "value" : "O serviço no seu servidor doméstico que monta as fileiras de Início e Descobrir. Deixe vazio para procurá-lo ao lado do Jellyfin, na rede doméstica ou pelo endereço externo seguro dele."
           }
         },
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "O serviço no seu servidor doméstico que cria as filas de Início e Descobrir. Deixe vazio para o procurar junto do Jellyfin na rede doméstica."
+            "value" : "O serviço no seu servidor doméstico que cria as filas de Início e Descobrir. Deixe vazio para o procurar junto do Jellyfin, na rede doméstica ou através do seu endereço externo seguro."
           }
         },
         "ro" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Serviciul de pe serverul de acasă care alcătuiește rândurile din Acasă și Descoperă. Lasă gol pentru a-l căuta lângă Jellyfin în rețeaua de acasă."
+            "value" : "Serviciul de pe serverul de acasă care alcătuiește rândurile din Acasă și Descoperă. Lasă gol pentru a-l căuta lângă Jellyfin, în rețeaua de acasă sau prin adresa lui externă securizată."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Служба на домашнем сервере, которая составляет ряды на экранах «Главная» и «Обзор». Оставьте поле пустым, чтобы искать её рядом с Jellyfin в домашней сети."
+            "value" : "Служба на домашнем сервере, которая составляет ряды на экранах «Главная» и «Обзор». Оставьте поле пустым, чтобы искать её рядом с Jellyfin, в домашней сети или через его защищённый внешний адрес."
           }
         },
         "sk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Služba na domácom serveri, ktorá zostavuje riadky na obrazovkách Domov a Objavovať. Nechajte prázdne, aby sa hľadala vedľa Jellyfinu v domácej sieti."
+            "value" : "Služba na domácom serveri, ktorá zostavuje riadky na obrazovkách Domov a Objavovať. Nechajte prázdne, aby sa hľadala vedľa Jellyfinu, v domácej sieti alebo cez jeho zabezpečenú vonkajšiu adresu."
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tjänsten på din hemserver som skapar raderna på Hem och Upptäck. Lämna tomt för att leta efter den bredvid Jellyfin i hemnätverket."
+            "value" : "Tjänsten på din hemserver som skapar raderna på Hem och Upptäck. Lämna tomt för att leta efter den bredvid Jellyfin, i hemnätverket eller via dess säkra externa adress."
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ana Sayfa ve Keşfet satırlarını hazırlayan, ev sunucunuzdaki hizmet. Ev ağınızda Jellyfin’in yanında aranması için boş bırakın."
+            "value" : "Ana Sayfa ve Keşfet satırlarını hazırlayan, ev sunucunuzdaki hizmet. Ev ağınızda veya Jellyfin’in güvenli dış adresi üzerinden, Jellyfin’in yanında aranması için boş bırakın."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Служба на домашньому сервері, яка складає рядки на екранах «Головна» й «Огляд». Залиште порожнім, щоб шукати її поруч із Jellyfin у домашній мережі."
+            "value" : "Служба на домашньому сервері, яка складає рядки на екранах «Головна» й «Огляд». Залиште порожнім, щоб шукати її поруч із Jellyfin, у домашній мережі або через його захищену зовнішню адресу."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "家庭服务器上为“首页”和“发现”生成各行内容的服务。留空则在家庭网络中的 Jellyfin 旁查找。"
+            "value" : "家庭服务器上为“首页”和“发现”生成各行内容的服务。留空则在 Jellyfin 旁查找，可通过家庭网络或其安全的外部地址。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "家用伺服器上為「首頁」和「探索」產生各列內容的服務。留空則在家用網路中的 Jellyfin 旁尋找。"
+            "value" : "家用伺服器上為「首頁」和「探索」產生各列內容的服務。留空則在 Jellyfin 旁尋找，可透過家用網路或其安全的外部位址。"
           }
         }
       }
