@@ -90,7 +90,7 @@ struct PhoneCollectionPage: View {
                 columns: Array(repeating: GridItem(.fixed(width), spacing: metrics.spacing, alignment: .top), count: columns),
                 alignment: .leading, spacing: 16
             ) {
-                ForEach(section.items) { item in
+                ForEach(Array(section.items.enumerated()), id: \.element.id) { index, item in
                     PhoneCard(
                         card: maker.poster(
                             item, id: item.id, picture: dependencies.jellyfinImageService.posterURL(for: item), policy: policy,
@@ -99,6 +99,7 @@ struct PhoneCollectionPage: View {
                     ) { card in
                         card.item.map { RowCardMenu.menu(for: $0, dependencies, ways: .init(open: open)) }
                     }
+                    .modifier(PhoneGridAhead(index: index, columns: columns, items: section.items, images: dependencies.jellyfinImageService))
                 }
             }
         }
@@ -140,6 +141,27 @@ struct PhoneCollectionPage: View {
         }
         .foregroundStyle(.white)
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// A card of a grid that comes into view asks for the pictures of the rows under it.
+private struct PhoneGridAhead: ViewModifier {
+    let index: Int
+    let columns: Int
+    let items: [JellyfinItem]
+    let images: JellyfinImageService
+    @State private var row = UUID()
+    @Environment(\.phonePicturesAhead) private var ahead
+
+    func body(content: Content) -> some View {
+        content
+            .onAppear {
+                // Once a line is enough.
+                guard index % columns == 0 else { return }
+                let next = items.dropFirst(index + columns).prefix(columns * 3).map { images.posterURL(for: $0) }
+                ahead?.set(row) { $0 = .init(pictures: next, visible: next.count, top: .greatestFiniteMagnitude) }
+            }
+            .onDisappear { ahead?.remove(row) }
     }
 }
 #endif

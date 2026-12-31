@@ -21,6 +21,8 @@ struct PhoneTitleHero<Buttons: View>: View {
     var isStoryHidden = false
     var reveal: () -> Void = {}
     var credits: [TitleCreditLine] = []
+    /// What is still on its way. Its room is kept, so that nothing moves under a finger when it comes.
+    var awaited: PhoneHeroParts = []
     @ViewBuilder let buttons: () -> Buttons
 
     var body: some View {
@@ -33,7 +35,7 @@ struct PhoneTitleHero<Buttons: View>: View {
         // Open, the rows begin well below the poster.
         .padding(.bottom, hero.isOpen ? 28 : 0)
         // What comes late fades in where it belongs. The lines around it make room at once and do not slide.
-        .transaction(value: Arrival(scores: scores, details: details, credits: credits.map(\.names), facts: facts)) {
+        .transaction(value: Arrival(scores: scores, details: details, credits: credits.map(\.names), facts: facts, story: story, awaited: awaited)) {
             $0.animation = nil
         }
         .accessibilityElement(children: .contain)
@@ -44,6 +46,8 @@ struct PhoneTitleHero<Buttons: View>: View {
         let details: [String]
         let credits: [String]
         let facts: [String]
+        let story: String?
+        let awaited: PhoneHeroParts
     }
 
     private func narrow(_ hero: PhoneHeroMetrics) -> some View {
@@ -100,16 +104,23 @@ struct PhoneTitleHero<Buttons: View>: View {
     /// A line with nothing in it leaves no gap.
     @ViewBuilder
     private var lines: some View {
-        if scores != TitleScores() || mark != nil || !details.isEmpty {
+        // Until the better source has answered, or a score would change in plain sight.
+        let awaitsScores = awaited.contains(.scores), scores = awaitsScores && scores.imdb == nil ? TitleScores() : scores
+        let awaitsDetails = awaited.contains(.details)
+        if scores != TitleScores() || mark != nil || !details.isEmpty || awaitsScores || awaitsDetails {
             VStack(alignment: .leading, spacing: 7) {
                 if scores != TitleScores() || mark != nil {
                     PhoneScores(scores: scores, mark: mark).modifier(PhoneFadeIn())
+                } else if awaitsScores {
+                    PhoneScores(scores: TitleScores(tomatoes: 50)).hidden()
                 }
                 if !details.isEmpty {
                     HStack(spacing: 10) { ForEach(details, id: \.self) { Text(verbatim: $0) } }
                         .minimumScaleFactor(0.7)
                         .accessibilityElement(children: .combine)
                         .modifier(PhoneFadeIn())
+                } else if awaitsDetails {
+                    Text(verbatim: " ").hidden()
                 }
             }
             .phoneText(.cardDetail)
@@ -122,6 +133,7 @@ struct PhoneTitleHero<Buttons: View>: View {
     @ViewBuilder
     private var storyLine: some View {
         if let story, !story.isEmpty { PhoneStory(text: story, isHidden: isStoryHidden, reveal: reveal) }
+        else if awaited.contains(.story) { PhoneStory(text: " \n ").hidden() }
     }
 
     @ViewBuilder
@@ -137,8 +149,16 @@ struct PhoneTitleHero<Buttons: View>: View {
             .phoneText(.facts)
             .modifier(PhoneWordShadow())
             .modifier(PhoneFadeIn())
+        } else if awaited.contains(.credits) {
+            VStack(spacing: 3) { ForEach(0..<2, id: \.self) { _ in Text(verbatim: " ") } }.phoneText(.facts).hidden()
         }
     }
+}
+
+/// The parts of a title that come after its name and poster.
+struct PhoneHeroParts: OptionSet {
+    let rawValue: Int
+    static let scores = Self(rawValue: 1), details = Self(rawValue: 2), story = Self(rawValue: 4), credits = Self(rawValue: 8)
 }
 
 /// Shows what has just come in softly, in its place.
@@ -183,9 +203,14 @@ struct PhonePoster: View {
         AsyncCachedImage(url: url, fallbackURL: fallback) { image in
             image.resizable().aspectRatio(contentMode: .fill)
         } placeholder: {
-            ZStack {
-                Rectangle().fill(Color.Theme.surface)
-                Image(systemName: symbol).font(.system(size: size.width * 0.24)).foregroundStyle(.white.opacity(0.35))
+            // The card that was tapped had it already, under another address.
+            if let copy = url.flatMap({ ImageCache.shared.copy(of: $0) }) {
+                Image(uiImage: copy.image).resizable().aspectRatio(contentMode: .fill)
+            } else {
+                ZStack {
+                    Rectangle().fill(Color.Theme.surface)
+                    Image(systemName: symbol).font(.system(size: size.width * 0.24)).foregroundStyle(.white.opacity(0.35))
+                }
             }
         }
         .frame(width: size.width, height: size.height)

@@ -251,6 +251,9 @@ struct SeriesDetailView: View {
             && !settledEpisodeDetailIDs.contains(episode.id)
     }
 
+    /// A title opened from a card is known well enough to stand at once. The rest comes to it.
+    private var standsAtOnce: Bool { PhoneLayout.isOn && item.imageTags?.primary != nil }
+
     var body: some View {
         ZStack {
             // Solid black behind the spinner; backdrop held back until content is ready to crossfade over it.
@@ -271,7 +274,7 @@ struct SeriesDetailView: View {
             }
             #endif
 
-            if let vm = viewModel, !vm.isLoading {
+            if let vm = viewModel, !vm.isLoading || standsAtOnce {
                 #if os(tvOS)
                 titlePage(vm: vm)
                     .transition(.opacity)
@@ -296,7 +299,7 @@ struct SeriesDetailView: View {
                 .transition(.opacity)
             }
         }
-        .animation(didSettleIn ? .easeInOut(duration: 0.25) : nil, value: viewModel?.isLoading)
+        .animation(didSettleIn && !standsAtOnce ? .easeInOut(duration: 0.25) : nil, value: viewModel?.isLoading)
         // Menu returns to the series state rather than dismissing the page (Sodalite#146). The page
         // swaps its header for an episode rather than pushing a screen, so tvOS had nothing to pop
         // and Menu went straight past it to the detail cover: opening an episode cost the whole show
@@ -947,6 +950,14 @@ struct SeriesDetailView: View {
         }
     }
 
+    private func phoneAwaited(vm: DetailViewModel) -> PhoneHeroParts {
+        let prefs = dependencies.appearancePreferences
+        var parts: PhoneHeroParts = vm.hasFullDetail ? [] : [.story, .credits]
+        let hasAll = vm.hasFullDetail && extras.hasSettled && !vm.isAwaitingExternalRatings
+        if !hasAll, prefs.showCommunityRating || prefs.showCriticRating { parts.insert(.scores) }
+        return parts
+    }
+
     private func phoneHero(vm: DetailViewModel, groups: [CreditGroup], space: PhonePageSpace) -> some View {
         PhoneTitleHero(
             space: space,
@@ -961,7 +972,8 @@ struct SeriesDetailView: View {
             story: displayOverview ?? (isShowingEpisode ? nil : extras.shownTitle?.item.overview),
             isStoryHidden: isSynopsisVeiled,
             reveal: { SpoilerReveal.reveal(displayItem, dependencies: dependencies, appState: appState) },
-            credits: TitleCreditLine.lines(for: groups)
+            credits: TitleCreditLine.lines(for: groups),
+            awaited: phoneAwaited(vm: vm)
         ) {
             PhoneButtonBar(main: phonePlay(vm: vm), icons: phoneIcons(vm: vm), space: space) { phoneMore(vm: vm) }
         }

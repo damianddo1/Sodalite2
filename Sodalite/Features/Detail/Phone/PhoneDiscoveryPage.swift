@@ -96,7 +96,8 @@ private struct PhoneDiscoveryBody: View {
                 showsCommunity: prefs.showCommunityRating, showsCritics: prefs.showCriticRating),
             mark: mark,
             story: story,
-            credits: TitleCreditLine.lines(for: groups)
+            credits: TitleCreditLine.lines(for: groups),
+            awaited: extras.hasSettled ? [] : [.scores, .story, .credits]
         ) {
             PhoneButtonBar(main: main, icons: icons, space: space, hasMore: false) { EmptyView() }
         }

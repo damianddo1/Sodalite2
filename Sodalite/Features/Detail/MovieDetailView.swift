@@ -120,6 +120,9 @@ struct MovieDetailView: View {
         #endif
     }
 
+    /// A title opened from a card is known well enough to stand at once. The rest comes to it.
+    private var standsAtOnce: Bool { PhoneLayout.isOn && item.imageTags?.primary != nil }
+
     var body: some View {
         ZStack {
             // Solid black under the loading state (contentView paints its own backdrop), see SeriesDetailView.
@@ -128,7 +131,7 @@ struct MovieDetailView: View {
             if PhoneLayout.isOn { phoneGround }
             #endif
 
-            if let vm = viewModel, !vm.isLoading {
+            if let vm = viewModel, !vm.isLoading || standsAtOnce {
                 contentView(vm: vm)
                     .transition(.opacity)
             } else {
@@ -143,7 +146,7 @@ struct MovieDetailView: View {
                 .transition(.opacity)
             }
         }
-        .animation(didSettleIn ? .easeInOut(duration: 0.25) : nil, value: viewModel?.isLoading)
+        .animation(didSettleIn && !standsAtOnce ? .easeInOut(duration: 0.25) : nil, value: viewModel?.isLoading)
         // iPhone portrait respects the safe area so detail content is not clipped under the status
         // bar; the backdrop keeps its own .ignoresSafeArea() to stay full-bleed. tvOS/iPad full-bleed.
         .ignoresSafeArea(when: !isPhonePortrait && !PhoneLayout.isOn)
@@ -488,6 +491,14 @@ struct MovieDetailView: View {
         }
     }
 
+    private func phoneAwaited(vm: DetailViewModel) -> PhoneHeroParts {
+        let prefs = dependencies.appearancePreferences
+        var parts: PhoneHeroParts = vm.hasFullDetail ? [] : [.details, .story, .credits]
+        let hasAll = vm.hasFullDetail && extras.hasSettled && !vm.isAwaitingExternalRatings
+        if !hasAll, prefs.showCommunityRating || prefs.showCriticRating { parts.insert(.scores) }
+        return parts
+    }
+
     private func phoneHero(vm: DetailViewModel, groups: [CreditGroup], space: PhonePageSpace) -> some View {
         let sourceID = versionSelection.preferredSourceID(for: vm.item)
         let size = vm.item.effectiveMediaSource(id: sourceID)?.size.map(TechFacts.formatFileSize)
@@ -505,7 +516,8 @@ struct MovieDetailView: View {
             story: vm.item.overview ?? extras.shownTitle?.item.overview,
             isStoryHidden: isSynopsisVeiled(vm: vm),
             reveal: { SpoilerReveal.reveal(vm.item, dependencies: dependencies, appState: appState) },
-            credits: TitleCreditLine.lines(for: groups)
+            credits: TitleCreditLine.lines(for: groups),
+            awaited: phoneAwaited(vm: vm)
         ) {
             PhoneButtonBar(
                 main: PhoneMainButton(

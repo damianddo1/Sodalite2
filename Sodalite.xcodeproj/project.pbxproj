@@ -66,10 +66,13 @@
 		7C9792A5EB2BD35B6985A80F /* PhoneRequestSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5D5F3A57CB8E4B79E9ECE816 /* PhoneRequestSheet.swift */; };
 		5039A9CE24C1E74E4BE94CAA /* PhonePersonPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 29778E1B8CCE32E061EA25CB /* PhonePersonPage.swift */; };
 		949C5EE70C6129C3FAB1D09A /* PhoneTitleMetrics.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1B2A9365CD697FBDC6F9B70A /* PhoneTitleMetrics.swift */; };
+		D52F247DDC6E1D9877F81C70 /* PhonePicturesAhead.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9626BA5F171A4CFB29B29E1A /* PhonePicturesAhead.swift */; };
 		2830C714E153929AD6400089 /* PhonePersonPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 29778E1B8CCE32E061EA25CB /* PhonePersonPage.swift */; };
 		A584DC643800ADC3FF54646B /* PhoneTitleMetrics.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1B2A9365CD697FBDC6F9B70A /* PhoneTitleMetrics.swift */; };
+		3EE8CEB1BB1844D131C2EB33 /* PhonePicturesAhead.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9626BA5F171A4CFB29B29E1A /* PhonePicturesAhead.swift */; };
 		7E1A10957DAFE68C02539D9D /* PhonePersonPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 29778E1B8CCE32E061EA25CB /* PhonePersonPage.swift */; };
 		FE7821B0FAF7D4D407F5D7EC /* PhoneTitleMetrics.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1B2A9365CD697FBDC6F9B70A /* PhoneTitleMetrics.swift */; };
+		9D5F525E436365A9244EBA77 /* PhonePicturesAhead.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9626BA5F171A4CFB29B29E1A /* PhonePicturesAhead.swift */; };
 		3F28F419BBC4F28AEC7B907D /* PhoneEpisodes.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB020CCF035C1D677BE36F22 /* PhoneEpisodes.swift */; };
 		2B00721CC7C9673BBB70565C /* PhoneEpisodes.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB020CCF035C1D677BE36F22 /* PhoneEpisodes.swift */; };
 		3A457AB2DE802774CC836080 /* PhoneEpisodes.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB020CCF035C1D677BE36F22 /* PhoneEpisodes.swift */; };
@@ -4262,6 +4265,7 @@
 		5D5F3A57CB8E4B79E9ECE816 /* PhoneRequestSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = PhoneRequestSheet.swift; path = Phone/PhoneRequestSheet.swift; sourceTree = "<group>"; };
 		29778E1B8CCE32E061EA25CB /* PhonePersonPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = PhonePersonPage.swift; path = Phone/PhonePersonPage.swift; sourceTree = "<group>"; };
 		1B2A9365CD697FBDC6F9B70A /* PhoneTitleMetrics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = PhoneTitleMetrics.swift; path = Phone/PhoneTitleMetrics.swift; sourceTree = "<group>"; };
+		9626BA5F171A4CFB29B29E1A /* PhonePicturesAhead.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = PhonePicturesAhead.swift; path = Phone/PhonePicturesAhead.swift; sourceTree = "<group>"; };
 		FB020CCF035C1D677BE36F22 /* PhoneEpisodes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = PhoneEpisodes.swift; path = Phone/PhoneEpisodes.swift; sourceTree = "<group>"; };
 		6D7CFB044C6D3CDF30780B21 /* PhoneDiscoveryPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = PhoneDiscoveryPage.swift; path = Phone/PhoneDiscoveryPage.swift; sourceTree = "<group>"; };
 		D982186AD6EF6E64682E2D28 /* PhoneCollectionPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = PhoneCollectionPage.swift; path = Phone/PhoneCollectionPage.swift; sourceTree = "<group>"; };
@@ -6107,6 +6111,7 @@
 				5D5F3A57CB8E4B79E9ECE816 /* PhoneRequestSheet.swift */,
 				29778E1B8CCE32E061EA25CB /* PhonePersonPage.swift */,
 				1B2A9365CD697FBDC6F9B70A /* PhoneTitleMetrics.swift */,
+				9626BA5F171A4CFB29B29E1A /* PhonePicturesAhead.swift */,
 				FB020CCF035C1D677BE36F22 /* PhoneEpisodes.swift */,
 				6D7CFB044C6D3CDF30780B21 /* PhoneDiscoveryPage.swift */,
 				D982186AD6EF6E64682E2D28 /* PhoneCollectionPage.swift */,
@@ -6591,6 +6596,7 @@
 				2ACD53A9B4F7722454E0D5C0 /* PhoneRequestSheet.swift in Sources */,
 				5039A9CE24C1E74E4BE94CAA /* PhonePersonPage.swift in Sources */,
 				949C5EE70C6129C3FAB1D09A /* PhoneTitleMetrics.swift in Sources */,
+				D52F247DDC6E1D9877F81C70 /* PhonePicturesAhead.swift in Sources */,
 				3F28F419BBC4F28AEC7B907D /* PhoneEpisodes.swift in Sources */,
 				33BF6F5D45B2452B7E8B5B7A /* PhoneDiscoveryPage.swift in Sources */,
 				7B622FEE9BB1683B4F66F527 /* PhoneCollectionPage.swift in Sources */,
@@ -7364,6 +7370,7 @@
 				C10371788EC276B450C08EE3 /* PhoneRequestSheet.swift in Sources */,
 				2830C714E153929AD6400089 /* PhonePersonPage.swift in Sources */,
 				A584DC643800ADC3FF54646B /* PhoneTitleMetrics.swift in Sources */,
+				3EE8CEB1BB1844D131C2EB33 /* PhonePicturesAhead.swift in Sources */,
 				2B00721CC7C9673BBB70565C /* PhoneEpisodes.swift in Sources */,
 				7A122746F8E90DBEE82B3F89 /* PhoneDiscoveryPage.swift in Sources */,
 				970979B1A6635420205BA43C /* PhoneCollectionPage.swift in Sources */,
@@ -8703,6 +8710,7 @@
 				7C9792A5EB2BD35B6985A80F /* PhoneRequestSheet.swift in Sources */,
 				7E1A10957DAFE68C02539D9D /* PhonePersonPage.swift in Sources */,
 				FE7821B0FAF7D4D407F5D7EC /* PhoneTitleMetrics.swift in Sources */,
+				9D5F525E436365A9244EBA77 /* PhonePicturesAhead.swift in Sources */,
 				3A457AB2DE802774CC836080 /* PhoneEpisodes.swift in Sources */,
 				300865A07F502B4EE6DB7D55 /* PhoneDiscoveryPage.swift in Sources */,
 				F588A26550148EB7D14D6D06 /* PhoneCollectionPage.swift in Sources */,

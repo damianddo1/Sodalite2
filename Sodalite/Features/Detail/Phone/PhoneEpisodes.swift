@@ -23,11 +23,15 @@ struct PhoneEpisodes<SeasonMenu: View, EpisodeMenu: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if !seasons.isEmpty { chips }
+            // Their room is kept, so the episodes do not move when they come.
+            if !seasons.isEmpty { chips } else if isLoading { Color.clear.frame(height: PhoneMetrics.touch + 6) }
             if episodes.isEmpty, upcoming.isEmpty {
                 if isLoading { blanks }
             } else {
-                PhoneStrip(space: space, start: start) {
+                PhoneStrip(
+                    space: space, start: start, pictures: episodes.map { dependencies.jellyfinImageService.episodeThumbnailURL(for: $0) },
+                    first: episodes.firstIndex { $0.id == start } ?? 0, card: space.metrics.wide.width
+                ) {
                     ForEach(episodes) { episode in
                         PhoneEpisodeCard(
                             episode: episode, picture: dependencies.jellyfinImageService.episodeThumbnailURL(for: episode),

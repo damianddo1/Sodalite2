@@ -235,3 +235,68 @@ struct PhonePageAnchorTests {
         #expect(PhonePageAnchor.offset(of: ("gone", 0), in: after) == nil)
     }
 }
+
+@Suite("iPhone: pictures loaded ahead")
+struct PhonePicturePlanTests {
+    private func row(_ name: String, _ count: Int = 20, first: Int = 0, top: CGFloat) -> PhonePicturePlan.Row {
+        .init(pictures: (0..<count).map { URL(string: "https://example.com/\(name)\($0)") }, first: first, visible: 3, top: top)
+    }
+
+    private func names(_ rows: [PhonePicturePlan.Row], from offset: CGFloat = 0) -> [String] {
+        PhonePicturePlan.pictures(rows, from: offset, height: 800).map(\.lastPathComponent)
+    }
+
+    @Test("every row gets what it shows first, the nearest one before the others")
+    func order() {
+        let all = names([row("low", top: 1400), row("near", top: 900)])
+        #expect(all.prefix(8) == ["near0", "near1", "near2", "near3", "low0", "low1", "low2", "low3"])
+        #expect(all.count == 22 && Set(all).count == 22)
+    }
+
+    @Test("cards on screen load their own pictures")
+    func onScreen() {
+        #expect(names([row("a", top: 400)]) == (3...10).map { "a\($0)" })
+    }
+
+    @Test("a row that was moved sideways goes on from there, and keeps a little behind it")
+    func sideways() {
+        #expect(names([row("a", first: 10, top: 400)]) == (13...19).map { "a\($0)" } + ["a9", "a8", "a7"])
+    }
+
+    @Test("short rows, empty rows and cards without a picture are no trouble")
+    func edges() {
+        #expect(names([row("a", 2, top: 900), row("b", 0, top: 900), row("c", 3, first: 9, top: 100)]) .contains("a1"))
+        #expect(names([.init(pictures: [nil, URL(string: "https://example.com/x")], top: 900)]) == ["x"])
+    }
+
+    @Test("a row further down comes before one left behind")
+    func behind() {
+        #expect(names([row("past", top: 0), row("next", top: 2100)], from: 1200).first == "next0")
+    }
+}
+
+@Suite("iPhone: one picture under several addresses")
+struct PictureCopiesTests {
+    private func url(_ text: String) -> URL { URL(string: text)! }
+
+    @Test("size and tag make no other picture; the title, the kind and the crop do")
+    func names() {
+        let copies = PictureCopies()
+        copies.keep(url("https://example.com/Items/1/Images/Primary?tag=a&maxWidth=640"))
+        #expect(copies.url(for: url("https://example.com/Items/1/Images/Primary?tag=b"))?.query == "tag=a&maxWidth=640")
+        #expect(copies.url(for: url("https://example.com/Items/2/Images/Primary")) == nil)
+        #expect(copies.url(for: url("https://example.com/Items/1/Images/Logo")) == nil)
+        #expect(copies.url(for: url("https://example.com/Items/1/Images/Primary#trimmed")) == nil)
+        #expect(copies.url(for: url("https://other.example.com/Items/1/Images/Primary")) == nil)
+        copies.removeAll()
+        #expect(copies.url(for: url("https://example.com/Items/1/Images/Primary")) == nil)
+    }
+
+    @Test("a public picture is known by its own name in every size")
+    func publicPictures() {
+        let copies = PictureCopies()
+        copies.keep(url("https://image.example.com/t/p/w500/abc.jpg"))
+        #expect(copies.url(for: url("https://image.example.com/t/p/w1280/abc.jpg")) != nil)
+        #expect(copies.url(for: url("https://image.example.com/t/p/w500/abd.jpg")) == nil)
+    }
+}

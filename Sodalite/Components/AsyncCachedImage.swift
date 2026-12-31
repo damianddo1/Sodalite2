@@ -295,6 +295,8 @@ final class ImageCache: @unchecked Sendable {
     /// them (Sodalite#212, see `LRUCostCache`). Thread-safe, so prefetch stores from background tasks.
     nonisolated private let cache: LRUCostCache<URL, PlatformImage>
 
+    nonisolated private let copies = PictureCopies()
+
     /// The decoded bytes the cache may hold, from `costLimit(physicalMemory:)`.
     nonisolated var costLimit: Int { cache.costLimit }
 
@@ -347,6 +349,14 @@ final class ImageCache: @unchecked Sendable {
 
     nonisolated func store(_ image: PlatformImage, for url: URL) {
         cache.store(image, for: url, cost: estimatedBytes(for: image))
+        copies.keep(url)
+    }
+
+    /// The same picture as last loaded in another size, or under another tag: a card and its title's
+    /// page name one picture in two ways. Something to show until the exact one is there.
+    nonisolated func copy(of url: URL) -> (url: URL, image: PlatformImage)? {
+        guard let other = copies.url(for: url), let image = image(for: other) else { return nil }
+        return (other, image)
     }
 
     /// A trimmed image is a different image from the one at its URL, so it is cached under its own
@@ -361,6 +371,7 @@ final class ImageCache: @unchecked Sendable {
     /// Wipe on profile switches: a poster cached with user A's token may be unfetchable under user B's permissions.
     func clear() {
         cache.removeAll()
+        copies.removeAll()
     }
 
     /// Decoded size estimate: width × height × scale² × 4 bytes (RGBA8). Ignores HDR/wide-gamut backing, fine as a cost signal.
@@ -368,6 +379,33 @@ final class ImageCache: @unchecked Sendable {
         let scale = image.pixelScale
         let pixels = image.size.width * scale * image.size.height * scale
         return Int(pixels) * 4
+    }
+}
+
+/// Which address each picture was last kept under, whatever its size and tag.
+nonisolated final class PictureCopies: @unchecked Sendable {
+    private let lock = NSLock()
+    private var urls: [String: URL] = [:]
+
+    func keep(_ url: URL) {
+        guard let name = Self.name(of: url) else { return }
+        lock.withLock { urls[name] = url }
+    }
+
+    func url(for url: URL) -> URL? {
+        guard let name = Self.name(of: url) else { return nil }
+        return lock.withLock { urls[name] }
+    }
+
+    func removeAll() { lock.withLock { urls = [:] } }
+
+    /// Jellyfin puts size and tag in the query. TMDB puts the size in the path, before a name that is
+    /// the picture's own. A cropped logo stays apart from the whole one.
+    static func name(of url: URL) -> String? {
+        let path = url.path
+        guard path.contains("/Images/") || path.hasPrefix("/t/p/") else { return nil }
+        let own = path.hasPrefix("/t/p/") ? url.lastPathComponent : path
+        return "\(url.host ?? ""):\(url.port ?? 0)/\(own)#\(url.fragment ?? "")"
     }
 }
 

@@ -10,7 +10,7 @@ struct PhoneCastRow: View {
 
     var body: some View {
         let size = space.metrics.poster
-        PhoneStrip(title: Text("detail.cast"), space: space) {
+        PhoneStrip(title: Text("detail.cast"), space: space, pictures: groups.flatMap(\.people).map(\.photos.first)) {
             ForEach(groups) { group in
                 if group.id != groups.first?.id {
                     PhoneGroupMark(name: group.kind.label(count: group.people.count), height: size.height)
@@ -106,7 +106,7 @@ struct PhoneShelfRow: View {
         let artwork = DiscoveryArtwork(images: dependencies.jellyfinImageService)
         let maker = RowCardMaker(dependencies: dependencies, userID: appState.activeUser?.id)
         let policy = dependencies.spoilerPolicy(userID: appState.activeUser?.id)
-        PhoneStrip(title: title, space: space) {
+        PhoneStrip(title: title, space: space, pictures: shelf.entries.map { card($0, maker, artwork, policy).pictures.first }) {
             ForEach(shelf.entries) { entry in
                 PhoneCard(card: card(entry, maker, artwork, policy), metrics: space.metrics, open: { onSelect(entry) }) { card in
                     if let request = card.request {
@@ -146,9 +146,12 @@ struct PhoneLibraryRow: View {
         let images = dependencies.jellyfinImageService
         let maker = RowCardMaker(dependencies: dependencies, userID: appState.activeUser?.id)
         let policy = dependencies.spoilerPolicy(userID: appState.activeUser?.id)
-        PhoneStrip(title: title, space: space) {
+        let picture = { (item: JellyfinItem) in isWide ? images.episodeThumbnailURL(for: item) : images.posterURL(for: item) }
+        PhoneStrip(
+            title: title, space: space, pictures: items.map(picture), card: isWide ? space.metrics.wide.width : nil
+        ) {
             ForEach(items) { item in
-                let picture = isWide ? images.episodeThumbnailURL(for: item) : images.posterURL(for: item)
+                let picture = picture(item)
                 PhoneCard(
                     card: card(maker.poster(item, id: item.id, picture: picture, policy: policy, style: isWide ? .landscape : .poster)),
                     metrics: space.metrics, open: { onSelect(item) }
@@ -179,7 +182,8 @@ struct PhoneSeerrRow: View {
     @Environment(\.dependencies) private var dependencies
 
     var body: some View {
-        PhoneStrip(title: title, space: space) {
+        let pictures = items.map { RowCardMaker.media($0, id: $0.stableKey, asked: dependencies.requestStore).pictures.first }
+        PhoneStrip(title: title, space: space, pictures: pictures) {
             ForEach(items, id: \.stableKey) { media in
                 PhoneCard(
                     card: RowCardMaker.media(media, id: media.stableKey, asked: dependencies.requestStore),
@@ -213,7 +217,9 @@ struct PhoneExtrasRow: View {
         let hasTrailers = !localTrailers.isEmpty || !youTubeTrailers.isEmpty
         PhoneStrip(
             title: title ?? Text(TrailersAndExtrasRow.title(hasTrailers: hasTrailers, hasExtras: !extras.isEmpty)),
-            space: space
+            space: space,
+            pictures: localTrailers.map(picture) + youTubeTrailers.map(\.thumbnailURL) + extras.map(picture),
+            card: space.metrics.wide.width
         ) {
             ForEach(localTrailers, id: \.originKey) { card($0) }
             ForEach(youTubeTrailers) { trailer in
@@ -230,6 +236,8 @@ struct PhoneExtrasRow: View {
         }
         .phoneSection(id)
     }
+
+    private func picture(_ item: JellyfinItem) -> URL? { dependencies.jellyfinImageService.episodeThumbnailURL(for: item) ?? backdrop }
 
     private func card(_ item: JellyfinItem) -> some View {
         let length = item.runTimeTicks.flatMap { $0 > 0 ? $0.ticksToDurationDisplay : nil }

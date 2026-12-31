@@ -96,6 +96,8 @@ struct PhoneHero: View {
         let light = await PhoneGlow.reading(of: [url], card: nil)?.light ?? .neutral
         guard !Task.isCancelled else { return }
         state.banner(.init(url: url, image: picture), light: light)
+        // What the title's page begins with and Home does not show.
+        if let poster = dependencies.jellyfinImageService.posterURL(for: title.item) { _ = await PhoneHomeLight.picture(poster, auth) }
     }
 
     // MARK: - Words
@@ -193,25 +195,37 @@ struct PhoneLogo: View {
 
     var body: some View {
         AsyncCachedImage(url: url, onLoadFailed: { failed = $0 }, trimsTransparentMargin: true) { image, own in
-            let ratio = own.height > 0 ? own.width / own.height : 3
-            // The same area for every logo, so a wide one is not tiny beside a square one.
-            let height = min(size * 2.7, (size * size * 14 / max(ratio, 0.5)).squareRoot())
-            image.resizable().aspectRatio(contentMode: .fit)
-                .frame(maxWidth: size * 8, maxHeight: height, alignment: .bottomLeading)
-                .shadow(color: .black.opacity(0.45), radius: 8, y: 1)
+            logo(image, own)
         } placeholder: {
-            Text(verbatim: name)
-                .phoneText(.hero(nameSize ?? size))
-                .lineLimit(lines)
-                .minimumScaleFactor(0.6)
-                .fixedSize(horizontal: false, vertical: true)
-                .shadow(color: .black.opacity(0.6), radius: 4.5, y: 1)
-                // Kept out of sight while a logo is on its way, or the name would jump into it.
-                .opacity(url == nil || failed ? 1 : 0)
+            if let copy = url.flatMap({ ImageCache.shared.copy(of: ImageCache.trimmedKey(for: $0)) }) {
+                logo(Image(uiImage: copy.image), copy.image.size)
+            } else {
+                written
+            }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: name))
         .accessibilityAddTraits(.isHeader)
+    }
+
+    private func logo(_ image: Image, _ own: CGSize) -> some View {
+        let ratio = own.height > 0 ? own.width / own.height : 3
+        // The same area for every logo, so a wide one is not tiny beside a square one.
+        let height = min(size * 2.7, (size * size * 14 / max(ratio, 0.5)).squareRoot())
+        return image.resizable().aspectRatio(contentMode: .fit)
+            .frame(maxWidth: size * 8, maxHeight: height, alignment: .bottomLeading)
+            .shadow(color: .black.opacity(0.45), radius: 8, y: 1)
+    }
+
+    private var written: some View {
+        Text(verbatim: name)
+            .phoneText(.hero(nameSize ?? size))
+            .lineLimit(lines)
+            .minimumScaleFactor(0.6)
+            .fixedSize(horizontal: false, vertical: true)
+            .shadow(color: .black.opacity(0.6), radius: 4.5, y: 1)
+            // Kept out of sight while a logo is on its way, or the name would jump into it.
+            .opacity(url == nil || failed ? 1 : 0)
     }
 }
 
