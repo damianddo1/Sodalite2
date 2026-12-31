@@ -111,8 +111,7 @@ final class PosterGridView: UIView {
     private var wanted: Int?
     private var request: GridFocusRequest?
 
-    private weak var scroll: UIScrollView?
-    private var watching: NSKeyValueObservation?
+    private weak var scroll: FocusPage?
     /// Hands out cards between frames.
     private var link: CADisplayLink?
     private static let cardsPerFrame = 2
@@ -146,7 +145,6 @@ final class PosterGridView: UIView {
     func end() {
         link?.invalidate()
         link = nil
-        watching = nil
         for task in [resting, leaving, lighting, fetching] { task?.cancel() }
         unlight()
     }
@@ -271,15 +269,12 @@ final class PosterGridView: UIView {
         guard window != nil else {
             link?.invalidate()
             link = nil
-            watching = nil
             return
         }
         var above = superview
-        while let view = above, !(view is UIScrollView) { above = view.superview }
-        scroll = above as? UIScrollView
-        watching = scroll?.observe(\.contentOffset) { [weak self] _, _ in
-            MainActor.assumeIsolated { self?.scrolled() }
-        }
+        while let view = above, !(view is FocusPage) { above = view.superview }
+        scroll = above as? FocusPage
+        scroll?.gridScrolled = { [weak self] in self?.scrolled() }
         scrolled()
         update()
     }

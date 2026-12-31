@@ -55,6 +55,9 @@ struct DiscoveryGridView: View {
     @State private var selected: DiscoveryEntry?
     #if os(tvOS)
     @State private var stage = ArtworkStage()
+    @State private var scroller = FocusScroller()
+    @State private var width: CGFloat = 0
+    @Environment(\.appearanceTheme) private var theme
     #endif
 
     private var metrics: LayoutMetrics { LayoutMetrics.current(hSizeClass) }
@@ -66,7 +69,7 @@ struct DiscoveryGridView: View {
     }
 
     var body: some View {
-        ScrollView {
+        scrolls {
             VStack(alignment: .leading, spacing: 24) {
                 Text(verbatim: list.title)
                     .rowTitleStyle()
@@ -75,7 +78,6 @@ struct DiscoveryGridView: View {
                 if let model { content(model) }
             }
             .artworkGlowLayer()
-            .scrollsWithFocusOnly()
         }
         #if os(tvOS)
         .environment(\.artworkStage, stage)
@@ -85,6 +87,14 @@ struct DiscoveryGridView: View {
         .detailDestination(item: $selected) { DiscoveryDestination(entry: $0) }
         .task { await start() }
         .modifier(DiscoveryGridUpkeep(isCovered: selected != nil))
+    }
+
+    private func scrolls(@ViewBuilder _ content: @escaping () -> some View) -> some View {
+        #if os(tvOS)
+        FocusScroll(scroller: scroller, content: content)
+        #else
+        ScrollView(content: content)
+        #endif
     }
 
     @ViewBuilder
@@ -108,6 +118,12 @@ struct DiscoveryGridView: View {
         let entries = model.shelf.entries
         let trigger = entries.suffix(12).first?.id
         return VStack(spacing: 0) {
+            #if os(tvOS)
+            cards(model, artwork: artwork)
+                .padding(.horizontal, metrics.gridInset)
+                .padding(.vertical, 16)
+                .enrichesPosterBadges(entries.filter(\.item.isInLibrary).map(\.card))
+            #else
             LazyVGrid(columns: columns, spacing: metrics.gridSpacing) {
                 ForEach(entries) { entry in
                     DiscoveryCardButton(entry: entry, artwork: artwork) { selected = $0 }
@@ -120,6 +136,7 @@ struct DiscoveryGridView: View {
             .padding(.horizontal, metrics.gridInset)
             .padding(.vertical, 16)
             .enrichesPosterBadges(entries.filter(\.item.isInLibrary).map(\.card))
+            #endif
             if model.isLoading {
                 NexusLoader(.inline).padding(.vertical, 24)
             } else if model.hasFailed {
@@ -131,6 +148,38 @@ struct DiscoveryGridView: View {
             await dependencies.discoveryStore.fillIn(model.shelf)
         }
     }
+
+    #if os(tvOS)
+    private func cards(_ model: DiscoveryGridModel, artwork: DiscoveryArtwork) -> some View {
+        let entries = model.shelf.entries, scale = dependencies.appearancePreferences.cardScale
+        let size = CGSize(width: metrics.posterSize.width * scale, height: metrics.posterSize.height * scale)
+        let maker = RowCardMaker(dependencies: dependencies, userID: appState.activeUser?.id)
+        let policy = dependencies.spoilerPolicy(userID: appState.activeUser?.id)
+        let entry = { (index: Int) in entries.indices.contains(index) ? entries[index] : nil }
+        return PosterGrid(
+            count: entries.count,
+            columns: max(1, GridScrollGeometry.columns(
+                width: width, minimum: metrics.gridColumnMinimum(cardScale: scale), spacing: metrics.gridSpacing)),
+            columnSpacing: metrics.gridSpacing, rowSpacing: metrics.gridSpacing, cardSize: size,
+            look: CardPictures.Style(posterWidth: metrics.posterSize.width, scale: scale, theme: theme),
+            stage: stage,
+            card: { entry($0).map { maker.entry($0, artwork: artwork, policy: policy) } },
+            onDrawn: { drawn in
+                if drawn.upperBound > entries.count - 12 { Task { await model.loadMore() } }
+            },
+            onSelect: { selected = entry($0) },
+            menu: { index, card in
+                if let title = card.request {
+                    return RequestMenu.menu(for: title, dependencies) { selected = entry(index) }
+                }
+                return card.item.map {
+                    RowCardMenu.menu(for: $0, dependencies, ways: .init(open: { _ in selected = entry(index) }))
+                }
+            }
+        )
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+    }
+    #endif
 
     private struct FillKey: Equatable {
         let count: Int

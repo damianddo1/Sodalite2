@@ -5,6 +5,8 @@ import UIKit
 /// system's own fast scrolling, which takes the focus off the cards while a button is held.
 final class FocusPage: UIView, UIFocusItemScrollableContainer {
     var scrolled: () -> Void = {}
+    /// A grid standing in the page, which draws only what is on the screen.
+    var gridScrolled: () -> Void = {}
 
     var contentSize = CGSize.zero
 
@@ -16,6 +18,7 @@ final class FocusPage: UIView, UIFocusItemScrollableContainer {
             guard newValue != bounds.origin else { return }
             bounds.origin = newValue
             scrolled()
+            gridScrolled()
         }
     }
 }

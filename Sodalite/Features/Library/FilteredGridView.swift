@@ -81,7 +81,11 @@ struct FilteredGridView: View {
     #endif
     /// A letter resolved before the server total, landed once it arrives (Sodalite#203).
     @State private var heldLanding: (raw: Int, letter: String, commit: Bool)?
+    #if os(tvOS)
+    @State private var scroller = FocusScroller()
+    #else
     @State private var scrollPosition = ScrollPosition()
+    #endif
     @State private var gridGeometry = GridScrollGeometry(gridTop: 0, gridWidth: 0, cellHeight: 0, columnMinimum: 0, spacing: 0)
     @Environment(\.dismiss) private var dismiss
 
@@ -235,7 +239,7 @@ struct FilteredGridView: View {
 
     var body: some View {
         Group {
-            ScrollView {
+            scrolls {
                 VStack {
                     #if os(tvOS)
                     if usesFilterBar { filterBar } else { plainHeader }
@@ -331,12 +335,7 @@ struct FilteredGridView: View {
                 }
                 .artworkGlowLayer()
                 .coordinateSpace(.named(Self.gridSpace))
-                .hidesSystemScrollIndex(showsRail)
-                .scrollsWithFocusOnly()
             }
-            .scrollPosition($scrollPosition)
-            .reportsShellBarScroll(isTabRoot)
-            .returnsToTopOnMenu($scrollPosition, isRoot: isTabRoot)
             #if os(tvOS)
             .environment(\.artworkStage, stage)
             .background {
@@ -760,6 +759,23 @@ struct FilteredGridView: View {
         #endif
     }
 
+    /// On Apple TV the focus alone moves the page, see `FocusPage`.
+    private func scrolls(@ViewBuilder _ content: @escaping () -> some View) -> some View {
+        #if os(tvOS)
+        FocusScroll(scroller: scroller, isRoot: isTabRoot, content: content)
+        #else
+        ScrollView(content: content).scrollPosition($scrollPosition)
+        #endif
+    }
+
+    private func scroll(to y: CGFloat) {
+        #if os(tvOS)
+        scroller.scroll(to: y)
+        #else
+        scrollPosition.scrollTo(y: y)
+        #endif
+    }
+
     /// A settled letter scrolls the grid to its first slot; a commit also moves focus there. The
     /// slot's page is pushed to the front, so only the destination is fetched.
     private func jump(to letter: String, commit: Bool) {
@@ -820,7 +836,7 @@ struct FilteredGridView: View {
             }
             gridLetter.value = letter
             if let rowTop = gridGeometry.rowTop(forPosition: position) {
-                scrollPosition.scrollTo(y: max(0, rowTop - Self.jumpTopMargin))
+                scroll(to: max(0, rowTop - Self.jumpTopMargin))
             }
             guard commit else { return }
             #if os(tvOS)
@@ -847,7 +863,7 @@ struct FilteredGridView: View {
         if let position = store.visibleIndices.firstIndex(of: slot),
            let rowTop = gridGeometry.rowTop(forPosition: position) {
             // The vertical axis alone, so the grid never slides sideways (see GridScrollGeometry).
-            scrollPosition.scrollTo(y: max(0, rowTop - Self.jumpTopMargin))
+            scroll(to: max(0, rowTop - Self.jumpTopMargin))
         }
         guard commit else { return }
         #if os(tvOS)
