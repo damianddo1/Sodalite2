@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// The app's loading sign. On Apple TV the Nexus logo fills with orange light, holds and empties
-/// again; iPhone, iPad and Mac keep the system spinner this stands in for, tint and size included.
+/// The app's loading sign. On Apple TV and iPhone the Nexus logo fills with orange light, holds and
+/// empties again; iPad and Mac keep the system spinner this stands in for, tint and size included.
 ///
 /// Everything that moves is handed to Core Animation once, so it keeps moving while the main thread
 /// is busy, and no SwiftUI view is evaluated per frame.
@@ -44,9 +44,25 @@ struct NexusLoader: View {
     }
 
     var body: some View {
+        #if os(macOS)
+        ProgressView()
+        #else
+        if Self.isDrawn { logo } else { ProgressView() }
+        #endif
+    }
+
+    #if !os(macOS)
+    private static var isDrawn: Bool {
         #if os(tvOS)
+        true
+        #else
+        PhoneLayout.isOn
+        #endif
+    }
+
+    private var logo: some View {
         let metrics = style.metrics
-        LoaderSurface(
+        return LoaderSurface(
             metrics: metrics,
             accentLabelIsWhite: appearanceTheme.palette.foreground == .white,
             isActive: isActive
@@ -56,13 +72,11 @@ struct NexusLoader: View {
             .accessibilityElement()
             .accessibilityLabel(Text("common.loading"))
             .accessibilityAddTraits(.updatesFrequently)
-        #else
-        ProgressView()
-        #endif
     }
+    #endif
 }
 
-#if os(tvOS)
+#if !os(macOS)
 import Accelerate
 import UIKit
 
@@ -84,6 +98,28 @@ extension NexusLoader.Style {
     static let spinnerSide: CGFloat = 40
 
     var metrics: Metrics {
+        #if os(iOS)
+        phoneMetrics(PhoneMetrics.shape(of: PhoneLayout.screen))
+        #else
+        tvMetrics
+        #endif
+    }
+
+    /// By the space there is: a small screen gets a smaller logo, an open folding phone a larger one.
+    func phoneMetrics(_ shape: PhoneMetrics.Shape) -> Metrics {
+        switch self {
+        case .splash:
+            let side: CGFloat = switch shape { case .short: 128; case .tall: 150; case .openTall: 180; case .openWide: 190 }
+            return Metrics(side: side, ground: .dark, delay: 0)
+        case .page: return Metrics(side: 118, ground: .dark, delay: 0.3)
+        case .player: return Metrics(side: shape == .openWide ? 140 : 110, ground: .dark, delay: 0.3)
+        case .section: return Metrics(side: 78, ground: .dark, delay: 0.3)
+        case .inline: return Metrics(side: 24, ground: .dark, delay: 0.3)
+        case .button(let ground): return Metrics(side: 24, ground: ground, delay: 0)
+        }
+    }
+
+    private var tvMetrics: Metrics {
         switch self {
         case .splash: Metrics(side: 257, ground: .dark, delay: 0)
         case .page: Metrics(side: 240, ground: .dark, delay: 0.3)

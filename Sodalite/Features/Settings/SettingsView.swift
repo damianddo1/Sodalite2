@@ -25,6 +25,9 @@ struct SettingsView: View {
             ScrollView {
                 VStack(spacing: 48) {
                     profileHeader
+                    #if os(iOS)
+                    phonePlacesList
+                    #endif
                     settingsList
                     serverInfo
                     logoutButton
@@ -132,6 +135,34 @@ struct SettingsView: View {
             }
         )
     }
+
+    #if os(iOS)
+    @Environment(\.phonePlaces) private var phonePlaces
+
+    /// The pages the iPhone's bar has no tab for.
+    @ViewBuilder
+    private var phonePlacesList: some View {
+        if let phonePlaces, !phonePlaces.places.isEmpty {
+            VStack(spacing: 4) {
+                ForEach(phonePlaces.places) { place in
+                    Button { phonePlaces.open(place) } label: {
+                        HStack(spacing: 16) {
+                            Image(systemName: place.tab.systemImage).frame(width: 28).foregroundStyle(.tint)
+                            Text(place.tab.labelKey).fontWeight(.medium)
+                            Spacer()
+                            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                        }
+                        .padding(.horizontal, 20)
+                        .frame(minHeight: 56)
+                        .background(Color.Theme.restFill, in: RoundedRectangle(cornerRadius: 16))
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+    }
+    #endif
 
     // MARK: - Settings List
 

@@ -39,22 +39,29 @@ enum RequestMenu {
         }
     }
 
-    #if os(tvOS)
-    static func perform(_ entry: Entry, _ title: RequestTitle, _ dependencies: DependencyContainer) {
-        guard let appState = dependencies.appState else { return }
-        let request = TitleRequest(title, dependencies, appState)
-        if entry == .remove { RequestDesk.confirmRemoval(request) } else { RequestDesk.ask(request, dependencies) }
-    }
-
+    #if !os(macOS)
     static func menu(for title: RequestTitle, _ dependencies: DependencyContainer, open: @escaping () -> Void) -> GlassMenu {
         let opens = [GlassMenu.Item("detail.episode.showDetails", "info.circle", run: open)]
         let watchlist = [WatchlistStore.menuItem(for: WatchlistTitle(title), dependencies)].compactMap { $0 }
-        guard let entry = entry(for: title, person: dependencies.appState?.activeSeerrUser, store: dependencies.requestStore)
-        else { return GlassMenu(title: title.name, groups: [opens, watchlist]) }
+        #if os(tvOS)
+        let offered = entry(for: title, person: dependencies.appState?.activeSeerrUser, store: dependencies.requestStore)
+        #else
+        // Asking for a title comes to the iPhone with the title pages.
+        let offered: Entry? = nil
+        #endif
+        guard let entry = offered else { return GlassMenu(title: title.name, groups: [opens, watchlist]) }
         let ask = GlassMenu.Item(entry.title, entry.symbol, isDestructive: entry == .remove) {
             perform(entry, title, dependencies)
         }
         return GlassMenu(title: title.name, groups: entry == .remove ? [opens, watchlist + [ask]] : [opens + [ask], watchlist])
+    }
+
+    static func perform(_ entry: Entry, _ title: RequestTitle, _ dependencies: DependencyContainer) {
+        #if os(tvOS)
+        guard let appState = dependencies.appState else { return }
+        let request = TitleRequest(title, dependencies, appState)
+        if entry == .remove { RequestDesk.confirmRemoval(request) } else { RequestDesk.ask(request, dependencies) }
+        #endif
     }
     #endif
 }

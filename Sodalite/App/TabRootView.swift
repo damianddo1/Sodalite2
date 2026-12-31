@@ -48,6 +48,13 @@ struct TabRootView: View {
     @State private var rememberedProfileCount = 0
     #if os(iOS)
     @State private var pushStacks = TabPushStacks()
+    /// The iPhone's own shell (`PhoneShell`).
+    @State private var phonePlace: PhonePlace?
+    @State private var nextPhonePlace: PhonePlace?
+    @State private var opensSettingsNext = false
+    @State private var phoneTabs: [ShellTab: PhoneTab] = [
+        .home: PhoneTab(), .discover: PhoneTab(), .browse(.library): PhoneTab(), .search: PhoneTab(),
+    ]
     #endif
 
     private var appearance: AppearancePreferences {
@@ -63,8 +70,12 @@ struct TabRootView: View {
             // .monochrome strips the baked white that "tv" renders hierarchically, which would override the tint and leave that icon gray.
             Image(systemName: tab.systemImage)
                 .symbolRenderingMode(.monochrome)
+                // Outlines on the iPhone, where the system would fill them in.
+                .environment(\.symbolVariants, PhoneLayout.isOn ? .none : tabSymbols)
         }
     }
+
+    @Environment(\.symbolVariants) private var tabSymbols
 
     /// The iPad bar shows a pinned tab as its icon at the trailing end, which keeps every tab on the
     /// bar in portrait (Sodalite#140). A gear needs no label.
@@ -92,6 +103,12 @@ struct TabRootView: View {
     /// Settings is reached via the gear overlay instead. tvOS + iPad keep it as a tab/sidebar item,
     /// and the Mac moves it to the Settings window.
     private var displayedTabs: [ShellTab] {
+        #if os(iOS)
+        if PhoneLayout.isOn {
+            return PhoneShell.tabs(hidesCatalog: appearance.isTabHidden(.catalog))
+                .filter { $0 != .search || !appearance.isTabHidden(.search) }
+        }
+        #endif
         var tabs = AppTab.withDownloads(availableTabs, hasDownloads: showsDownloadsTab)
             .filter { !appearance.isTabHidden($0) }
         #if os(iOS)
@@ -171,6 +188,7 @@ struct TabRootView: View {
             if tab == .search && selectedTab == .search {
                 appState.requestSearchFieldFocus += 1
             }
+            if tab == selectedTab { phoneTabs[tab]?.toTop += 1 }
             #endif
             selectedTab = tab
         }
@@ -215,6 +233,10 @@ struct TabRootView: View {
         #if !os(tvOS)
         tabShell
             .tabViewStyle(.sidebarAdaptable)
+            #if os(iOS)
+            // White on the iPhone's bar. Each page gets its own tint back (`tabContent`).
+            .tint(PhoneLayout.isOn ? .white : nil)
+            #endif
             #if os(macOS)
             .background(MacSidebarToggleRepair())
             #endif
@@ -245,7 +267,9 @@ struct TabRootView: View {
         // Display-only active-profile badge; non-focusable, below the player cover, hidden unless the server has multiple profiles.
         .overlay(alignment: .topTrailing) {
             #if os(iOS)
-            if hSizeClass == .compact {
+            if PhoneLayout.isOn {
+                phoneCorner
+            } else if hSizeClass == .compact {
                 // Floating gear + badge in the corner; each tab page reserves space for it
                 // via .padding(.top, gearChromeHeight) so content never slides under it.
                 // 2 + the badge's own 6 pt trailing inset make the same 8 pt gap as between the
@@ -286,8 +310,16 @@ struct TabRootView: View {
             DownloadsView(onClose: { showDownloads = false })
                 .themedPresentationBackground()
         }
-        .sheet(isPresented: $showSettings) {
+        .fullScreenCover(item: $phonePlace, onDismiss: {
+            if opensSettingsNext { opensSettingsNext = false; showSettings = true }
+        }) { phonePage($0) }
+        .sheet(isPresented: $showSettings, onDismiss: {
+            guard let place = nextPhonePlace else { return }
+            nextPhonePlace = nil
+            open(place)
+        }) {
             SettingsView(onClose: { showSettings = false })
+                .environment(\.phonePlaces, phonePlaces)
                 .themedPresentationBackground()
                 .id(settingsEpoch)
                 // Settings is the one surface that raises the Guardian-PIN from above the router,
@@ -382,9 +414,20 @@ struct TabRootView: View {
             appState.requestedTab = nil
             if tabsOnScreen.contains(.app(requested)) {
                 selectedTab = .app(requested)
-            } else if requested == .downloads {
+            } else {
                 #if os(iOS)
-                showDownloads = true
+                if requested == .downloads {
+                    showDownloads = true
+                } else if PhoneLayout.isOn {
+                    if requested == .settings {
+                        // A sheet cannot come up from under a page that covers the whole screen.
+                        if phonePlace == nil { showSettings = true } else { opensSettingsNext = true; phonePlace = nil }
+                    } else if requested == .catalog, !hasDiscoverTab, tabsOnScreen.contains(.discover) {
+                        selectedTab = .discover
+                    } else if let place = PhonePlace(requested) {
+                        open(place)
+                    }
+                }
                 #endif
             }
         }
@@ -544,12 +587,16 @@ struct TabRootView: View {
             case .browse(let browse):
                 #if os(tvOS)
                 BrowseTabPage(tab: browse)
+                #elseif os(iOS)
+                PhoneLibraryPage()
                 #else
                 EmptyView()
                 #endif
             case .discover:
                 #if os(tvOS)
                 DiscoverView()
+                #elseif os(iOS)
+                if hasDiscoverTab { DiscoverView() } else { CatalogView() }
                 #else
                 EmptyView()
                 #endif
@@ -570,7 +617,10 @@ struct TabRootView: View {
         // instead (`scrollsUnderShellChrome`), since a padding shrinks the page and it clips its
         // rows at the line below the buttons.
         .environment(\.shellChromeTopInset,
-                     hSizeClass == .compact && !Self.scrollsUnderChrome.contains(tab) ? Self.gearChromeHeight : 0)
+                     (hSizeClass == .compact || PhoneLayout.isOn) && !Self.scrollsUnderChrome.contains(tab)
+                         ? Self.gearChromeHeight : 0)
+        .environment(\.phoneTab, phoneTabs[tab])
+        .tint(PhoneLayout.isOn ? appearance.effectiveTint : nil)
         .environment(\.detailCoverStack, pushStacks.stack(for: tab))
         // The iPhone's tab bar belongs to the tab pages; a pushed detail takes the whole screen, as
         // the cover it replaced did. Owned here at the tab root, like the tvOS shells own theirs, rather
@@ -601,7 +651,7 @@ struct TabRootView: View {
             // Every other tab roots its own stack; this one did not need one while its program
             // pages were covers, and on the Mac and iOS they are pushes (see detailCover).
             ThemeNavigationStack {
-                LiveTVTabView(isTabSelected: selectedTab == .liveTV, capableServerIDs: liveTVServerIDs)
+                LiveTVTabView(isTabSelected: selectedTab == .liveTV || showsLiveTVPlace, capableServerIDs: liveTVServerIDs)
                     .reservesShellChrome()
             }
             #else
@@ -643,6 +693,14 @@ struct TabRootView: View {
     }
     #endif
 
+    private var showsLiveTVPlace: Bool {
+        #if os(iOS)
+        phonePlace == .liveTV
+        #else
+        false
+        #endif
+    }
+
     /// A tab only where the bar has room for it: the iPad sidebar. See `showDownloads`.
     private var showsDownloadsTab: Bool {
         #if os(iOS)
@@ -655,6 +713,60 @@ struct TabRootView: View {
     }
 
     #if os(iOS)
+    // MARK: - iPhone
+
+    private var phonePlaces: PhonePlaces? {
+        guard PhoneLayout.isOn else { return nil }
+        return PhonePlaces(
+            places: PhoneShell.places(
+                available: availableTabs, hasDownloads: !dependencies.downloadStore.items.isEmpty,
+                hasDiscover: hasDiscoverTab, isHidden: appearance.isTabHidden)
+        ) { place in
+            nextPhonePlace = place
+            showSettings = false
+        }
+    }
+
+    private func open(_ place: PhonePlace) {
+        if place == .downloads { showDownloads = true } else { phonePlace = place }
+    }
+
+    private func phonePage(_ place: PhonePlace) -> some View {
+        appTabContent(place.tab)
+            .environment(\.shellChromeTopInset, Self.scrollsUnderChrome.contains(.app(place.tab)) ? 0 : Self.gearChromeHeight)
+            .environment(\.shellPageIsShown, true)
+            .background { AppBackgroundView(theme: appearanceTheme, mode: .automatic) }
+            .overlay(alignment: .topTrailing) {
+                GlassCloseButton { phonePlace = nil }
+                    .padding(.trailing, 16)
+                    .padding(.top, 4)
+            }
+    }
+
+    /// The profile's picture, which opens Settings.
+    private var phoneCorner: some View {
+        GeometryReader { geometry in
+            let insets = geometry.safeAreaInsets
+            let screen = CGSize(
+                width: geometry.size.width + insets.leading + insets.trailing,
+                height: geometry.size.height + insets.top + insets.bottom)
+            let place = PhoneAvatarButton.place(on: screen, insets: insets)
+            PhoneAvatarButton(
+                name: appState.activeUser?.name ?? "",
+                url: appState.activeUser.flatMap {
+                    dependencies.activeProfileAvatarURL(userID: $0.id, tag: $0.primaryImageTag)
+                }
+            ) { showSettings = true }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                .padding(.trailing, place.width)
+                .padding(.top, place.height)
+                .ignoresSafeArea()
+        }
+        .opacity(chromeIsPushedAway ? 0 : 1)
+        .allowsHitTesting(!chromeIsPushedAway)
+        .animation(.easeInOut(duration: 0.2), value: chromeIsPushedAway)
+    }
+
     private var chromeIsPushedAway: Bool { pushStacks.stack(for: selectedTab).isPushed }
 
     static let gearChromeHeight: CGFloat = 56

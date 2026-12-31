@@ -17,10 +17,10 @@ struct HomeView: View {
     /// A title or a full list from the discovery service's rows.
     @State private var selectedDiscovery: DiscoveryEntry?
     @State private var selectedDiscoveryList: DiscoveryListRef?
-    #if os(tvOS)
-    @State private var watchlist: WatchlistRef?
-    #else
+    #if os(macOS)
     private var watchlist: Int? { nil }
+    #else
+    @State private var watchlist: WatchlistRef?
     #endif
 
     /// Spinner accent: HomeView's NavigationStack resets the inherited TabView tint to white, so re-apply the effective tint to match the Live TV spinner.
@@ -115,6 +115,7 @@ struct HomeView: View {
                         NexusLoader(.page)
                             .tint(spinnerTint)
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .modifier(PhoneLoadingPage())
                     } else {
                         contentView(vm: vm)
                     }
@@ -148,6 +149,8 @@ struct HomeView: View {
             .detailCover(item: $selectedDiscoveryList) { DiscoveryGridView(list: $0) }
             #if os(tvOS)
             .detailCover(item: $watchlist) { _ in WatchlistPage() }
+            #elseif os(iOS)
+            .detailCover(item: $watchlist) { _ in PhoneWatchlistPage() }
             #endif
             .detailCover(item: $heroPlayItem) { item in
                 DetailRouterView(item: item, autoPlay: true, autoPlayFromBeginning: heroPlayFromBeginning)
@@ -554,6 +557,81 @@ struct HomeView: View {
         withAnimation(.easeInOut(duration: 0.25)) { vm.removeDroppedSeries() }
     }
 
+    #if !os(macOS)
+    private func choose(_ choice: HomeChoice, vm: HomeViewModel) {
+        switch choice {
+        case .item(let item): selectedItem = item
+        case .catalog(let media): selectedCatalogMedia = media
+        case .entry(let entry): selectedDiscovery = entry
+        case .list(let list): selectedDiscoveryList = list
+        case .watchlist: watchlist = WatchlistRef()
+        case .tag(let tag, let type): selectedFilter = makeFilter(for: tag, type: type)
+        case .provider(let provider): selectedFilter = makeJellyfinFilter(for: provider)
+        case .library(let library): selectedFilter = makeLibraryFilter(for: library)
+        case .allOf(let row): selectedFilter = showAllFilter(for: row)
+        case .play(let item, let fromBeginning):
+            heroPlayFromBeginning = fromBeginning
+            heroPlayItem = item
+        case .hideShow(let item): hideShow(of: item, vm: vm)
+        case .removeHistory(let item): historyRemovalItem = item
+        }
+    }
+    #endif
+
+    #if os(iOS)
+    /// The discovery service's banner where it sent one, Home's own otherwise, by the same rules as `hero`.
+    private func bannerShelf(vm: HomeViewModel) -> DiscoveryShelf? {
+        guard HomeHeroMode.stored(scope: vm.homeScope) != .off, let shelf = discoveryPage?.hero, !shelf.entries.isEmpty
+        else { return nil }
+        return shelf
+    }
+
+    private func phoneTitles(vm: HomeViewModel, shelf: DiscoveryShelf?) -> [PhoneBannerTitle] {
+        let images = dependencies.jellyfinImageService
+        let showsLogos = dependencies.appearancePreferences.showContentLogos
+        func logo(_ item: JellyfinItem) -> URL? {
+            guard showsLogos, item.imageTags?.logo != nil else { return nil }
+            return images.imageURL(
+                itemID: item.id, serverID: item.serverID, imageType: .logo, maxWidth: 1000, maxHeight: 400)
+        }
+        guard let shelf else {
+            return vm.heroItems.map {
+                PhoneBannerTitle(item: $0, art: vm.heroBackdropURL(for: $0), logo: logo($0), isPlayable: true)
+            }
+        }
+        let artwork = DiscoveryArtwork(images: images)
+        return shelf.entries.map { entry in
+            PhoneBannerTitle(
+                item: entry.card, art: artwork.backdrop(entry) ?? artwork.poster(entry),
+                logo: entry.item.isInLibrary ? logo(entry.card) : showsLogos ? artwork.logo(entry) : nil,
+                isPlayable: entry.item.isInLibrary)
+        }
+    }
+
+    private func phonePage(vm: HomeViewModel) -> some View {
+        let shelf = bannerShelf(vm: vm)
+        return PhoneHomePage(
+            vm: vm, titles: phoneTitles(vm: vm, shelf: shelf),
+            notice: vm.unreachableServerNames.isEmpty
+                ? nil : AnyView(CombinedHomeNotice(serverNames: vm.unreachableServerNames)),
+            look: AnyHashable([AnyHashable(vm.unreachableServerNames), AnyHashable(discoveryPage?.id)]), cover: cover,
+            hasMore: { showAllFilter(for: $0) != nil },
+            openBanner: { item in
+                if let entry = shelf?.entries.first(where: { $0.card.id == item.id }) {
+                    selectedDiscovery = entry
+                } else {
+                    selectedItem = item
+                }
+            },
+            onChoose: { choose($0, vm: vm) }
+        )
+        .equatable()
+        .task(id: [AnyHashable(dependencies.discoveryStore.libraryRevision), AnyHashable(discoveryPage?.id)]) {
+            if let shelf { await dependencies.discoveryStore.fillIn(shelf) }
+        }
+    }
+    #endif
+
     #if os(tvOS)
     /// What the banner and the line under it show.
     private struct HeroLook: Hashable {
@@ -573,28 +651,20 @@ struct HomeView: View {
             notice: vm.unreachableServerNames.isEmpty
                 ? nil : AnyView(CombinedHomeNotice(serverNames: vm.unreachableServerNames)),
             hasMore: { showAllFilter(for: $0) != nil }
-        ) { choice in
-            switch choice {
-            case .item(let item): selectedItem = item
-            case .catalog(let media): selectedCatalogMedia = media
-            case .entry(let entry): selectedDiscovery = entry
-            case .list(let list): selectedDiscoveryList = list
-            case .watchlist: watchlist = WatchlistRef()
-            case .tag(let tag, let type): selectedFilter = makeFilter(for: tag, type: type)
-            case .provider(let provider): selectedFilter = makeJellyfinFilter(for: provider)
-            case .library(let library): selectedFilter = makeLibraryFilter(for: library)
-            case .allOf(let row): selectedFilter = showAllFilter(for: row)
-            case .play(let item, let fromBeginning):
-                heroPlayFromBeginning = fromBeginning
-                heroPlayItem = item
-            case .hideShow(let item): hideShow(of: item, vm: vm)
-            case .removeHistory(let item): historyRemovalItem = item
-            }
-        }
+        ) { choose($0, vm: vm) }
         .equatable()
     }
     #else
+    @ViewBuilder
     private func contentView(vm: HomeViewModel) -> some View {
+        #if os(iOS)
+        if PhoneLayout.isOn { phonePage(vm: vm) } else { rowsView(vm: vm) }
+        #else
+        rowsView(vm: vm)
+        #endif
+    }
+
+    private func rowsView(vm: HomeViewModel) -> some View {
         let rules = rules(vm)
         return ScrollView(.vertical, showsIndicators: false) {
             hero(vm: vm)
@@ -908,5 +978,16 @@ private struct PlayerCoverTracker: ViewModifier {
                 }
             }
         }
+    }
+}
+
+/// The iPhone's ground behind a page that is still loading. Nothing on the other devices.
+private struct PhoneLoadingPage: ViewModifier {
+    func body(content: Content) -> some View {
+        #if os(iOS)
+        if PhoneLayout.isOn { content.background { PhoneLoadingGround() } } else { content }
+        #else
+        content
+        #endif
     }
 }

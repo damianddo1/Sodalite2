@@ -1,4 +1,4 @@
-#if os(tvOS)
+#if !os(macOS)
 import SwiftUI
 
 /// The glass of the Sodalite2 look (DESIGN.md, "Glass"): Apple's own, with a hairline instead of an

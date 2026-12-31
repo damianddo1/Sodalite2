@@ -566,6 +566,17 @@
         }
       }
     },
+    "accessibility.watched" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Watched"
+          }
+        }
+      }
+    },
     "action.shuffle" : {
       "localizations" : {
         "cs" : {

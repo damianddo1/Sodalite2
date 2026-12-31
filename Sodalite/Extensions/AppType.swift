@@ -105,6 +105,90 @@ extension AppType {
 }
 #endif
 
+// MARK: - iPhone styles
+
+#if os(iOS)
+/// The iPhone's text, set with `phoneText`. Every size grows with the text size chosen in Settings.
+enum PhoneText {
+    case pageTitle, rowTitle, body, control, facts
+    case wideTitle, wideDetail, tileTitle
+    case cardTitle, cardDetail, mark
+    /// The banner's title where a title has no logo.
+    case hero(CGFloat)
+
+    var size: CGFloat {
+        switch self {
+        case .pageTitle: 32
+        case .hero(let size): size
+        case .tileTitle: 21
+        case .rowTitle: 20
+        case .wideTitle: 16
+        case .body, .control: 15
+        case .facts, .cardTitle: 14
+        case .wideDetail, .cardDetail: 13
+        case .mark: 11
+        }
+    }
+
+    var weight: CGFloat {
+        switch self {
+        case .pageTitle, .hero: AppType.Weight.display
+        case .tileTitle: 700
+        case .rowTitle, .wideTitle: AppType.Weight.heading
+        case .control, .mark: 600
+        case .cardTitle: 560
+        case .facts: AppType.Weight.control
+        case .wideDetail: 500
+        case .body, .cardDetail: AppType.Weight.body
+        }
+    }
+
+    var tracking: CGFloat {
+        switch self {
+        case .pageTitle, .hero, .rowTitle, .tileTitle: -0.02
+        default: 0
+        }
+    }
+
+    private var grows: UIFont.TextStyle {
+        switch self {
+        case .pageTitle, .hero: .largeTitle
+        case .tileTitle, .rowTitle: .title3
+        default: .body
+        }
+    }
+
+    private struct Key: Hashable { let size: CGFloat, weight: CGFloat }
+    private static var fonts: [Key: Font] = [:]
+
+    func scaled(_ textSize: DynamicTypeSize) -> CGFloat {
+        let traits = UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory(textSize))
+        return (UIFontMetrics(forTextStyle: grows).scaledValue(for: size, compatibleWith: traits) * 2).rounded() / 2
+    }
+
+    func font(_ textSize: DynamicTypeSize) -> Font {
+        let key = Key(size: scaled(textSize), weight: weight)
+        if let font = Self.fonts[key] { return font }
+        let font = AppType.font(size: key.size, weight: weight)
+        Self.fonts[key] = font
+        return font
+    }
+}
+
+private struct PhoneTextStyle: ViewModifier {
+    let text: PhoneText
+    @Environment(\.dynamicTypeSize) private var textSize
+
+    func body(content: Content) -> some View {
+        content.font(text.font(textSize)).tracking(text.scaled(textSize) * text.tracking)
+    }
+}
+
+extension View {
+    func phoneText(_ text: PhoneText) -> some View { modifier(PhoneTextStyle(text: text)) }
+}
+#endif
+
 extension View {
     /// The two lines under a card.
     func cardTitleStyle() -> some View {

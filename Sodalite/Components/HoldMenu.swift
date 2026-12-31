@@ -154,13 +154,4 @@ extension View {
     /// What holding Select on this offers. Nil is no menu. Goes outside of everything that takes the focus.
     func holdMenu(_ menu: @escaping () -> GlassMenu?) -> some View { modifier(HoldMenuModifier(menu: menu)) }
 }
-
-extension GlassMenu.Item {
-    init(
-        _ key: String.LocalizationValue, _ symbol: String, isChecked: Bool = false, isDestructive: Bool = false,
-        run: @escaping () -> Void
-    ) {
-        self.init(String(localized: key), symbol: symbol, isChecked: isChecked, isDestructive: isDestructive, run: run)
-    }
-}
 #endif
