@@ -32,6 +32,8 @@ enum TopBarMetrics {
     static let cornerInset: CGFloat = 50
     /// The widest the centred capsule may be and still clear them.
     static let widestCapsule: CGFloat = 1240
-    /// How long the droplet has to stand on a tab before its page comes. Quick clicks pass it.
-    static let pageRest: Duration = .milliseconds(150)
+    /// How long the droplet has to stand on a tab before its page comes. Quick clicks pass it, and the
+    /// droplet has settled by then: a page that comes while it still slides makes it stumble, by up to
+    /// 133 ms on the Apple TV against 33.
+    static let pageRest: Duration = .milliseconds(300)
 }

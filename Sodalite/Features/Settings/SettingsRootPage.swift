@@ -90,7 +90,7 @@ struct SettingsRootPage: View {
         }
         .padding(.horizontal, 34)
         .padding(.vertical, 26)
-        .appGlass(in: RoundedRectangle(cornerRadius: 34), shade: 0.12)
+        .appGlass(in: RoundedRectangle(cornerRadius: 34), shade: 0.12, isDrawn: true)
         .focusSection()
     }
 

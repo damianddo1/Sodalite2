@@ -272,7 +272,7 @@ struct GlassBarButtonStyle: ButtonStyle {
             .frame(height: 56)
             .background {
                 if isFocused {
-                    TopBarDroplet(light: .neutral, isFocused: true)
+                    StandingDroplet(light: .neutral, isFocused: true)
                 } else if isSet {
                     Capsule().fill(.white.opacity(0.10))
                 }

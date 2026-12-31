@@ -44,6 +44,6 @@ struct ShellPageTests {
             order.append(next)
             built.insert(next)
         }
-        #expect(order == [.search, .browse(.library), .browse(.movies), .browse(.shows), .discover, .app(.catalog)])
+        #expect(order == [.search, .browse(.library), .browse(.movies), .browse(.shows), .discover, .app(.catalog), .settings])
     }
 }

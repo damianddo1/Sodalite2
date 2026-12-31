@@ -143,15 +143,20 @@ struct TopBarShell<Content: View>: View {
         pageTask = Task {
             try? await Task.sleep(for: TopBarMetrics.pageRest)
             guard !Task.isCancelled else { return }
+            // Two frames ahead of the page: both in one took as long as three.
+            if !pages[tab].isShown { dissolve.hold() }
+            try? await Task.sleep(for: .milliseconds(34))
+            guard !Task.isCancelled else { return dissolve.release() }
             show(tab)
         }
     }
 
     private func show(_ tab: ShellTab) {
         pageTask?.cancel()
-        if !pages[tab].isShown { dissolve.begin() }
+        if !pages[tab].isShown { dissolve.hold() }
         builtTabs.insert(tab)
         pages.show(tab)
+        dissolve.release()
         pages[tab].isEntered = !focusIsInBar
         if selectedTab != tab { selectedTab = tab }
     }
@@ -186,7 +191,7 @@ struct TopBarShell<Content: View>: View {
     private var bar: some View {
         ZStack {
             TopBarCapsule(
-                tabs: tabs, selectedTab: pickedTab, barIsFocused: focusIsInBar, tabIsFocused: tabIsFocused, ride: ride,
+                tabs: tabs, selectedTab: pickedTab, shownTab: selectedTab, barIsFocused: focusIsInBar, tabIsFocused: tabIsFocused, ride: ride,
                 focus: $focus, onClick: handFocusToPage
             )
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { dissolve.bar = $0 }
@@ -275,6 +280,9 @@ private struct TopBarPageContent<Content: View>: View {
 private struct TopBarCapsule: View {
     let tabs: [ShellTab]
     let selectedTab: ShellTab
+    /// The page on screen, whose light the bar takes and whose rows may lie under it. Not that of the tabs
+    /// passed on the way: it would change its glass and its edge with every one of them.
+    let shownTab: ShellTab
     let barIsFocused: Bool
     /// Not while the focus is on the profile picture.
     let tabIsFocused: Bool
@@ -282,17 +290,14 @@ private struct TopBarCapsule: View {
     @FocusState.Binding var focus: TopBarFocus?
     let onClick: (ShellTab) -> Void
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var frames: [ShellTab: CGRect] = [:]
     /// The bar's width with every title showing, off a copy that is never on screen.
     @State private var fullWidth: CGFloat = 0
-    /// How far the droplet is travelling, which is what it stretches by.
-    @State private var travel: CGFloat = 0
 
     private static let space = NamedCoordinateSpace.named("topBar")
 
     private var isCompact: Bool { fullWidth > TopBarMetrics.widestCapsule }
-    private var light: ArtworkLight { ride.light(for: selectedTab) }
+    private var light: ArtworkLight { ride.light(for: shownTab) }
 
     var body: some View {
         HStack(spacing: TopBarMetrics.itemSpacing) {
@@ -307,7 +312,7 @@ private struct TopBarCapsule: View {
         .background(alignment: .topLeading) { droplet }
         .coordinateSpace(Self.space)
         .padding(TopBarMetrics.panelPadding)
-        .appGlass(in: Capsule(), light: light, shade: ride.isOverContent(selectedTab) ? 0.24 : 0.04, isFrosted: ride.isOverContent(selectedTab))
+        .appGlass(in: Capsule(), light: light, shade: ride.isOverContent(shownTab) ? 0.24 : 0.04, isFrosted: ride.isOverContent(shownTab), isDrawn: !ride.isOverContent(shownTab))
         .background {
             HStack(spacing: TopBarMetrics.itemSpacing) {
                 ForEach(tabs, id: \.self) { TopBarItemLabel(tab: $0, isSelected: false, isCompact: false) }
@@ -319,35 +324,13 @@ private struct TopBarCapsule: View {
             }
         }
         .animation(.easeOut(duration: 0.18), value: selectedTab)
-        .animation(.easeOut(duration: 0.25), value: ride.isOverContent(selectedTab))
-        .onChange(of: selectedTab) { old, new in
-            travel = abs((frames[new]?.midX ?? 0) - (frames[old]?.midX ?? 0))
-        }
+        .animation(.easeOut(duration: 0.25), value: ride.isOverContent(shownTab))
     }
 
     @ViewBuilder
     private var droplet: some View {
         if let frame = frames[selectedTab] {
-            TopBarDroplet(light: light, isFocused: tabIsFocused)
-                .keyframeAnimator(initialValue: CGSize(width: 1, height: 1), trigger: selectedTab) { view, scale in
-                    view.scaleEffect(reduceMotion ? CGSize(width: 1, height: 1) : scale)
-                } keyframes: { _ in
-                    // A drop pulled along: longer and a touch flatter on the way, then settling.
-                    KeyframeTrack(\.width) {
-                        CubicKeyframe(1 + min(0.22, travel / 2400), duration: 0.16)
-                        CubicKeyframe(0.97, duration: 0.20)
-                        CubicKeyframe(1, duration: 0.12)
-                    }
-                    KeyframeTrack(\.height) {
-                        CubicKeyframe(0.92, duration: 0.16)
-                        CubicKeyframe(1.03, duration: 0.20)
-                        CubicKeyframe(1, duration: 0.12)
-                    }
-                }
-                .frame(width: frame.width, height: frame.height)
-                .offset(x: frame.minX, y: frame.minY)
-                .animation(reduceMotion ? .easeOut(duration: 0.15) : .spring(response: 0.38, dampingFraction: 0.78), value: selectedTab)
-                .animation(.easeOut(duration: 0.18), value: tabIsFocused)
+            TopBarDroplet(tab: selectedTab, frame: frame, light: light, isFocused: tabIsFocused)
         }
     }
 }

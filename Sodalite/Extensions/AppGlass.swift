@@ -11,6 +11,10 @@ struct AppGlass<S: InsettableShape>: ViewModifier {
     var shade: Double = 0
     /// Apple's frosted glass instead of the clear one, where text would be read against text.
     var isFrosted = false
+    /// Painted instead of live, for tiles that lie on a page's own quiet ground, where nothing passes
+    /// behind them. Each live piece makes the graphics chip read the screen behind it again: the nine of
+    /// Settings cost 63 ms at every visit, four frames of the Apple TV.
+    var isDrawn = false
 
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
@@ -19,6 +23,8 @@ struct AppGlass<S: InsettableShape>: ViewModifier {
             .background {
                 if reduceTransparency {
                     shape.fill(Color(white: 0.13))
+                } else if isDrawn {
+                    shape.fill(.black.opacity(0.18 + shade)).overlay { shape.fill(.white.opacity(0.055)) }
                 } else {
                     Color.clear
                         .glassEffect((isFrosted ? Glass.regular : .clear).tint(.black.opacity(0.18 + shade)), in: shape)
@@ -36,9 +42,10 @@ struct AppGlass<S: InsettableShape>: ViewModifier {
         let lit = light.map { $0.one.color.opacity(0.42) } ?? .white.opacity(0.10)
         return LinearGradient(
             stops: [
-                .init(color: .white.opacity(0.23), location: 0),
-                .init(color: .white.opacity(0.07), location: 0.45),
-                .init(color: lit, location: 1),
+                // Live glass has a glint of its own along the edge.
+                .init(color: .white.opacity(isDrawn ? 0.36 : 0.23), location: 0),
+                .init(color: .white.opacity(isDrawn ? 0.11 : 0.07), location: 0.45),
+                .init(color: isDrawn && light == nil ? .white.opacity(0.17) : lit, location: 1),
             ],
             startPoint: .top, endPoint: .bottom
         )
@@ -47,8 +54,8 @@ struct AppGlass<S: InsettableShape>: ViewModifier {
 
 extension View {
     func appGlass(in shape: some InsettableShape, light: ArtworkLight? = nil, shade: Double = 0,
-                  isFrosted: Bool = false) -> some View {
-        modifier(AppGlass(shape: shape, light: light, shade: shade, isFrosted: isFrosted))
+                  isFrosted: Bool = false, isDrawn: Bool = false) -> some View {
+        modifier(AppGlass(shape: shape, light: light, shade: shade, isFrosted: isFrosted, isDrawn: isDrawn))
     }
 }
 #endif

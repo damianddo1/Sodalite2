@@ -226,7 +226,7 @@ struct SettingsGlassTileStyle: ButtonStyle {
             .padding(.horizontal, 30)
             .frame(maxWidth: .infinity, minHeight: Self.height, alignment: .leading)
             .background { RoundedRectangle(cornerRadius: 26).fill(.white.opacity(isFocused ? 0.16 : 0)) }
-            .appGlass(in: RoundedRectangle(cornerRadius: 26), shade: 0.12)
+            .appGlass(in: RoundedRectangle(cornerRadius: 26), shade: 0.12, isDrawn: true)
             .overlay(MediaFocusRing(cornerRadius: 26, isFocused: isFocused))
             .focusResponse(.row, isFocused: isFocused)
     }

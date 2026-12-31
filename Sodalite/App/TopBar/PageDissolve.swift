@@ -8,15 +8,17 @@ import SwiftUI
 /// that fades it, so it runs on evenly while the new page is still being built.
 @MainActor
 final class PageDissolve {
-    static let duration = 0.28
+    static let duration = 0.22
 
     /// Where the bar's glass lies in the window. Left out of the still, or the bar would stand there twice.
     var bar: CGRect = .null
     fileprivate weak var stage: UIView?
     private var stills: [UIView] = []
+    private var isHolding = false
 
-    /// Call right before the new page is shown.
-    func begin() {
+    /// Sets the still over the old page. Does nothing where one already stands and waits.
+    func hold() {
+        guard !isHolding else { return }
         guard let stage, let window = stage.window else { return }
         let old = stills
         stills = Self.pieces(of: window.bounds, around: bar).compactMap { piece in
@@ -29,6 +31,13 @@ final class PageDissolve {
         }
         // A still that was not done is in the new one as it stood.
         old.forEach { $0.removeFromSuperview() }
+        isHolding = true
+    }
+
+    /// The new page is on: the still goes.
+    func release() {
+        guard isHolding else { return }
+        isHolding = false
         let stills = stills
         // From the main queue's next turn on, which comes once the new page has been put together.
         DispatchQueue.main.async {

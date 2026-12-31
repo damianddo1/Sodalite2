@@ -29,7 +29,7 @@ struct PageEntryTile: View {
             .background {
                 RoundedRectangle(cornerRadius: 24).fill(.white.opacity(isFocused ? 0.16 : 0))
             }
-            .appGlass(in: RoundedRectangle(cornerRadius: 24), shade: 0.12)
+            .appGlass(in: RoundedRectangle(cornerRadius: 24), shade: 0.12, isDrawn: true)
             .overlay(MediaFocusRing(cornerRadius: 24, isFocused: isFocused))
             .neutralLight(isFocused: isFocused)
             .accessibilityElement(children: .combine)
