@@ -371,6 +371,9 @@ struct JellyfinItem: Codable, Sendable, Identifiable, Equatable, Hashable {
     /// resume position at all.
     static let playedThresholdPercent: Double = 90
 
+    /// A stop this close to the start is no place to resume from: 15 seconds.
+    static let startTicks: Int64 = 15 * 10_000_000
+
     /// Whether a stop at `ticks` is past the point the server counts as watched. Nil runtime says
     /// nothing, so it is not a finish.
     func isFinished(byStopAt ticks: Int64) -> Bool {
@@ -398,6 +401,12 @@ struct JellyfinItem: Codable, Sendable, Identifiable, Equatable, Hashable {
         // won the reconciliation (Sodalite#67).
         if let computed, computed >= Self.playedThresholdPercent {
             userData = base.with(playbackPositionTicks: 0, playedPercentage: 100, played: true)
+            return
+        }
+        // Gone back to the start and left: the server forgets such a stop too (its `MinResumePct`), and the
+        // raw position left the button offering to resume with the whole film still to go.
+        if ticks < Self.startTicks {
+            userData = base.with(playbackPositionTicks: 0, playedPercentage: 0)
             return
         }
         userData = base.with(playbackPositionTicks: ticks, playedPercentage: pct)

@@ -117,10 +117,10 @@ struct HomeConfigReloadTests {
     @Test func positionsAreReappliedAfterTheDebouncedReload() async throws {
         let service = MockLibraryService()
         let vm = try await viewModelShowingOneFavoriteEpisode(service: service)
-        vm.scheduleReload(applying: ("e1", 12_345))
+        vm.scheduleReload(applying: ("e1", 1_234_500_000))
         await waitForReload()
         let item = try #require(vm.rows.first { $0.type == .favoriteEpisodes }?.items.first)
-        #expect(item.userData?.playbackPositionTicks == 12_345)
+        #expect(item.userData?.playbackPositionTicks == 1_234_500_000)
     }
 
     /// R-BROWSE-3: a request that lands while a scheduled load runs waits for it instead of cancelling it.

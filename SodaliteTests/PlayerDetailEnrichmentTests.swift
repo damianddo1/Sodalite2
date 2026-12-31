@@ -68,10 +68,10 @@ struct PlayerDetailEnrichmentTests {
     /// already playing from, and the detail response carries the server's staler copy of it.
     @Test("the merge leaves the session's resume position alone")
     func mergeKeepsUserData() throws {
-        var item = try decodeItem(#"{"Id":"e1","Name":"E1","Type":"Episode","RunTimeTicks":10000}"#)
-        item.setResumePosition(500)
+        var item = try decodeItem(#"{"Id":"e1","Name":"E1","Type":"Episode","RunTimeTicks":10000000000}"#)
+        item.setResumePosition(500_000_000)
         item.applyDetailFields(from: try decodeItem(detailJSON))
-        #expect(item.userData?.playbackPositionTicks == 500)
+        #expect(item.userData?.playbackPositionTicks == 500_000_000)
         #expect(item.chapters?.count == 2)
     }
 
