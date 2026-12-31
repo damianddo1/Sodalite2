@@ -139,8 +139,6 @@ struct SeriesDetailView: View {
     /// The card the last player return aimed focus at, so an advance that lands after it knows the
     /// viewer came back through the row and not through Play.
     @State private var returnFocusEpisodeID: String?
-    /// Bridge episode→season synopsis. Plain @State for the same reason as pendingEpisodeFocus: the box owns its own @FocusState and defers the write itself.
-    @State private var pendingSeasonOverviewFocus = false
     /// Which card the episode row aims at, so a return from above lands there instead of scrolling the row back to the start. Fed by the way OUT of the row and by the player's in-session item switches; see EpisodeRowAim for why it is never fed on the way in.
     @State private var episodeAim = EpisodeRowAim()
     /// The episode the player session is on while it sits in front of the page. The row scrolls to it behind the modal, so the card the return restore aims at is already rendered when the player closes.
@@ -1752,16 +1750,6 @@ struct SeriesDetailView: View {
 
     // MARK: - Season Section
 
-    /// The selected season's synopsis, when the library has one. The box and the focus routing read the same accessor, so an up-move can never be aimed at a box that is not on screen.
-    /// Metadata providers often copy the series plot onto a single season, and the panel above
-    /// already carries that text, so a season overview equal to the series one counts as none.
-    private func seasonOverview(vm: DetailViewModel) -> String? {
-        guard let overview = vm.selectedSeason?.overview?.trimmingCharacters(in: .whitespacesAndNewlines),
-              !overview.isEmpty,
-              overview != vm.item.overview?.trimmingCharacters(in: .whitespacesAndNewlines) else { return nil }
-        return overview
-    }
-
     /// The long-press menu on an episode card. A function because the two platforms attach it
     /// differently: only touch gets a preview, and only because of the ring (see the call site).
     @ViewBuilder
@@ -1894,15 +1882,11 @@ struct SeriesDetailView: View {
         episodeAim.target(in: vm.episodes.map(\.id), currentEpisodeID: vm.currentEpisodeID)
     }
 
-    /// Up out of the episode row. It used to go straight to the season bar, which skipped the season synopsis sitting between the two (reachable downwards, unreachable upwards). Now the synopsis takes the first stop when there is one, and its own up-move carries on to the season bar.
+    /// Up out of the episode row, to the season bar.
     private func focusUpFromEpisodeRow(vm: DetailViewModel) {
-        if seasonOverview(vm: vm) != nil {
-            pendingSeasonOverviewFocus = true
-        } else {
-            // Deferred for the bridge's sake: a @FocusState write on the tick that just committed the bridge's own focus is swallowed.
-            let target = vm.selectedSeasonID
-            deferOnMain(by: 0.03) { focusedSeasonID = target }
-        }
+        // Deferred for the bridge's sake: a @FocusState write on the tick that just committed the bridge's own focus is swallowed.
+        let target = vm.selectedSeasonID
+        deferOnMain(by: 0.03) { focusedSeasonID = target }
     }
 
     private func seasonSection(vm: DetailViewModel) -> some View {
@@ -1934,8 +1918,8 @@ struct SeriesDetailView: View {
                                 // happen, and the page is a dead end until the viewer walks back to the
                                 // leftmost tab (Sodalite#146 round 2, reported on a device). On the tab
                                 // and not on the block around it: an `onMoveCommand` out there would
-                                // also catch the up-moves out of the episode row and the season
-                                // synopsis, which have their own, nearer destinations.
+                                // also catch the up-moves out of the episode row, which have their own,
+                                // nearer destination.
                                 .onFocusMoveUp(active: true) { playButtonFocused = true }
                                 .contextMenu { seasonActions(season, vm: vm) }
                             }
@@ -1978,35 +1962,6 @@ struct SeriesDetailView: View {
                         withAnimation { proxy.scrollTo(newID, anchor: .center) }
                     }
                 }
-            }
-
-            // Season synopsis, same box as the series overview. Jellyfin fills Season.Overview from the
-            // metadata provider, so it renders only where the library actually has one. Placed below the
-            // bar (it describes the season the tabs just selected) and above the focus bridge, so an
-            // up-swipe out of the episode row still hits the bridge first and its redirect is unchanged.
-            if let season = vm.selectedSeason, let seasonOverview = seasonOverview(vm: vm) {
-                ExpandableTextBox(
-                    text: seasonOverview,
-                    spoilerItem: season,
-                    // Carry on to the selected tab rather than whatever the geographic picker finds above.
-                    onFocusMovedUp: {
-                        let target = vm.selectedSeasonID
-                        deferOnMain(by: 0.03) { focusedSeasonID = target }
-                    },
-                    // Reading the synopsis counts as coming from above, so the next down-move crosses the bridge into the episode row instead of being bounced back up here.
-                    onFocusChanged: { focused in
-                        if focused { lastFocusedArea = .season }
-                    },
-                    focusRequest: $pendingSeasonOverviewFocus
-                )
-                .padding(.horizontal, metrics.rowInset)
-                // Starts where the first episode card would without a synopsis, below the hero's fade
-                // rather than on it: the bridge and its gap (tvOS only) plus the episode row's own padding.
-                #if os(tvOS)
-                .padding(.top, 24 + 20 + 16)
-                #else
-                .padding(.top, 16)
-                #endif
             }
 
             // Full-width invisible focus bridge between the season bar and episode row: an up-swipe from a far-right episode lands here before tvOS's picker continues up into the overview/tech-info cards, then redirects by which row the user came from on the next cycle.

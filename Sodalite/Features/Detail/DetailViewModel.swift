@@ -87,7 +87,7 @@ final class DetailViewModel {
         !localTrailers.isEmpty || !remoteTrailers.isEmpty || !specialFeatures.isEmpty
     }
 
-    /// Season the tab bar currently has selected; the season synopsis box reads its overview.
+    /// Season the tab bar currently has selected.
     var selectedSeason: JellyfinItem? {
         selectedSeasonID.flatMap { id in seasons.first(where: { $0.id == id }) }
     }
