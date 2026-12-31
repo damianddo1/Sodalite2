@@ -105,7 +105,7 @@ enum PlayerOrientation {
         releaseWhenPlayerIsGone()
     }
 
-    /// `isPlayerActive` stays true for the length of the dismiss transition, which is exactly the
+    /// `isPlayerCoverUp` stays true for the length of the dismiss transition, which is exactly the
     /// window the release has to sit out. The 2 s cap releases a modal that never leaves rather than
     /// stranding the app in the session mask.
     private static func releaseWhenPlayerIsGone() {
@@ -113,7 +113,7 @@ enum PlayerOrientation {
         let generation = restoreGeneration
         Task { @MainActor in
             for _ in 0..<40 {
-                if !PlayerModalPresence.isPlayerActive { break }
+                if !PlayerModalPresence.isPlayerCoverUp { break }
                 try? await Task.sleep(for: .milliseconds(50))
                 guard generation == restoreGeneration else { return }
             }

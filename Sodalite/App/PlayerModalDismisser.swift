@@ -13,10 +13,8 @@ enum PlayerModalDismisser {
         // caller of this bumps in the same turn.
         EngineLog.emit("\(logPrefix) deep-link dismiss: the Mac player closes on the dismissal request")
         #else
-        #if os(tvOS)
         // Deep-link teardown must also cover a session living in the PiP window (no modal to walk).
         PiPSessionCoordinator.shared.endActiveSession()
-        #endif
         guard let scene = UIApplication.shared.connectedScenes
             .compactMap({ $0 as? UIWindowScene })
             .first(where: { $0.activationState != .background }),

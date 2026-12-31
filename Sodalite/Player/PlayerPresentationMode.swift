@@ -14,6 +14,11 @@ enum PlayerPresentationMode: Sendable, Equatable {
     var stopsOnDismiss: Bool { self != .multiviewTile }
     var observesAppLifecycle: Bool { self != .multiviewTile }
     var offersPictureInPicture: Bool { self != .multiviewTile }
+    /// iPhone titles use the app's own window for the button and for leaving the app. iPad and live TV
+    /// keep AVKit's, which only starts on leaving; the two must never both be armed.
+    func usesOwnPictureInPicture(isPhone: Bool, isLive: Bool) -> Bool {
+        offersPictureInPicture && isPhone && !isLive
+    }
     var offersMultiview: Bool { self != .multiviewTile }
     /// The Multiview chip stays in a tile's full screen and goes back to the grid, like Back.
     var returnsToMultiview: Bool { self == .multiviewTile }

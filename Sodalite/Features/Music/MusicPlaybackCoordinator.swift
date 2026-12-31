@@ -286,6 +286,10 @@ final class MusicPlaybackCoordinator {
 
     private func loadAndPlayCurrent(generation: Int) async {
         guard let item = currentItem else { return }
+        #if os(iOS)
+        // A video in a window holds the engine this track is about to load into.
+        PiPSessionCoordinator.shared.endActiveSession()
+        #endif
         guard isRoutable(item) else {
             LogTap.shared.note("[MusicCoordinator] \(item.name) belongs to a server that left the combined setup")
             return

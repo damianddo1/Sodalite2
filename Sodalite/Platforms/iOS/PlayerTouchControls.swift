@@ -103,6 +103,8 @@ struct PlayerTouchControls: View {
             }
             .buttonStyle(.plain)
 
+            if viewModel.isPiPAvailable { pictureInPictureButton }
+
             VStack(alignment: .leading, spacing: 3) {
                 Text(titleText)
                     .font(.headline)
@@ -146,6 +148,22 @@ struct PlayerTouchControls: View {
         }
     }
 
+    /// iPhone titles only: iPad and live TV never report the window as available.
+    private var pictureInPictureButton: some View {
+        // Deferred like Close: the window's start takes this page away.
+        Button { DispatchQueue.main.async { viewModel.requestPictureInPicture() } } label: {
+            Image(systemName: "pip.enter")
+                .font(.headline.weight(.semibold))
+                .foregroundStyle(.white.opacity(viewModel.isPiPPossible ? 1 : 0.4))
+                .padding(11)
+                .background(.ultraThinMaterial, in: Circle())
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!viewModel.isPiPPossible)
+        .accessibilityLabel(Text("player.pip"))
+    }
+
     private var controls: PlayerControlsLayout { viewModel.preferences.playerControls }
 
     @ViewBuilder
@@ -156,8 +174,7 @@ struct PlayerTouchControls: View {
         case .childLock:
             childLockButton
         case .airPlay:
-            // Auto-PiP (swipe-Home) is AVKit's own; no manual button (a custom AVPictureInPictureController
-            // breaks AVKit's auto-PiP and can't survive backgrounding). AirPlay button for discoverability.
+            // AirPlay button for discoverability.
             AirPlayRouteButton(tint: .white)
                 .frame(width: 44, height: 44)
                 .background(.ultraThinMaterial, in: Circle())

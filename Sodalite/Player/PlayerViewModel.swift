@@ -541,9 +541,9 @@ final class PlayerViewModel {
     /// Menu dismiss path. Without it the player sits on a black frame with no focus target.
     var onPlaybackReachedEnd: (() -> Void)?
 
-    // MARK: - Picture in Picture (tvOS)
+    // MARK: - Picture in Picture (tvOS, iPhone)
 
-    /// Native backend bound and PiP supported on this device; host writes it from the player bind.
+    /// A picture the window can show and PiP supported on this device; host writes it from the player bind.
     var isPiPAvailable = false
     /// Sodalite#175: the live bar shows the Multiview chip; the host writes it, iOS never does.
     var offersMultiview = false
@@ -554,9 +554,16 @@ final class PlayerViewModel {
     var isPiPPossible = false
     /// Host hook: the AVPictureInPictureController lives host-side (PlayerPiPController).
     var onPiPStartRequested: (() -> Void)?
-    /// Host hook (tvOS): content ended while the video lives in the PiP window; the coordinator closes
+    /// Host hook: content ended while the video lives in the PiP window; the coordinator closes
     /// the window and ends the session (auto-advance is disabled in PiP, see startNextEpisodeCountdown).
     var onPiPContentEnded: (() -> Void)?
+    #if os(iOS)
+    /// Title and cover for the lock screen on iPhone (`PlayerNowPlaying`).
+    @ObservationIgnored var ownNowPlayingInfo: [String: Any] = [:] {
+        didSet { onOwnNowPlayingChanged?(ownNowPlayingInfo) }
+    }
+    @ObservationIgnored var onOwnNowPlayingChanged: (([String: Any]) -> Void)?
+    #endif
 
     /// PiP advance capability by backend: native everywhere (5.12.0 in-place item handover); software
     /// only on iOS (Phase B contentSource swap; tvOS has no SW-PiP window, FB9751461).

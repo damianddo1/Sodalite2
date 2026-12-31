@@ -1,5 +1,6 @@
 import Foundation
 import AVFoundation
+import MediaPlayer
 import AetherEngine
 #if canImport(UIKit)
 import UIKit
@@ -19,6 +20,9 @@ extension PlayerViewModel {
         let items = buildExternalMetadataItems(artworkData: nil)
         LogTap.shared.note("[NowPlaying] stage id=\(item.id) items=\(items.count)")
         player.setExternalMetadata(items)
+        #if os(iOS)
+        stageOwnNowPlaying(cover: nil)
+        #endif
     }
 
     // MARK: - Remote commands (documented-API dead end)
@@ -35,6 +39,7 @@ extension PlayerViewModel {
     /// the engine owns Now Playing and the commands (`ownsVideoNowPlayingSession` / `ownsVideoNowPlayingCommands`,
     /// set in `DependencyContainer`), the setup AetherPlayer ships on macOS. Its skips use the engine's
     /// `remoteSkipInterval` (10 s), not the per-direction intervals of the in-player arrows.
+    /// iPhone titles are the other exception: AVKit's publishing is off there and `PlayerNowPlaying` answers.
 
     // MARK: - Post-load artwork refresh
 
@@ -58,9 +63,31 @@ extension PlayerViewModel {
             LogTap.shared.note("[NowPlaying] artwork: decode/re-encode failed")
             return
         }
+        #if os(iOS)
+        // Decoded up front: MediaPlayer asks for the picture off the main thread.
+        let cover = await PlatformImage(data: jpeg)?.byPreparedForDisplay()
+        #endif
         guard generation == sessionGeneration, !isTearingDown else { return }
         player.setExternalMetadata(buildExternalMetadataItems(artworkData: jpeg))
+        #if os(iOS)
+        stageOwnNowPlaying(cover: cover)
+        #endif
     }
+
+    #if os(iOS)
+    /// The same title, second line and cover for iPhone, where the app fills the card itself (`PlayerNowPlaying`).
+    private func stageOwnNowPlaying(cover: PlatformImage?) {
+        var info: [String: Any] = [
+            MPMediaItemPropertyTitle: nowPlayingTitle,
+            MPNowPlayingInfoPropertyMediaType: MPNowPlayingInfoMediaType.video.rawValue,
+        ]
+        if let series = nowPlayingSeriesLine { info[MPMediaItemPropertyArtist] = series }
+        if let cover {
+            info[MPMediaItemPropertyArtwork] = MPMediaItemArtwork(boundsSize: cover.size) { @Sendable _ in cover }
+        }
+        ownNowPlayingInfo = info
+    }
+    #endif
 
     /// Full decode plus JPEG encode of the cover (about 1.4 MP for a portrait poster), off the main actor
     /// (audit PCORE-207; Sodalite#212 explains why `@concurrent` and not just `nonisolated`).
