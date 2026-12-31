@@ -186,7 +186,7 @@ struct TitlePageDataTests {
                 .sizeThatFits(in: CGSize(width: room, height: 100)).width
         }
         let all = width(in: 1820), some = width(in: all - 1), few = width(in: some - 1)
-        #expect(all <= 1820 && some < all - 100 && few < some - 100 && few > 150)
+        #expect(all <= 1820 && some < all - 60 && few < some - 60 && few > 150)
     }
     #endif
 

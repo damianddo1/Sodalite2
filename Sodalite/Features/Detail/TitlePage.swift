@@ -438,15 +438,44 @@ struct TitleDetailsLine: View {
                     .accessibilityLabel(Text(verbatim: "Rotten Tomatoes \(tomatoes) %"))
             }
             if let letterboxd = scores.letterboxd {
-                Text(verbatim: "Letterboxd \(letterboxd.formatted(.number.precision(.fractionLength(1))))")
+                let score = letterboxd.formatted(.number.precision(.fractionLength(1)))
+                HStack(spacing: 10) {
+                    LetterboxdMark(height: 20)
+                    Text(verbatim: score)
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(Text(verbatim: "Letterboxd \(score)"))
             }
             if let metacritic = scores.metacritic {
-                Text(verbatim: "Metacritic \(metacritic)")
+                HStack(spacing: 10) {
+                    Image("Metacritic").resizable().scaledToFit().frame(width: 28, height: 28)
+                    Text(verbatim: "\(metacritic)")
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(Text(verbatim: "Metacritic \(metacritic)"))
             }
             ForEach(Array(details.enumerated()), id: \.offset) { _, detail in
                 Text(verbatim: detail)
             }
         }
+    }
+}
+
+/// Letterboxd's three dots, white where they meet.
+private struct LetterboxdMark: View {
+    let height: CGFloat
+
+    var body: some View {
+        // From one center to the next, as in the logo.
+        let step = height * 0.85
+        Canvas { context, _ in
+            let dots = (0..<3).map { Path(ellipseIn: CGRect(x: CGFloat($0) * step, y: 0, width: height, height: height)) }
+            let colors = [Color(red: 1, green: 0.5, blue: 0), Color(red: 0, green: 0.88, blue: 0.33),
+                          Color(red: 0.25, green: 0.74, blue: 0.96)]
+            for (dot, color) in zip(dots, colors) { context.fill(dot, with: .color(color)) }
+            for (one, next) in zip(dots, dots.dropFirst()) { context.fill(one.intersection(next), with: .color(.white)) }
+        }
+        .frame(width: height + 2 * step, height: height)
     }
 }
 
