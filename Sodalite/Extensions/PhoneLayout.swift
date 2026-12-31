@@ -16,6 +16,11 @@ enum PhoneLayout {
         UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.effectiveGeometry.coordinateSpace.bounds.size }
             .first ?? CGSize(width: 440, height: 956)
     }
+
+    /// What the clock and the bars at the edges of the screen take, without the bar of a pushed page.
+    @MainActor static var windowInsets: UIEdgeInsets {
+        UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow?.safeAreaInsets }.first ?? .zero
+    }
     #endif
 }
 
@@ -100,6 +105,9 @@ nonisolated struct PhoneMetrics: Equatable, Sendable {
         if isWide { metrics.wide = card } else { metrics.poster = card }
         return (metrics, columns)
     }
+
+    /// Whether the clock and the bars stand in a column on the right, as on a folding phone.
+    static func keepsClockAside(_ insets: EdgeInsets) -> Bool { insets.trailing > 60 && insets.leading < 20 }
 
     static let wideCorner: CGFloat = 13
     static let posterCorner: CGFloat = 12

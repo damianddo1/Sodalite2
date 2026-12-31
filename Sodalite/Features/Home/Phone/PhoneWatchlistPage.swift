@@ -1,65 +1,90 @@
 #if os(iOS)
 import SwiftUI
 
-struct WatchlistRef: Identifiable, Hashable { let id = 0 }
+/// A full page of the discovery service's titles on the iPhone.
+struct PhoneEntriesPage<Bar: View>: View {
+    let title: String
+    let count: Int?
+    let entries: [DiscoveryEntry]
+    var status: AnyView?
+    var foot: AnyView?
+    var appeared: (Int) -> Void = { _ in }
+    let select: (DiscoveryEntry) -> Void
+    @ViewBuilder let bar: Bar
 
-/// The whole watchlist, newest first, behind Show All at the end of its row.
-struct PhoneWatchlistPage: View {
     @Environment(\.appState) private var appState
     @Environment(\.dependencies) private var dependencies
-    @State private var selected: DiscoveryEntry?
 
     var body: some View {
-        let entries = dependencies.watchlist.shelf(for: appState.cacheIdentity)?.entries ?? []
         let maker = RowCardMaker(dependencies: dependencies, userID: appState.activeUser?.id)
         let artwork = DiscoveryArtwork(images: dependencies.jellyfinImageService)
         let policy = dependencies.spoilerPolicy(userID: appState.activeUser?.id)
-        GeometryReader { geometry in
-            let metrics = PhoneMetrics(size: CGSize(
-                width: geometry.size.width + geometry.safeAreaInsets.leading + geometry.safeAreaInsets.trailing,
-                height: geometry.size.height + geometry.safeAreaInsets.top + geometry.safeAreaInsets.bottom))
-            let columns = max(2, Int((geometry.size.width - 2 * metrics.margin + metrics.spacing) / (metrics.poster.width - 12 + metrics.spacing)))
-            let width = ((geometry.size.width - 2 * metrics.margin - CGFloat(columns - 1) * metrics.spacing) / CGFloat(columns)).rounded(.down)
-            let sized = metrics.with(poster: CGSize(width: width, height: width * 1.5))
-            ScrollView {
-                LazyVGrid(
-                    columns: Array(repeating: GridItem(.fixed(width), spacing: metrics.spacing), count: columns), spacing: 20
-                ) {
-                    ForEach(entries) { entry in
-                        PhoneCard(
-                            card: maker.entry(entry, artwork: artwork, policy: policy), metrics: sized,
-                            open: { selected = entry }
-                        ) { menu($0, entry) }
-                    }
-                }
-                .padding(.horizontal, metrics.margin)
-                .padding(.vertical, 16)
-            }
-            .overlay {
-                if entries.isEmpty { Text("search.empty.noResults").foregroundStyle(.secondary) }
-            }
+        let entry = { (index: Int) in entries.indices.contains(index) ? entries[index] : nil }
+        PhoneGridPage(
+            title: title, count: count, cells: status == nil ? entries.count : 0,
+            card: { entry($0).map { maker.entry($0, artwork: artwork, policy: policy) } },
+            open: { if let entry = entry($0) { select(entry) } },
+            menu: { index, card in
+                guard let entry = entry(index) else { return nil }
+                if let title = card.request { return RequestMenu.menu(for: title, dependencies) { select(entry) } }
+                return card.item.map { RowCardMenu.menu(for: $0, dependencies, ways: .init(open: { _ in select(entry) })) }
+            },
+            appeared: appeared, status: status, foot: foot
+        ) { bar }
+        .enrichesPosterBadges(entries.filter(\.item.isInLibrary).map(\.card))
+    }
+}
+
+extension PhoneEntriesPage where Bar == EmptyView {
+    init(
+        title: String, count: Int?, entries: [DiscoveryEntry], status: AnyView?, foot: AnyView?,
+        appeared: @escaping (Int) -> Void, select: @escaping (DiscoveryEntry) -> Void
+    ) {
+        self.init(
+            title: title, count: count, entries: entries, status: status, foot: foot, appeared: appeared, select: select
+        ) { EmptyView() }
+    }
+}
+
+/// The whole watchlist, newest first, with the choice between films and shows.
+struct PhoneWatchlistPage: View {
+    @Environment(\.appState) private var appState
+    @Environment(\.dependencies) private var dependencies
+    @State private var type = BrowseTab.library
+    @State private var selected: DiscoveryEntry?
+
+    var body: some View {
+        let entries = WatchlistRef.entries(dependencies.watchlist.shelf(for: appState.cacheIdentity)?.entries ?? [], of: type)
+        PhoneEntriesPage(
+            title: String(localized: "watchlist.title"), count: entries.count, entries: entries,
+            status: entries.isEmpty ? AnyView(Text("search.empty.noResults").phoneText(.body).opacity(0.76)) : nil,
+            select: { selected = $0 }
+        ) {
+            PhoneGridBar { PhoneBarMenu(control: choice) }
         }
-        .background { Color.Theme.phoneGround.ignoresSafeArea() }
-        .navigationTitle(Text("watchlist.title"))
         .detailDestination(item: $selected) { DiscoveryDestination(entry: $0) }
+        // What is added again on a title's page comes back while that one covers this.
         .onChange(of: selected == nil, initial: true) { _, isInFront in
             dependencies.watchlist.hold(isInFront, by: "list")
         }
         .onDisappear { dependencies.watchlist.hold(false, by: "list") }
         .task { await dependencies.watchlist.fillIn() }
+        .onReceive(NotificationCenter.default.publisher(for: .homePlayedDidChange)) { _ in noteChange() }
+        .onReceive(NotificationCenter.default.publisher(for: .homeFavoritesDidChange)) { _ in noteChange() }
+        .onReceive(NotificationCenter.default.publisher(for: .playbackProgressDidChange)) { _ in noteChange() }
     }
 
-    private func menu(_ card: RowCard, _ entry: DiscoveryEntry) -> GlassMenu? {
-        if let title = card.request { return RequestMenu.menu(for: title, dependencies) { selected = entry } }
-        return card.item.map { RowCardMenu.menu(for: $0, dependencies, ways: .init(open: { _ in selected = entry })) }
-    }
-}
+    private func noteChange() { dependencies.watchlist.marksDidChange() }
 
-private extension PhoneMetrics {
-    func with(poster: CGSize) -> PhoneMetrics {
-        var metrics = self
-        metrics.poster = poster
-        return metrics
+    private var choice: LibraryFilterChoices.Control {
+        let all = String(localized: "library.bar.allTypes")
+        return .init(id: "type", title: type == .library ? all : type.title, isSet: type != .library) {
+            GlassMenu(title: String(localized: "library.bar.type"), groups: [
+                BrowseTab.allCases.map { value in
+                    GlassMenu.Item(value == .library ? all : value.title, icon: .none, isChecked: value == type) { type = value }
+                },
+            ])
+        }
     }
 }
 #endif

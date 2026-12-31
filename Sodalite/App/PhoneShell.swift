@@ -84,33 +84,8 @@ struct PhoneAvatarButton: View {
         case .short, .openWide:
             // In the column of the clock and the signal, below both.
             // A phone on its side keeps both edges clear instead.
-            let isAside = insets.trailing > 60 && insets.leading < 20
-            guard isAside else { return CGSize(width: insets.trailing + 12, height: max(insets.top, 8)) }
+            guard PhoneMetrics.keepsClockAside(insets) else { return CGSize(width: insets.trailing + 12, height: max(insets.top, 8)) }
             return CGSize(width: 26, height: PhoneMetrics.shape(of: screen) == .short ? 158 : 106)
-        }
-    }
-}
-
-/// Everything the server has, until the Library page for the iPhone is made.
-struct PhoneLibraryPage: View {
-    @Environment(\.appState) private var appState
-    @Environment(\.dependencies) private var dependencies
-
-    var body: some View {
-        let sources = dependencies.homeSources(activeUserID: appState.activeUser?.id ?? "")
-        let tab = BrowseTab.library
-        ThemeNavigationStack {
-            FilteredGridView(
-                title: tab.title,
-                query: ItemQuery(
-                    includeItemTypes: tab.itemTypes, sortBy: "SortName", sortOrder: "Ascending", limit: 50,
-                    fields: JellyfinEndpoint.homeRowFields),
-                cacheScope: HomeViewModel.feedIdentity(sources: sources, active: appState.cacheIdentity).map {
-                    FilterCacheScope(key: FilterCacheKey.Home.row(tab.rowKey), identity: $0)
-                },
-                sortScope: appState.profileKey.map { LibrarySortScope.homeRow(tab.rowKey, scope: $0.storageScope) },
-                sources: sources.count > 1 ? sources : nil,
-                isTabRoot: true)
         }
     }
 }

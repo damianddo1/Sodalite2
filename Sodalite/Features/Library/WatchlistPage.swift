@@ -1,8 +1,6 @@
 #if os(tvOS)
 import SwiftUI
 
-struct WatchlistRef: Identifiable, Hashable { let id = 0 }
-
 /// The whole watchlist, newest first, with the choice between films and shows.
 struct WatchlistPage: View {
     @Environment(\.appState) private var appState
@@ -17,16 +15,8 @@ struct WatchlistPage: View {
 
     private var metrics: LayoutMetrics { LayoutMetrics.tv }
 
-    static func entries(_ all: [DiscoveryEntry], of type: BrowseTab) -> [DiscoveryEntry] {
-        switch type {
-        case .library: all
-        case .movies: all.filter { $0.item.type == .movie }
-        case .shows: all.filter { $0.item.type == .series }
-        }
-    }
-
     var body: some View {
-        let entries = Self.entries(dependencies.watchlist.shelf(for: appState.cacheIdentity)?.entries ?? [], of: type)
+        let entries = WatchlistRef.entries(dependencies.watchlist.shelf(for: appState.cacheIdentity)?.entries ?? [], of: type)
         FocusScroll(scroller: scroller) {
             VStack(alignment: .leading, spacing: 24) {
                 Text("watchlist.title")

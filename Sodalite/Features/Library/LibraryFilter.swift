@@ -299,6 +299,10 @@ struct LibraryFilterSelection: Hashable, Sendable {
     /// The ten years from `start`.
     static func years(ofDecade start: Int) -> Set<Int> { Set(start..<(start + 10)) }
 
+    static func title(ofDecade start: Int) -> String {
+        String(format: String(localized: "library.bar.decade"), String(start))
+    }
+
     /// The decade picked, when exactly one whole decade is.
     var decade: Int? {
         guard years.count == 10, let first = years.min(), first % 10 == 0, years == Self.years(ofDecade: first)

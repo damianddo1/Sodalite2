@@ -52,6 +52,7 @@ struct TabRootView: View {
     @State private var phonePlace: PhonePlace?
     @State private var nextPhonePlace: PhonePlace?
     @State private var opensSettingsNext = false
+    @State private var phoneSharedPlaces = PhoneSharedPlaces()
     @State private var phoneTabs: [ShellTab: PhoneTab] = [
         .home: PhoneTab(), .discover: PhoneTab(), .browse(.library): PhoneTab(), .search: PhoneTab(),
     ]
@@ -588,7 +589,7 @@ struct TabRootView: View {
                 #if os(tvOS)
                 BrowseTabPage(tab: browse)
                 #elseif os(iOS)
-                PhoneLibraryPage()
+                PhoneBrowseTab(isShown: selectedTab == tab) { PhoneLibraryPage() }
                 #else
                 EmptyView()
                 #endif
@@ -596,7 +597,13 @@ struct TabRootView: View {
                 #if os(tvOS)
                 DiscoverView()
                 #elseif os(iOS)
-                if hasDiscoverTab { DiscoverView() } else { CatalogView() }
+                if !hasDiscoverTab {
+                    CatalogView()
+                } else if PhoneLayout.isOn {
+                    PhoneBrowseTab(isShown: selectedTab == tab) { PhoneDiscoverPage() }
+                } else {
+                    DiscoverView()
+                }
                 #else
                 EmptyView()
                 #endif
@@ -620,6 +627,7 @@ struct TabRootView: View {
                      (hSizeClass == .compact || PhoneLayout.isOn) && !Self.scrollsUnderChrome.contains(tab)
                          ? Self.gearChromeHeight : 0)
         .environment(\.phoneTab, phoneTabs[tab])
+        .environment(\.phoneSharedPlaces, phoneSharedPlaces)
         .tint(PhoneLayout.isOn ? appearance.effectiveTint : nil)
         .environment(\.detailCoverStack, pushStacks.stack(for: tab))
         // The iPhone's tab bar belongs to the tab pages; a pushed detail takes the whole screen, as

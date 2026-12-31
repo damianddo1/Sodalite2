@@ -37,7 +37,6 @@ struct RowCardMaker {
         return CardRow(id: id, title: row.kind.title, cards: cards)
     }
 
-    #if os(tvOS)
     func row(_ row: LibraryShelf.Row, showAllID: String) -> CardRow {
         let policy = dependencies.spoilerPolicy(userID: userID), images = dependencies.jellyfinImageService
         var cards = row.items.map { item in
@@ -50,14 +49,12 @@ struct RowCardMaker {
             switch row.kind {
             case .studios: studio(tile)
             case .decades: self.tile(
-                id: tile.id, title: Int(tile.id).map(LibraryFilterBar.decadeTitle) ?? tile.id, picture: wide(tile.art))
+                id: tile.id, title: Int(tile.id).map(LibraryFilterSelection.title(ofDecade:)) ?? tile.id, picture: wide(tile.art))
             default: self.tile(id: tile.id, title: tile.id, picture: wide(tile.art))
             }
         }
         return CardRow(id: row.kind.rawValue, title: row.kind.title, cards: cards)
     }
-
-    #endif
 
     /// As long as the Library's own rows.
     static let watchlistLength = LibraryShelf.rowLength

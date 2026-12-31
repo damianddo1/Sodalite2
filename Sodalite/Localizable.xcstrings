@@ -12110,6 +12110,28 @@
         }
       }
     },
+    "browse.all.movies" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All Movies"
+          }
+        }
+      }
+    },
+    "browse.all.shows" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All Shows"
+          }
+        }
+      }
+    },
     "browse.row.collections" : {
       "extractionState" : "manual",
       "localizations" : {

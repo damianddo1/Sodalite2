@@ -85,13 +85,13 @@ struct PhoneHomePage: View, Equatable {
         .onChange(of: titles.isEmpty, initial: true) { _, none in if none { state.removeBanner() } }
         .onAppear {
             state.auth = { [registry = dependencies.sessionRegistry] in ImageAuth.snapshot(registry) }
-            state.backdrop = backdrop
+            state.backdrop = { [dependencies, appState] in Self.backdrop(of: $0, dependencies, appState) }
         }
     }
 
     /// Smaller than the banner's, since the page dims it to a hint, and never the episode's own picture
     /// where the viewer hides spoilers.
-    private func backdrop(of card: RowCard) -> URL? {
+    static func backdrop(of card: RowCard, _ dependencies: DependencyContainer, _ appState: AppState) -> URL? {
         if let url = card.backdrop { return url }
         guard let item = card.item else { return nil }
         let images = dependencies.jellyfinImageService

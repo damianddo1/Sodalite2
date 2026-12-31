@@ -7,7 +7,13 @@ final class PhoneRowSlide {
     var offset: CGFloat = 0
 }
 
-/// What lights Home on the iPhone, and where the page stands. Scrolling writes here on every frame, so
+/// Where a page of rows was left, for the same page in another tab.
+struct PhonePagePlace: Equatable {
+    let row: String
+    let top: CGFloat
+}
+
+/// What lights a page of rows on the iPhone, and where the page stands. Scrolling writes here on every frame, so
 /// what a view can see changes only when there is something new to draw.
 @MainActor @Observable
 final class PhoneHomeLight {
@@ -109,6 +115,20 @@ final class PhoneHomeLight {
         moved()
     }
 
+    // MARK: - Where the page stands
+
+    /// The row in the middle of the screen, and how far from the top of the screen it begins.
+    /// Nil while the page is at its top.
+    var place: PhonePagePlace? {
+        guard hasLeftTop, let row = middle, let strip = strips[row] else { return nil }
+        return PhonePagePlace(row: row, top: strip.minY - scrolled)
+    }
+
+    /// How far to scroll for that. Nil until the row has been laid out at the screen's width.
+    func offset(for place: PhonePagePlace) -> CGFloat? {
+        strips[place.row].flatMap { abs($0.width - screen.width) < 1 ? max(0, $0.minY - place.top) : nil }
+    }
+
     // MARK: - The light
 
     private func moved() {
@@ -125,11 +145,15 @@ final class PhoneHomeLight {
         }
     }
 
-    private func settle() {
+    private var middle: String? {
         // A strip as wide as the screen was before the phone was opened or closed says nothing any more.
-        let known = strips.filter { abs($0.value.width - screen.width) < 1 }.map { PhoneLightRule.Row(id: $0.key, middle: $0.value.midY - scrolled) }
-        resting = PhoneLightRule.row(
-            nearest: screen.height * PhoneLightRule.height, in: known, holding: resting)
+        let known = strips.filter { abs($0.value.width - screen.width) < 1 }
+            .map { PhoneLightRule.Row(id: $0.key, middle: $0.value.midY - scrolled) }
+        return PhoneLightRule.row(nearest: screen.height * PhoneLightRule.height, in: known, holding: resting)
+    }
+
+    private func settle() {
+        resting = middle
         if banner != nil, scrolled <= PhoneLightRule.bannerReach { return showBanner() }
         guard let id = resting, let row = rows[id], let strip = strips[id], !row.cards.isEmpty else { return }
         let size = metrics.size(of: row.cards[0]), pitch = metrics.pitch(of: row)

@@ -74,12 +74,12 @@ extension View {
 /// while a body is being evaluated.
 @MainActor
 final class TabPushStacks {
-    private let stacks: [AppTab: DetailCoverStack] = Dictionary(
-        uniqueKeysWithValues: AppTab.allCases.map { ($0, DetailCoverStack()) })
+    private let stacks: [ShellTab: DetailCoverStack] = Dictionary(
+        uniqueKeysWithValues: (AppTab.allCases.map(ShellTab.app) + [.discover, .browse(.library)]).map { ($0, DetailCoverStack()) })
 
     /// A library tab on the iPad needs none: the stacks only drive the iPhone's corner chrome, and
     /// the iPad drops its pins where that chrome appears.
-    func stack(for tab: ShellTab) -> DetailCoverStack { tab.appTab.flatMap { stacks[$0] } ?? DetailCoverStack() }
+    func stack(for tab: ShellTab) -> DetailCoverStack { stacks[tab] ?? DetailCoverStack() }
 }
 
 private struct ShellChromeTopInsetKey: EnvironmentKey {
