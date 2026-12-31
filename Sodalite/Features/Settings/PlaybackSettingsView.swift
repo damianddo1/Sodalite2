@@ -86,6 +86,16 @@ struct PlaybackSettingsView: View {
             )
         )
 
+        boolRow(
+            icon: "globe",
+            title: "settings.playback.originalAudio",
+            subtitle: "settings.playback.originalAudio.subtitle",
+            value: Binding(
+                get: { prefs.originalAudioForForeignTitles },
+                set: { prefs.originalAudioForForeignTitles = $0 }
+            )
+        )
+
         languageRow(
             icon: "captions.bubble",
             title: "settings.playback.preferredSubtitle",

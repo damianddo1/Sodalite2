@@ -709,6 +709,10 @@ final class PlayerViewModel {
     /// Only the replaced-item lookup needs it, and only for movies (an episode resolves through the
     /// playback service's own season query). Nil where no caller passes one: live, previews.
     let itemService: JellyfinItemServiceProtocol?
+    /// For titles Jellyfin has no original language for; nil where nobody else can be asked.
+    @ObservationIgnored var originalLanguageLookup: OriginalLanguageLookup?
+    /// Found once per film or show, so the next episode starts without asking.
+    @ObservationIgnored var originalLanguages: [String: String] = [:]
     let userID: String
     /// Name of the server this session runs against, for the error sentences that identify it.
     let serverName: String
@@ -1617,7 +1621,9 @@ final class PlayerViewModel {
             // A pick from the detail page (Sodalite#250) outranks both on its first load.
             let rememberedEntry = initialTrackEntry()
             let rememberedAudioLanguage = rememberedEntry?.audio?.language
-            let preferredAudio = rememberedAudioLanguage ?? effectivePreferredAudioLanguage()
+            let originalAudio = rememberedAudioLanguage == nil ? await originalAudioLanguage() : nil
+            try throwIfSuperseded()
+            let preferredAudio = rememberedAudioLanguage ?? originalAudio ?? effectivePreferredAudioLanguage()
             // subtitlePlayMethod, not activePlayMethod: a transcoded download loads as direct play
             // but its streams are renumbered, and only the subtitle route knows the file's origin.
             let isDirectPlay = subtitlePlayMethod == .directPlay

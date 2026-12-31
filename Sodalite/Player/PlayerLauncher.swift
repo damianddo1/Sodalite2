@@ -46,6 +46,7 @@ struct PlayerLauncher: UIViewControllerRepresentable {
     /// Read here for the same reason as the theme above: below the UIKit modal there is no
     /// environment left to read it from (Sodalite#126).
     @Environment(\.appState) private var appState
+    @Environment(\.dependencies) private var dependencies
 
     /// The server the item plays from, which in a combined Home need not be the active one (Sodalite#85).
     @Environment(\.serverSession) private var serverSession
@@ -90,6 +91,7 @@ struct PlayerLauncher: UIViewControllerRepresentable {
                     localDownload: localDownload,
                     downloadStore: downloadStore
                 )
+                vm.originalLanguageLookup = dependencies.originalLanguage(isSeries:tmdbID:)
                 let playerVC = PlayerHostController(
                     viewModel: vm,
                     theme: appearanceTheme,

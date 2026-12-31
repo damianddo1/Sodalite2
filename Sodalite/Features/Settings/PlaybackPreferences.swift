@@ -23,6 +23,7 @@ final class PlaybackPreferences {
         /// and is then left alone, so a downgrade lands on the value it last knew.
         static let legacySkipIntervalSeconds = "playback.skipIntervalSeconds"
         static let preferredAudioLanguage = "playback.preferredAudioLanguage"
+        static let originalAudioForForeignTitles = "playback.originalAudioForForeignTitles"
         static let preferredSubtitleLanguage = "playback.preferredSubtitleLanguage"
         static let autoSkipIntro = "playback.autoSkipIntro"
         static let autoSkipRecap = "playback.autoSkipRecap"
@@ -422,6 +423,12 @@ final class PlaybackPreferences {
         didSet { store.set(preferredAudioLanguage, forKey: Keys.preferredAudioLanguage) }
     }
 
+    /// ON plays a title made in another language in its own, even where a dub in the preferred one
+    /// exists. Default OFF. See `OriginalAudio`.
+    var originalAudioForForeignTitles: Bool {
+        didSet { store.set(originalAudioForForeignTitles, forKey: Keys.originalAudioForForeignTitles) }
+    }
+
     var preferredSubtitleLanguage: String? {
         didSet { store.set(preferredSubtitleLanguage, forKey: Keys.preferredSubtitleLanguage) }
     }
@@ -745,6 +752,7 @@ final class PlaybackPreferences {
         self.skipForwardSeconds = store.object(forKey: Keys.skipForwardSeconds) as? Int ?? legacySkipInterval
         self.skipBackwardSeconds = store.object(forKey: Keys.skipBackwardSeconds) as? Int ?? legacySkipInterval
         self.preferredAudioLanguage = store.string(forKey: Keys.preferredAudioLanguage)
+        self.originalAudioForForeignTitles = store.object(forKey: Keys.originalAudioForForeignTitles) as? Bool ?? false
         self.preferredSubtitleLanguage = store.string(forKey: Keys.preferredSubtitleLanguage)
         self.autoSubtitleForForeignAudio = store.object(forKey: Keys.autoSubtitleForForeignAudio) as? Bool ?? true
         self.autoForcedSubtitles = store.object(forKey: Keys.autoForcedSubtitles) as? Bool ?? true

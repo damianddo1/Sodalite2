@@ -226149,6 +226149,28 @@
         }
       }
     },
+    "settings.playback.originalAudio" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Original Language for Foreign Titles"
+          }
+        }
+      }
+    },
+    "settings.playback.originalAudio.subtitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Titles made in another language play in their own, even if there is a dub in yours."
+          }
+        }
+      }
+    },
     "settings.playback.picture" : {
       "extractionState" : "manual",
       "localizations" : {

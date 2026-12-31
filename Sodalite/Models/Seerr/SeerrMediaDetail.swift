@@ -4,6 +4,7 @@ struct SeerrMovieDetail: Codable, Sendable {
     let id: Int
     let title: String
     let originalTitle: String?
+    var originalLanguage: String?
     let overview: String?
     let posterPath: String?
     let backdropPath: String?
@@ -33,6 +34,7 @@ struct SeerrTVDetail: Codable, Sendable {
     let id: Int
     let name: String
     let originalName: String?
+    var originalLanguage: String?
     let overview: String?
     let posterPath: String?
     let backdropPath: String?

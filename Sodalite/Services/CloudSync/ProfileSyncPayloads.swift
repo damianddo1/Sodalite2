@@ -83,6 +83,8 @@ struct ProfilePlaybackPayload: Codable, Equatable {
     var showPlayerClock: Bool?
     /// Optional for the same reason.
     var showChapterMarks: Bool?
+    /// Optional for the same reason.
+    var originalAudioForForeignTitles: Bool?
 }
 
 extension ProfilePlaybackPayload {
@@ -126,7 +128,8 @@ extension ProfilePlaybackPayload {
             musicNormalization: p.musicNormalization.rawValue,
             playPrerolls: p.playPrerolls,
             showPlayerClock: p.showPlayerClock,
-            showChapterMarks: p.showChapterMarks
+            showChapterMarks: p.showChapterMarks,
+            originalAudioForForeignTitles: p.originalAudioForForeignTitles
         )
     }
 
@@ -172,6 +175,7 @@ extension ProfilePlaybackPayload {
         if let playPrerolls { p.playPrerolls = playPrerolls }
         if let showPlayerClock { p.showPlayerClock = showPlayerClock }
         if let showChapterMarks { p.showChapterMarks = showChapterMarks }
+        if let originalAudioForForeignTitles { p.originalAudioForForeignTitles = originalAudioForForeignTitles }
     }
 }
 

@@ -91,6 +91,9 @@ struct JellyfinItem: Codable, Sendable, Identifiable, Equatable, Hashable {
     /// library was never scanned. Jellyfin sends both on every audio item without a `Fields` entry.
     var normalizationGain: Double?
     var albumNormalizationGain: Double?
+    /// The language a film or show was made in, two letters. Jellyfin 12 and later, sent without a
+    /// `Fields` entry; empty on an episode, whose show carries it.
+    var originalLanguage: String?
 
     /// Display line for a track: the per-track artists if present,
     /// otherwise the album artist. nil when neither is set.
@@ -211,6 +214,7 @@ struct JellyfinItem: Codable, Sendable, Identifiable, Equatable, Hashable {
         case albumPrimaryImageTag = "AlbumPrimaryImageTag"
         case normalizationGain = "NormalizationGain"
         case albumNormalizationGain = "AlbumNormalizationGain"
+        case originalLanguage = "OriginalLanguage"
     }
 
     init(seriesStub id: String, name: String) {
