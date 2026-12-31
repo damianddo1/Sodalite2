@@ -143,6 +143,10 @@ struct SeriesDetailView: View {
     @State private var episodeAim = EpisodeRowAim()
     /// The episode the player session is on while it sits in front of the page. The row scrolls to it behind the modal, so the card the return restore aims at is already rendered when the player closes.
     @State private var episodeRowFollowID: String?
+    #if os(tvOS)
+    /// Seerr's schedule by season number, for the episodes that are not out yet.
+    @State private var schedules: [Int: [SeerrEpisode]] = [:]
+    #endif
     /// Which cast card holds focus, for the row's entry aim (Sodalite#146 round 2). Same rule as the
     /// movie page: the first entry lands on the first card, after that the row remembers.
     @FocusState private var focusedCastID: String?
@@ -1968,7 +1972,11 @@ struct SeriesDetailView: View {
 
     /// Where a move down into the episode row lands. Every entry path (the focus bridge, the one-shot redirect below it, the return from the player) reads this one resolver so they cannot aim at different cards.
     private func episodeEntryTarget(vm: DetailViewModel) -> String? {
-        episodeAim.target(in: vm.episodes.map(\.id), currentEpisodeID: vm.currentEpisodeID)
+        var ids = shownEpisodes(vm: vm).map(\.id)
+        #if os(tvOS)
+        ids += upcomingEpisodes(vm: vm).map(\.id)
+        #endif
+        return episodeAim.target(in: ids, currentEpisodeID: vm.currentEpisodeID)
     }
 
     /// Up out of the episode row, to the season bar.
@@ -2097,7 +2105,7 @@ struct SeriesDetailView: View {
                 ScrollViewReader { episodeProxy in
                     ScrollView(.horizontal, showsIndicators: false) {
                         LazyHStack(spacing: hSizeClass == .compact ? metrics.itemSpacing : 24) {
-                            ForEach(vm.episodes) { episode in
+                            ForEach(shownEpisodes(vm: vm)) { episode in
                                 VStack(alignment: .leading, spacing: 10) {
                                     Button {
                                         requestPlay(episode, fromBeginning: false, fromPlayButton: false)
@@ -2135,6 +2143,20 @@ struct SeriesDetailView: View {
                                 }
                                 .id(episode.id)
                             }
+                            #if os(tvOS)
+                            ForEach(upcomingEpisodes(vm: vm)) { episode in
+                                // The same style and focus as the cards before it. The room under a card
+                                // is its neighbors' synopsis box.
+                                Button {} label: {
+                                    UpcomingEpisodeCard(episode: episode, isFocused: focusedEpisodeID == episode.id)
+                                }
+                                .buttonStyle(EpisodeCardButtonStyle())
+                                .focused($focusedEpisodeID, equals: episode.id)
+                                .onMoveCommand { if $0 == .up { focusUpFromEpisodeRow(vm: vm) } }
+                                .frame(maxHeight: .infinity, alignment: .top)
+                                .id(episode.id)
+                            }
+                            #endif
                         }
                         .padding(.horizontal, metrics.rowInset)
                         .padding(.vertical, 16)
@@ -2201,7 +2223,43 @@ struct SeriesDetailView: View {
             }
         }
         .focusSectionCompat()
+        #if os(tvOS)
+        .task(id: scheduleNeeded(vm: vm)) {
+            guard let needed = scheduleNeeded(vm: vm), let tmdbID = vm.item.tmdbID else { return }
+            let found = try? await dependencies.seerrMediaService.tvSeasonDetail(tmdbID: tmdbID, seasonNumber: needed)
+            if let found { schedules[needed] = found.episodes ?? [] }
+        }
+        #endif
     }
+
+    /// Without those Jellyfin only announces, which have cards of their own on Apple TV.
+    private func shownEpisodes(vm: DetailViewModel) -> [JellyfinItem] {
+        #if os(tvOS)
+        let now = Date.now
+        return vm.episodes.filter { !UpcomingEpisode.isAnnounced($0, now: now, calendar: .current) }
+        #else
+        return vm.episodes
+        #endif
+    }
+
+    #if os(tvOS)
+    private func seasonNumber(vm: DetailViewModel) -> Int? {
+        vm.seasons.first { $0.id == vm.selectedSeasonID }?.indexNumber
+    }
+
+    private func upcomingEpisodes(vm: DetailViewModel) -> [UpcomingEpisode] {
+        let schedule = seasonNumber(vm: vm).flatMap { schedules[$0] } ?? []
+        return UpcomingEpisode.list(library: vm.episodes, schedule: schedule, now: .now, calendar: .current)
+    }
+
+    /// The season Seerr is still to be asked about, once its episodes are here. A show that has ended has
+    /// nothing to come, and specials have no schedule worth the name.
+    private func scheduleNeeded(vm: DetailViewModel) -> Int? {
+        guard appState.isSeerrConnected, HomeUpcoming.isLookupCandidate(vm.item), !vm.episodes.isEmpty,
+              let number = seasonNumber(vm: vm), number > 0, schedules[number] == nil else { return nil }
+        return number
+    }
+    #endif
 
     /// An upright iPhone's season bar showed three tabs that filled the width exactly, so nothing said
     /// there were 27 more (Blexbi). There the bar becomes one menu naming the season on screen, with the

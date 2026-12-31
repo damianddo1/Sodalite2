@@ -124,7 +124,7 @@ struct JellyfinItem: Codable, Sendable, Identifiable, Equatable, Hashable {
     /// returns those alongside real ones whenever the user has "display missing episodes" on, and
     /// they cannot be opened or played, so any row that promises library content drops them
     /// (Sodalite#57).
-    var isVirtual: Bool {
+    nonisolated var isVirtual: Bool {
         locationType?.caseInsensitiveCompare("Virtual") == .orderedSame
     }
 
