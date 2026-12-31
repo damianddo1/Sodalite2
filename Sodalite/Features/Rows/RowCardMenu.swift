@@ -54,7 +54,10 @@ enum RowCardMenu {
         if let removeHistory = ways.removeHistory, item.seriesId != nil {
             removals.append(.init("contextMenu.removeShowHistory", "trash", isDestructive: true) { removeHistory(item) })
         }
-        return GlassMenu(title: item.type == .episode ? item.seriesName ?? item.name : item.name, groups: [opens, changes, removals])
+        let artwork = ArtworkDesk.menuItem(for: item, dependencies).map { [$0] } ?? []
+        return GlassMenu(
+            title: item.type == .episode ? item.seriesName ?? item.name : item.name,
+            groups: [opens, changes, artwork, removals])
     }
 }
 #endif

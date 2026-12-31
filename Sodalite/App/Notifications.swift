@@ -14,6 +14,8 @@ extension Notification.Name {
     /// Refresh Library in Settings: what the app kept from the server is gone, so every screen that
     /// shows some of it asks again.
     static let libraryShouldReload = Notification.Name("libraryShouldReload")
+    /// A picture of the title (`object`, its id) was changed from here.
+    static let artworkDidChange = Notification.Name("artworkDidChange")
     static let homeFavoritesDidChange = Notification.Name("homeFavoritesDidChange")
     static let homePlayedDidChange = Notification.Name("homePlayedDidChange")
     /// Posted by `TraktService` when the Trakt watchlist or lists changed, so Home rebuilds its

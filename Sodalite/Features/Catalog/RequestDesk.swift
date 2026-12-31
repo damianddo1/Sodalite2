@@ -89,7 +89,7 @@ enum RequestDesk {
     // MARK: - On screen
 
     /// A hold menu is still closing when its action runs, and nothing can be put over it until it is gone.
-    private static func present(_ controller: UIViewController) {
+    static func present(_ controller: UIViewController) {
         Task {
             for _ in 0..<40 {
                 if let top = topController, !top.isBeingDismissed, !top.isBeingPresented {

@@ -1569,6 +1569,25 @@ struct SeriesDetailView: View {
             )
             .focused($focusedAction, equals: .moreDetails)
 
+            #if os(tvOS)
+            if ArtworkDesk.isOffered(for: displayItem, dependencies) && !isShowingEpisode {
+                GlassActionButton(title: "artwork.change", systemImage: "photo") {
+                    ArtworkDesk.open(displayItem, dependencies) {
+                        // The system puts the focus on Play once the page is gone.
+                        Task {
+                            try? await Task.sleep(for: .milliseconds(60))
+                            focusedAction = .artwork
+                        }
+                    }
+                }
+                .focused($focusedAction, equals: .artwork)
+                .onReceive(NotificationCenter.default.publisher(for: .artworkDidChange)) { note in
+                    guard note.object as? String == vm.item.id else { return }
+                    Task { await vm.refreshArtwork() }
+                }
+            }
+            #endif
+
             // Delete last, matching MovieDetailView, so the destructive action sits furthest from Play.
             if canDelete(displayItem) && !isShowingEpisode {
                 GlassActionButton(

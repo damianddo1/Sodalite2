@@ -497,20 +497,22 @@ struct PlayerOverlayView: View {
         var urls: [URL?] = []
         if item.type == .episode {
             if let tag = item.imageTags?.primary, !viewModel.spoilerPolicy.isHidden(item, surface: .artwork) {
-                urls.append(URL(string: "\(base)/Items/\(item.id)/Images/Primary?tag=\(tag)&\(size)"))
+                urls.append(URL(string: "\(base)/Items/\(item.id)/Images/Primary?tag=\(ArtworkChanges.shared.current(tag))&\(size)"))
             }
             if let tag = item.parentBackdropImageTags?.first, let series = item.seriesId {
-                urls.append(URL(string: "\(base)/Items/\(series)/Images/Backdrop?tag=\(tag)&\(size)"))
+                urls.append(URL(string: "\(base)/Items/\(series)/Images/Backdrop?tag=\(ArtworkChanges.shared.current(tag))&\(size)"))
             }
         } else if let tag = item.backdropImageTags?.first {
-            urls.append(URL(string: "\(base)/Items/\(item.id)/Images/Backdrop?tag=\(tag)&\(size)"))
+            urls.append(URL(string: "\(base)/Items/\(item.id)/Images/Backdrop?tag=\(ArtworkChanges.shared.current(tag))&\(size)"))
         }
         return urls.compactMap(\.self)
     }
 
     private func nextUpLogo(_ item: JellyfinItem) -> URL? {
         guard dependencies.appearancePreferences.showContentLogos, let base = viewModel.playbackService.baseURL else { return nil }
-        return URL(string: "\(base)/Items/\(item.seriesId ?? item.id)/Images/Logo?maxWidth=1240&maxHeight=380&quality=90")
+        let id = item.seriesId ?? item.id
+        let tag = ArtworkChanges.shared.tag(nil, itemID: id, type: .logo).map { "&tag=\($0)" } ?? ""
+        return URL(string: "\(base)/Items/\(id)/Images/Logo?maxWidth=1240&maxHeight=380&quality=90\(tag)")
     }
 
     private func nextUp(_ item: JellyfinItem) -> some View {
@@ -609,13 +611,13 @@ struct PlayerOverlayView: View {
         guard let baseURL = viewModel.playbackService.baseURL else { return nil }
         let width = ImageWidth.thumbnail
         if let tag = item.imageTags?.primary {
-            return URL(string: "\(baseURL)/Items/\(item.id)/Images/Primary?tag=\(tag)&maxWidth=\(width)&quality=80")
+            return URL(string: "\(baseURL)/Items/\(item.id)/Images/Primary?tag=\(ArtworkChanges.shared.current(tag))&maxWidth=\(width)&quality=80")
         }
         if let tags = item.backdropImageTags, let tag = tags.first {
-            return URL(string: "\(baseURL)/Items/\(item.id)/Images/Backdrop?tag=\(tag)&maxWidth=\(width)&quality=80")
+            return URL(string: "\(baseURL)/Items/\(item.id)/Images/Backdrop?tag=\(ArtworkChanges.shared.current(tag))&maxWidth=\(width)&quality=80")
         }
         if let tags = item.parentBackdropImageTags, let tag = tags.first, let seriesId = item.seriesId {
-            return URL(string: "\(baseURL)/Items/\(seriesId)/Images/Backdrop?tag=\(tag)&maxWidth=\(width)&quality=80")
+            return URL(string: "\(baseURL)/Items/\(seriesId)/Images/Backdrop?tag=\(ArtworkChanges.shared.current(tag))&maxWidth=\(width)&quality=80")
         }
         return nil
     }
@@ -629,13 +631,13 @@ struct PlayerOverlayView: View {
         let item = viewModel.item
         let width = ImageWidth.cover
         if item.type == .episode, let seriesId = item.seriesId, let tag = item.seriesPrimaryImageTag {
-            return URL(string: "\(baseURL)/Items/\(seriesId)/Images/Primary?tag=\(tag)&maxWidth=\(width)&quality=85")
+            return URL(string: "\(baseURL)/Items/\(seriesId)/Images/Primary?tag=\(ArtworkChanges.shared.current(tag))&maxWidth=\(width)&quality=85")
         }
         if let tag = item.imageTags?.primary {
-            return URL(string: "\(baseURL)/Items/\(item.id)/Images/Primary?tag=\(tag)&maxWidth=\(width)&quality=85")
+            return URL(string: "\(baseURL)/Items/\(item.id)/Images/Primary?tag=\(ArtworkChanges.shared.current(tag))&maxWidth=\(width)&quality=85")
         }
         if let tags = item.backdropImageTags, let tag = tags.first {
-            return URL(string: "\(baseURL)/Items/\(item.id)/Images/Backdrop?tag=\(tag)&maxWidth=\(width)&quality=85")
+            return URL(string: "\(baseURL)/Items/\(item.id)/Images/Backdrop?tag=\(ArtworkChanges.shared.current(tag))&maxWidth=\(width)&quality=85")
         }
         return nil
     }
@@ -649,13 +651,13 @@ struct PlayerOverlayView: View {
         let item = viewModel.item
         let width = ImageWidth.fullBleed
         if let tags = item.backdropImageTags, let tag = tags.first {
-            return URL(string: "\(baseURL)/Items/\(item.id)/Images/Backdrop?tag=\(tag)&maxWidth=\(width)&quality=85")
+            return URL(string: "\(baseURL)/Items/\(item.id)/Images/Backdrop?tag=\(ArtworkChanges.shared.current(tag))&maxWidth=\(width)&quality=85")
         }
         if let tags = item.parentBackdropImageTags, let tag = tags.first, let seriesId = item.seriesId {
-            return URL(string: "\(baseURL)/Items/\(seriesId)/Images/Backdrop?tag=\(tag)&maxWidth=\(width)&quality=85")
+            return URL(string: "\(baseURL)/Items/\(seriesId)/Images/Backdrop?tag=\(ArtworkChanges.shared.current(tag))&maxWidth=\(width)&quality=85")
         }
         if item.type == .episode, let tag = item.imageTags?.primary {
-            return URL(string: "\(baseURL)/Items/\(item.id)/Images/Primary?tag=\(tag)&maxWidth=\(width)&quality=85")
+            return URL(string: "\(baseURL)/Items/\(item.id)/Images/Primary?tag=\(ArtworkChanges.shared.current(tag))&maxWidth=\(width)&quality=85")
         }
         return remoteViewArtworkURL
     }

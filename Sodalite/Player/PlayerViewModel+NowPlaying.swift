@@ -144,17 +144,17 @@ extension PlayerViewModel {
         // Series poster (Primary) for episodes when the Appearance setting prefers it: a portrait poster fills the square CC artwork slot better than the episode's landscape still.
         if DependencyContainer.shared.appearancePreferences.nowPlayingUsesSeriesPoster,
            item.type == .episode, let seriesId = item.seriesId {
-            let tagParam = item.seriesPrimaryImageTag.map { "&tag=\($0)" } ?? ""
+            let tagParam = item.seriesPrimaryImageTag.map { "&tag=\(ArtworkChanges.shared.current($0))" } ?? ""
             return URL(string: "\(base)/Items/\(seriesId)/Images/Primary?maxWidth=\(ImageWidth.cover)&quality=85\(tagParam)")
         }
         if let tag = item.imageTags?.primary {
-            return URL(string: "\(base)/Items/\(item.id)/Images/Primary?tag=\(tag)&maxWidth=\(ImageWidth.cover)&quality=85")
+            return URL(string: "\(base)/Items/\(item.id)/Images/Primary?tag=\(ArtworkChanges.shared.current(tag))&maxWidth=\(ImageWidth.cover)&quality=85")
         }
         if let tags = item.backdropImageTags, let tag = tags.first {
-            return URL(string: "\(base)/Items/\(item.id)/Images/Backdrop?tag=\(tag)&maxWidth=\(ImageWidth.cover)&quality=85")
+            return URL(string: "\(base)/Items/\(item.id)/Images/Backdrop?tag=\(ArtworkChanges.shared.current(tag))&maxWidth=\(ImageWidth.cover)&quality=85")
         }
         if let tags = item.parentBackdropImageTags, let tag = tags.first, let seriesId = item.seriesId {
-            return URL(string: "\(base)/Items/\(seriesId)/Images/Backdrop?tag=\(tag)&maxWidth=\(ImageWidth.cover)&quality=85")
+            return URL(string: "\(base)/Items/\(seriesId)/Images/Backdrop?tag=\(ArtworkChanges.shared.current(tag))&maxWidth=\(ImageWidth.cover)&quality=85")
         }
         return nil
     }

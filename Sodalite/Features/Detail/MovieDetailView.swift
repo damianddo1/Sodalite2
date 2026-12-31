@@ -1039,6 +1039,25 @@ struct MovieDetailView: View {
             )
             .focused($focusedAction, equals: .moreDetails)
 
+            #if os(tvOS)
+            if ArtworkDesk.isOffered(for: vm.item, dependencies) {
+                GlassActionButton(title: "artwork.change", systemImage: "photo") {
+                    ArtworkDesk.open(vm.item, dependencies) {
+                        // The system puts the focus on Play once the page is gone.
+                        Task {
+                            try? await Task.sleep(for: .milliseconds(60))
+                            focusedAction = .artwork
+                        }
+                    }
+                }
+                .focused($focusedAction, equals: .artwork)
+                .onReceive(NotificationCenter.default.publisher(for: .artworkDidChange)) { note in
+                    guard note.object as? String == vm.item.id else { return }
+                    Task { await vm.refreshArtwork() }
+                }
+            }
+            #endif
+
             // Episodes only reach here via DetailRouterView's no-parent-series fallback; per-episode deletion isn't supported (delete lives on series detail, matching SeriesDetailView's !isShowingEpisode guard).
             if canDelete(vm.item) && vm.item.type != .episode {
                 GlassActionButton(

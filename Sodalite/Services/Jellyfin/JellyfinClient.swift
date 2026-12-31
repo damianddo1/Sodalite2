@@ -86,6 +86,17 @@ final class JellyfinClient {
         )
     }
 
+    /// A picture as the server keeps it. It makes a copy in another format for whoever does not name its own.
+    func picture(endpoint: APIEndpoint) async throws -> StoredPicture {
+        var headers = buildHeaders(requiresAuth: endpoint.requiresAuth)
+        headers["Accept"] = "image/jpeg,image/png,image/webp,image/gif,image/svg+xml"
+        let (data, response) = try await httpClient.requestData(
+            baseURL: try await admittedBaseURL(), endpoint: endpoint, headers: headers)
+        let type = response.mimeType?.lowercased() ?? ""
+        guard type.hasPrefix("image/"), !data.isEmpty else { throw APIError.invalidResponse }
+        return StoredPicture(data: data, type: type)
+    }
+
     /// Every request waits here, the unauthenticated ones included: the stored-password login is one
     /// of them.
     func admittedBaseURL() async throws -> URL {
