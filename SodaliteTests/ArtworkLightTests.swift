@@ -167,6 +167,7 @@ struct GlowListTests {
         "Components/ShowAllCard.swift": .neutral,
         "Features/Discovery/HelpMePickView.swift": .neutral,
         "Features/Discovery/PageEntryTile.swift": .neutral,
+        "Features/Detail/UpcomingEpisodes.swift": .neutral,
         "Components/MediaCastRow.swift": .none("round portraits on title pages; Search draws its own"),
         "Features/Catalog/CatalogCollectionView.swift": .none("a banner as wide as the page"),
         "Features/Catalog/SeerrEpisodeCard.swift": .none("episodes of a title that is not in the library"),

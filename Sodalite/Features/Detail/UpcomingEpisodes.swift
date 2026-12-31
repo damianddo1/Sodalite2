@@ -142,6 +142,7 @@ struct UpcomingEpisodeCard: View {
                 .strokeBorder(.white.opacity(0.14), lineWidth: 1)
         }
         .overlay(MediaFocusRing(cornerRadius: ArtworkCorner.radius, isFocused: isFocused))
+        .neutralLight(isFocused: isFocused)
     }
 }
 #endif
