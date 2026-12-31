@@ -48,8 +48,8 @@ nonisolated final class DownloadEventRelay: @unchecked Sendable {
 /// there is moving a finished file into the store before the callback returns (the system deletes
 /// the temp file right after), everything else goes through the relay to the main actor.
 nonisolated final class DownloadSessionDelegate: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
-    static let identifier = "com.damianddo.sodalite2.downloads"
-    static let wifiIdentifier = "com.damianddo.sodalite2.downloads.wifi"
+    static let identifier = "com.damianddo.nexus.downloads"
+    static let wifiIdentifier = "com.damianddo.nexus.downloads.wifi"
     static let identifiers: Set<String> = [identifier, wifiIdentifier]
 
     let paths: DownloadPaths

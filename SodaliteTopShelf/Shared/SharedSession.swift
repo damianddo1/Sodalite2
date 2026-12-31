@@ -103,7 +103,7 @@ nonisolated struct ShelfSessions: Sendable {
 nonisolated private let sharedSessionSlot = "tvOSSession_default"
 
 nonisolated enum SharedSessionKeys {
-    static let service = "com.damianddo.sodalite2.shared"
+    static let service = "com.damianddo.nexus.shared"
 }
 
 /// No access group in the query. The service is unique to this slot, so searching every group

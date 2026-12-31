@@ -13,7 +13,7 @@ import Foundation
 /// `begin()` is called from the download, resume and retry buttons and nowhere else.
 @MainActor
 final class DownloadProgressActivity {
-    static let identifier = "com.damianddo.sodalite2.downloads.progress"
+    static let identifier = "com.damianddo.nexus.downloads.progress"
 
     private let store: DownloadStore
     private let liveProgress: () -> [String: Double]

@@ -4168,6 +4168,7 @@
 		FF76354814B374060E8AE5C2 /* AsyncSemaphore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AsyncSemaphore.swift; sourceTree = "<group>"; };
 		FFAE3B655913EB61353F5186 /* LogRedactionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LogRedactionTests.swift; sourceTree = "<group>"; };
 		FFE58604D4DF8220F85FEE11 /* ProfileRepromptPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileRepromptPolicy.swift; sourceTree = "<group>"; };
+		7D1E5A90C3B84F26A1D07E52 /* Signing.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Signing.xcconfig; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -5091,6 +5092,14 @@
 			path = Downloads;
 			sourceTree = "<group>";
 		};
+		7D1E5A91C3B84F26A1D07E52 /* SupportingFiles */ = {
+			isa = PBXGroup;
+			children = (
+				7D1E5A90C3B84F26A1D07E52 /* Signing.xcconfig */,
+			);
+			path = SupportingFiles;
+			sourceTree = "<group>";
+		};
 		F0F87878A81E40A747D085CD /* Discovery */ = {
 			isa = PBXGroup;
 			children = (
@@ -5554,6 +5563,7 @@
 				84597FC003ACB15CA6FCDD1C /* Sodalite */,
 				1AA537BEA273F16BBDC8E5E2 /* SodaliteTests */,
 				B252B8AA16341D98F5FB1854 /* SodaliteTopShelf */,
+				7D1E5A91C3B84F26A1D07E52 /* SupportingFiles */,
 				8F81D667CF303093F2CF8398 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -6131,23 +6141,18 @@
 				LastUpgradeCheck = 2700;
 				TargetAttributes = {
 					58F0D943E445E3EC2FE13CAC = {
-						DevelopmentTeam = 6TK3RH4XT9;
 						ProvisioningStyle = Automatic;
 					};
 					94972BCE86A14BA44C9BEC82 = {
-						DevelopmentTeam = 6TK3RH4XT9;
 						ProvisioningStyle = Automatic;
 					};
 					B1E19BBACC1B5C375942F81B = {
-						DevelopmentTeam = 6TK3RH4XT9;
 						ProvisioningStyle = Automatic;
 					};
 					BA07C4466EA4A33752DF11E1 = {
-						DevelopmentTeam = 6TK3RH4XT9;
 						ProvisioningStyle = Automatic;
 					};
 					F1ACC8D9ACD0C609C99D31C7 = {
-						DevelopmentTeam = 6TK3RH4XT9;
 						ProvisioningStyle = Automatic;
 					};
 				};
@@ -9123,7 +9128,7 @@
 				);
 				LM_SKIP_METADATA_EXTRACTION = YES;
 				OTHER_LDFLAGS = "-e _NSExtensionMain";
-				PRODUCT_BUNDLE_IDENTIFIER = com.damianddo.sodalite2.TopShelf;
+				PRODUCT_BUNDLE_IDENTIFIER = com.damianddo.nexus.TopShelf;
 				PRODUCT_NAME = SodaliteTopShelf;
 				SDKROOT = appletvos;
 				SKIP_INSTALL = YES;
@@ -9146,7 +9151,7 @@
 				);
 				LM_SKIP_METADATA_EXTRACTION = YES;
 				OTHER_LDFLAGS = "-e _NSExtensionMain";
-				PRODUCT_BUNDLE_IDENTIFIER = com.damianddo.sodalite2.TopShelf;
+				PRODUCT_BUNDLE_IDENTIFIER = com.damianddo.nexus.TopShelf;
 				PRODUCT_NAME = SodaliteTopShelf;
 				SDKROOT = appletvos;
 				SKIP_INSTALL = YES;
@@ -9194,7 +9199,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.damianddo.sodalite2;
+				PRODUCT_BUNDLE_IDENTIFIER = com.damianddo.nexus;
 				PRODUCT_NAME = Sodalite;
 				SDKROOT = iphoneos;
 				TARGETED_DEVICE_FAMILY = "1,2";
@@ -9220,7 +9225,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.damianddo.sodalite2;
+				PRODUCT_BUNDLE_IDENTIFIER = com.damianddo.nexus;
 				PRODUCT_NAME = Sodalite;
 				REGISTER_APP_GROUPS = YES;
 				SDKROOT = macosx;
@@ -9244,7 +9249,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.damianddo.sodalite2;
+				PRODUCT_BUNDLE_IDENTIFIER = com.damianddo.nexus;
 				PRODUCT_NAME = Sodalite;
 				REGISTER_APP_GROUPS = YES;
 				SDKROOT = macosx;
@@ -9270,7 +9275,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.damianddo.sodalite2;
+				PRODUCT_BUNDLE_IDENTIFIER = com.damianddo.nexus;
 				PRODUCT_NAME = Sodalite;
 				SDKROOT = appletvos;
 				TARGETED_DEVICE_FAMILY = 3;
@@ -9279,6 +9284,7 @@
 		};
 		8ED785DABD9DF03316BCEBE4 /* Debug */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = 7D1E5A90C3B84F26A1D07E52 /* Signing.xcconfig */;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
@@ -9318,7 +9324,6 @@
 				CURRENT_PROJECT_VERSION = 16;
 				DEAD_CODE_STRIPPING = YES;
 				DEBUG_INFORMATION_FORMAT = dwarf;
-				DEVELOPMENT_TEAM = 6TK3RH4XT9;
 				DISABLE_DIAMOND_PROBLEM_DIAGNOSTIC = YES;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_TESTABILITY = YES;
@@ -9375,7 +9380,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.damianddo.sodalite2;
+				PRODUCT_BUNDLE_IDENTIFIER = com.damianddo.nexus;
 				PRODUCT_NAME = Sodalite;
 				SDKROOT = appletvos;
 				TARGETED_DEVICE_FAMILY = 3;
@@ -9423,7 +9428,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.damianddo.sodalite2;
+				PRODUCT_BUNDLE_IDENTIFIER = com.damianddo.nexus;
 				PRODUCT_NAME = Sodalite;
 				SDKROOT = iphoneos;
 				TARGETED_DEVICE_FAMILY = "1,2";
@@ -9432,6 +9437,7 @@
 		};
 		FF226B182B0BC18918193C83 /* Release */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = 7D1E5A90C3B84F26A1D07E52 /* Signing.xcconfig */;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
@@ -9471,7 +9477,6 @@
 				CURRENT_PROJECT_VERSION = 16;
 				DEAD_CODE_STRIPPING = YES;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
-				DEVELOPMENT_TEAM = 6TK3RH4XT9;
 				DISABLE_DIAMOND_PROBLEM_DIAGNOSTIC = YES;
 				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;

@@ -255,7 +255,7 @@ struct SodaliteApp: App {
         TopShelfRefresher.invalidate()
     }
 
-    /// Handles `sodalite2://item/{id}` and `sodalite2://play/{id}` (TopShelf's display and play actions): stashes the id in AppState for AppRouter to resolve. Synchronously tears down any active player modal first, else a TopShelf tap waking the app from a paused player loses ~10s to the player's own appDidBecomeActive reload before AppRouter's .task(id:) cycles in.
+    /// Handles `nexus://item/{id}` and `nexus://play/{id}` (TopShelf's display and play actions): stashes the id in AppState for AppRouter to resolve. Synchronously tears down any active player modal first, else a TopShelf tap waking the app from a paused player loses ~10s to the player's own appDidBecomeActive reload before AppRouter's .task(id:) cycles in.
     private func handleDeepLink(_ url: URL) {
         guard let route = DeepLinkRoute.parse(url) else { return }
         PlayerModalDismisser.dismissActive(logPrefix: "[SodaliteApp]")

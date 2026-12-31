@@ -109,10 +109,10 @@ final class ContentProvider: TVTopShelfContentProvider {
         return cell
     }
 
-    /// `sodalite2://play/{id}`: the main app's `onOpenURL` opens the item's detail route and starts playback on arrival. The app still understands `sodalite2://item/{id}` (detail without playing), the shelf just has no use for it.
+    /// `nexus://play/{id}`: the main app's `onOpenURL` opens the item's detail route and starts playback on arrival. The app still understands `nexus://item/{id}` (detail without playing), the shelf just has no use for it.
     /// An item from another server of a combined shelf names it in `?server=` (Sodalite#218), so the app asks that server rather than the active one.
     private func playLink(for item: TopShelfItem) -> URL {
         let server = item.sourceServerID.map { "?server=\($0)" } ?? ""
-        return URL(string: "sodalite2://play/\(item.id)\(server)")!
+        return URL(string: "nexus://play/\(item.id)\(server)")!
     }
 }

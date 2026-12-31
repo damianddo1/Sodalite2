@@ -4,12 +4,12 @@
 <dict>
 	<key>com.apple.security.application-groups</key>
 	<array>
-		<string>group.com.damianddo.sodalite2</string>
+		<string>group.com.damianddo.nexus</string>
 	</array>
 	<key>keychain-access-groups</key>
 	<array>
-		<string>$(AppIdentifierPrefix)com.damianddo.sodalite2</string>
-		<string>$(AppIdentifierPrefix)com.damianddo.sodalite2.shared</string>
+		<string>$(AppIdentifierPrefix)com.damianddo.nexus</string>
+		<string>$(AppIdentifierPrefix)com.damianddo.nexus.shared</string>
 	</array>
 </dict>
 </plist>

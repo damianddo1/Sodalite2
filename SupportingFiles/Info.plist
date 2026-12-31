@@ -47,18 +47,18 @@
 	</array>
 	<key>BGTaskSchedulerPermittedIdentifiers</key>
 	<array>
-		<string>com.damianddo.sodalite2.pendingRequestsRefresh</string>
-		<string>com.damianddo.sodalite2.myRequestsRefresh</string>
-		<string>com.damianddo.sodalite2.downloads.progress</string>
+		<string>com.damianddo.nexus.pendingRequestsRefresh</string>
+		<string>com.damianddo.nexus.myRequestsRefresh</string>
+		<string>com.damianddo.nexus.downloads.progress</string>
 	</array>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>
 			<key>CFBundleURLName</key>
-			<string>com.damianddo.sodalite2</string>
+			<string>com.damianddo.nexus</string>
 			<key>CFBundleURLSchemes</key>
 			<array>
-				<string>sodalite2</string>
+				<string>nexus</string>
 			</array>
 		</dict>
 	</array>
