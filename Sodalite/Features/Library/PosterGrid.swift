@@ -33,6 +33,7 @@ struct PosterGrid: View {
 
     @Environment(\.dependencies) private var dependencies
     @ShellPageReady private var page
+    @FocusState private var hasFocus: Bool
 
     private var rows: Int { (count + columns - 1) / max(columns, 1) }
     private var cellHeight: CGFloat { Self.cellHeight(cardSize, hasCaption: hasCaption) }
@@ -44,6 +45,11 @@ struct PosterGrid: View {
 
     var body: some View {
         Grid(grid: self, page: page, registry: dependencies.sessionRegistry)
+            // UIKit only moves the focus within what already has it, so SwiftUI brings it to the grid.
+            .focused($hasFocus)
+            .onChange(of: request) { _, request in
+                if request != nil { hasFocus = true }
+            }
             .frame(height: max(0, CGFloat(rows) * (cellHeight + rowSpacing) - rowSpacing))
             .frame(maxWidth: .infinity)
     }
@@ -82,7 +88,6 @@ final class PosterGridView: UIView {
     /// The places of the rows that exist, by position in the list, and those free to be used again.
     private var places: [Int: CardPlace] = [:]
     private var spares: [CardPlace] = []
-    private var spareCells: [CardCell] = []
     private var extent = GridWindow(top: 0, focused: nil, rows: 0)
     private var reported: Range<Int>?
 
@@ -113,6 +118,9 @@ final class PosterGridView: UIView {
     private static let cardsPerFrame = 2
     private static let checksPerFrame = 4
 
+    /// The empty end of the last row leads to its last title.
+    private let shortRow = UIFocusGuide()
+    private var shortRowPlace: [NSLayoutConstraint] = []
     private let glow = UIImageView()
     private var lighting: Task<Void, Never>?
     private var lit: UUID?
@@ -126,6 +134,7 @@ final class PosterGridView: UIView {
         glow.alpha = 0
         glow.contentMode = .scaleToFill
         addSubview(glow)
+        addLayoutGuide(shortRow)
         let play = UITapGestureRecognizer(target: self, action: #selector(playPressed))
         play.allowedPressTypes = [NSNumber(value: UIPress.PressType.playPause.rawValue)]
         addGestureRecognizer(play)
@@ -238,8 +247,23 @@ final class PosterGridView: UIView {
     override func layoutSubviews() {
         super.layoutSubviews()
         for (index, place) in places { place.frame = frame(of: index) }
+        placeShortRow()
         scrolled()
         update()
+    }
+
+    private func placeShortRow() {
+        NSLayoutConstraint.deactivate(shortRowPlace)
+        shortRowPlace = []
+        guard let grid, grid.count > grid.columns, grid.count % grid.columns != 0 else { return }
+        let last = frame(of: grid.count - 1)
+        shortRowPlace = [
+            shortRow.leadingAnchor.constraint(equalTo: leadingAnchor, constant: last.maxX + 1),
+            shortRow.trailingAnchor.constraint(equalTo: trailingAnchor),
+            shortRow.topAnchor.constraint(equalTo: topAnchor, constant: last.minY),
+            shortRow.heightAnchor.constraint(equalToConstant: last.height)
+        ]
+        NSLayoutConstraint.activate(shortRowPlace)
     }
 
     override func didMoveToWindow() {
@@ -293,6 +317,10 @@ final class PosterGridView: UIView {
             // Asks for titles, which must not happen while the page is being worked out.
             DispatchQueue.main.async { grid.onDrawn(drawn) }
         }
+        // Not from the last row itself: right of its last title is the strip.
+        let last = grid.count - 1
+        shortRow.isEnabled = !shortRowPlace.isEmpty && focusedRow == last / grid.columns - 1 && selected != nil
+        shortRow.preferredFocusEnvironments = shortRow.isEnabled ? places[last].map { [$0] } ?? [] : []
         glide()
         wake()
     }
@@ -340,23 +368,18 @@ final class PosterGridView: UIView {
         spares.append(place)
     }
 
-    private func takeCell(from index: Int) {
-        guard let place = places[index], let cell = place.cell else { return }
-        place.cell = nil
-        cell.removeFromSuperview()
-        cell.prepareForReuse()
-        spareCells.append(cell)
-    }
+    /// The card only goes out of sight. Taking a whole screen of them out of the view tree, as a letter
+    /// of the strip would, costs several frames.
+    private func takeCell(from index: Int) { places[index]?.cell = nil }
 
     private func give(_ card: RowCard, to place: CardPlace) {
-        let cell = spareCells.popLast() ?? CardCell(frame: .zero)
         UIView.performWithoutAnimation {
+            let cell = place.card
+            cell.prepareForReuse()
             cell.frame = CGRect(origin: .zero, size: CGSize(width: grid?.cardSize.width ?? 0, height: cellHeight))
-            place.cell = cell
-            place.addSubview(cell)
-            cell.isUserInteractionEnabled = false
             cell.isHeld = place.index == selected && gliding == nil
             fill(cell, with: card)
+            place.cell = cell
         }
     }
 
@@ -404,6 +427,9 @@ final class PosterGridView: UIView {
 
     // MARK: - Focus
 
+    /// Only to receive the focus for the card it is wanted on.
+    override var canBecomeFocused: Bool { wanted != nil }
+
     override var preferredFocusEnvironments: [any UIFocusEnvironment] {
         let index = wanted ?? selected
         return index.flatMap { places[$0] }.map { [$0] } ?? super.preferredFocusEnvironments
@@ -411,6 +437,10 @@ final class PosterGridView: UIView {
 
     override func didUpdateFocus(in context: UIFocusUpdateContext, with coordinator: UIFocusAnimationCoordinator) {
         super.didUpdateFocus(in: context, with: coordinator)
+        if context.nextFocusedItem === self, let wanted {
+            DispatchQueue.main.async { [self] in go(to: wanted) }
+            return
+        }
         let old = (context.previouslyFocusedItem as? CardPlace)?.index
         let new = (context.nextFocusedItem as? CardPlace).flatMap { $0.isDescendant(of: self) ? $0.index : nil }
         moved(from: old, to: new)
@@ -462,7 +492,6 @@ final class PosterGridView: UIView {
         wanted = request.index
         rush.rest()
         update()
-        DispatchQueue.main.async { [self] in go(to: request.index) }
         Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(500))
             if self?.wanted == request.index { self?.wanted = nil }
@@ -617,8 +646,20 @@ private final class CardPlace: UIView, UIContextMenuInteractionDelegate {
     private let ground = UIView()
     var index = 0
     var takesFocus = true
+    /// The place's own card, which stays here also while there is nothing to show on it.
+    private(set) lazy var card = {
+        let card = CardCell(frame: .zero)
+        card.isUserInteractionEnabled = false
+        addSubview(card)
+        return card
+    }()
+    /// The same card while it shows this place's title.
     var cell: CardCell? {
-        didSet { ground.isHidden = cell != nil }
+        didSet {
+            ground.isHidden = cell != nil
+            oldValue?.isHidden = cell == nil
+            cell?.isHidden = false
+        }
     }
 
     init(grid: PosterGridView) {
