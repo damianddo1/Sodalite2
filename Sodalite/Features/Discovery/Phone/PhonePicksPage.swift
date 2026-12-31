@@ -119,7 +119,7 @@ struct PhonePicksPage: View {
             // Details, beside it, does the same.
             .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 0) {
-                Text(verbatim: pick.item.title).phoneText(.hero(18)).lineLimit(2)
+                Text(verbatim: pick.item.title).phoneText(.hero(18)).lineLimit(3)
                 Text(verbatim: pick.item.pickFacts(separator: " · ")).phoneText(.cardDetail).opacity(0.74).padding(.top, 3)
                 Text(verbatim: pick.item.overview ?? pick.item.reason ?? "")
                     .phoneText(.facts)
