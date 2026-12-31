@@ -217,7 +217,8 @@ private struct PhoneSourceRows: View {
                     .id(row.id)
             }
         }
-        .onChange(of: rows.map(\.id)) { _, ids in state.keep(only: Set(ids)) }
+        // Also when they come back: a page that shows it is loading has none to report as gone.
+        .onChange(of: rows.map(\.id), initial: true) { _, ids in state.keep(only: Set(ids)) }
     }
 
     private func menu(_ card: RowCard, _ row: CardRow, _ contents: PhoneRowSet) -> GlassMenu? {

@@ -55,6 +55,8 @@ final class PhoneHomeLight {
     @ObservationIgnored private var scrolled: CGFloat = 0
     @ObservationIgnored private var strips: [String: CGRect] = [:]
     @ObservationIgnored private var rows: [String: CardRow] = [:]
+    /// The page's rows. One on its way out still tells where it stands, after it has left.
+    @ObservationIgnored private var kept: Set<String>?
     @ObservationIgnored private var slides: [String: PhoneRowSlide] = [:]
     /// The row nearest the middle when scrolling last rested, for keeping it in view when the phone opens.
     @ObservationIgnored private(set) var resting: String?
@@ -98,10 +100,12 @@ final class PhoneHomeLight {
         moved()
     }
 
-    /// Rows that left the page give no light.
+    /// Rows that left the page give no light, and take their picture along.
     func keep(only ids: Set<String>) {
+        kept = ids
         strips = strips.filter { ids.contains($0.key) }
         rows = rows.filter { ids.contains($0.key) }
+        if let lit, !ids.contains(lit.row), banner == nil { withAnimation(.easeInOut(duration: 0.8)) { art = nil } }
         moved()
     }
 
@@ -147,7 +151,7 @@ final class PhoneHomeLight {
 
     private var middle: String? {
         // A strip as wide as the screen was before the phone was opened or closed says nothing any more.
-        let known = strips.filter { abs($0.value.width - screen.width) < 1 }
+        let known = strips.filter { abs($0.value.width - screen.width) < 1 && kept?.contains($0.key) != false }
             .map { PhoneLightRule.Row(id: $0.key, middle: $0.value.midY - scrolled) }
         return PhoneLightRule.row(nearest: screen.height * PhoneLightRule.height, in: known, holding: resting)
     }

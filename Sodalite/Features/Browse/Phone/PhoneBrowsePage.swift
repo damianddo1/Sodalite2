@@ -92,7 +92,7 @@ struct PhoneBrowsePage: View {
             case .libraryRow(let row): showAll(row)
             case .shelf, .watchlist: break
             }
-        } top: { _, metrics in
+        } top: { space, metrics in
             VStack(alignment: .leading, spacing: 14) {
                 if let genre = kind.genre {
                     Text(verbatim: genre).phoneText(.pageTitle).accessibilityAddTraits(.isHeader)
@@ -105,6 +105,8 @@ struct PhoneBrowsePage: View {
                         PhoneWayTile(title: "pick.title", symbol: "wand.and.stars", isSmall: metrics.isSmall) { pick = PhonePickRef() }
                     }
                 }
+                // Held upright and open, the profile stands low enough to reach the tiles.
+                .padding(.trailing, space.metrics.shape == .openTall ? 44 : 0)
             }
             .padding(.top, kind.genre == nil ? metrics.content : metrics.pushed)
         }

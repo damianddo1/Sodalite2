@@ -772,6 +772,7 @@ struct TabRootView: View {
         }
         .opacity(chromeIsPushedAway ? 0 : 1)
         .allowsHitTesting(!chromeIsPushedAway)
+        .accessibilityHidden(chromeIsPushedAway)
         .animation(.easeInOut(duration: 0.2), value: chromeIsPushedAway)
     }
 
