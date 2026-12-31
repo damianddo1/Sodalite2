@@ -249,10 +249,11 @@ final class CardRowsController: UIViewController, UIScrollViewDelegate, UIGestur
             let card = place.row.row.cards[place.index]
             memory.selected(card.id, in: place.row.row.id)
             focusedRow = row
-            // Only where the viewer was quicker than the preparation.
-            for next in [row, row + 1, row - 1] where rows.indices.contains(next) && !rows[next].isReady {
-                rows[next].prepare()
-                rows[next].showsPictures = true
+            // Only where the viewer was quicker than the preparation, or comes back to rows that have let go
+            // of their pictures. Those lie in memory, so a row more can have them at little cost.
+            for next in [row, row + 1, row - 1, row + 2, row - 2] where rows.indices.contains(next) {
+                if abs(next - row) < 2 { rows[next].prepare() }
+                if rows[next].isReady, !rows[next].showsPictures { rows[next].showsPictures = true }
             }
             place.row.fetchAhead(of: place.index)
             if place.index >= place.row.row.cards.count - Self.nearEnd { actions.nearEnd(place.row.row) }
