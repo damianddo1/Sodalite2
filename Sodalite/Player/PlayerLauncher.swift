@@ -119,7 +119,8 @@ struct PlayerLauncher: UIViewControllerRepresentable {
                 // Engage the orientation mode BEFORE presenting: the system validates the player VC's
                 // supportedInterfaceOrientations against the app's allowed set at present time, so in
                 // locked mode the delegate must already permit landscape or it throws "no common orientation".
-                PlayerOrientation.engage(locked: preferences.appliesRotationLock, session: playerVC.orientationSession)
+                PlayerOrientation.engage(locked: preferences.appliesRotationLock, session: playerVC.orientationSession,
+                                         followsWhenOpen: playerVC.viewModel.usesPhonePlayer)
                 #endif
                 return playerVC
             }

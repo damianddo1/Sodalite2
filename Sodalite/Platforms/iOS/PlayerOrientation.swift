@@ -7,7 +7,23 @@ import UIKit
 enum PlayerOrientation {
     /// Orientation mask the player session enforces; nil while no player is up. Follow mode keeps it
     /// narrowed to the orientation the device is held in, see `follow()`.
-    static private(set) var playerMask: UIInterfaceOrientationMask?
+    static var playerMask: UIInterfaceOrientationMask? {
+        startsSideways && isOpenScreen ? .allButUpsideDown : sessionMask
+    }
+    static private var sessionMask: UIInterfaceOrientationMask?
+    /// Films and shows open sideways, except on a folding phone that is open: there the player follows how
+    /// it is held, and turns sideways when the phone is closed. Off once the viewer locks a direction.
+    static private var startsSideways = false
+    private static var isOpenScreen: Bool {
+        guard let size = scene?.effectiveGeometry.coordinateSpace.bounds.size else { return false }
+        return min(size.width, size.height) >= 600
+    }
+
+    /// A folding phone was opened or closed during playback.
+    static func screenChanged() {
+        guard isPhone, startsSideways, sessionMask != nil else { return }
+        if let playerMask { apply(playerMask) }
+    }
     /// Player session up with rotation following the device (lock icon open).
     static private(set) var isFollowing = false
 
@@ -33,11 +49,12 @@ enum PlayerOrientation {
 
     /// Launch entry, also re-fired by viewWillAppear (HDR mode switches re-trigger it): applies the
     /// persisted mode, but never stomps a mode the in-player lock toggle already set this session.
-    static func engage(locked: Bool, session: Int) {
+    static func engage(locked: Bool, session: Int, followsWhenOpen: Bool = false) {
         guard isPhone, session > exitedSession else { return }
         // A pending exit restore still owns the mask; drop it so a relaunch inside that window engages.
         if isRestoring { endRestore() }
-        guard playerMask == nil, !isFollowing else { return }
+        guard sessionMask == nil, !isFollowing else { return }
+        startsSideways = locked && followsWhenOpen
         if locked { lock() } else { follow() }
     }
 
@@ -45,8 +62,8 @@ enum PlayerOrientation {
         guard isPhone else { return }
         isFollowing = false
         stopAttitudeTracking()
-        playerMask = .landscape
-        apply(.landscapeRight)
+        sessionMask = .landscape
+        apply(startsSideways && isOpenScreen ? .allButUpsideDown : .landscapeRight)
     }
 
     /// In-player re-lock: freeze whatever orientation the user is holding, system-rotation-lock style.
@@ -55,7 +72,8 @@ enum PlayerOrientation {
         isFollowing = false
         stopAttitudeTracking()
         let mask = mask(for: currentOrientation)
-        playerMask = mask
+        startsSideways = false
+        sessionMask = mask
         apply(mask)
     }
 
@@ -70,12 +88,13 @@ enum PlayerOrientation {
     static func follow() {
         guard isPhone else { return }
         isFollowing = true
+        startsSideways = false
         startAttitudeTracking()
         // A phone lying flat reports .faceUp and carries no attitude yet; hold the current orientation
         // until the first real reading arrives rather than guessing one.
         let held = interfaceOrientation(for: UIDevice.current.orientation) ?? currentOrientation
         let target = mask(for: held)
-        playerMask = target
+        sessionMask = target
         apply(target)
     }
 
@@ -140,7 +159,8 @@ enum PlayerOrientation {
     private static func endRestore() {
         isRestoring = false
         restoreGeneration += 1
-        playerMask = nil
+        startsSideways = false
+        sessionMask = nil
     }
 
     /// Presentation orientation for the player modal: landscape when locked, whatever the user holds
@@ -148,7 +168,7 @@ enum PlayerOrientation {
     /// controller for the length of the transition, and a modal that asks for landscape there argues
     /// against the orientation the app is actually in.
     static var presentationOrientation: UIInterfaceOrientation {
-        (isFollowing || isRestoring) ? currentOrientation : .landscapeRight
+        (isFollowing || isRestoring || (startsSideways && isOpenScreen)) ? currentOrientation : .landscapeRight
     }
 
     // MARK: - Attitude tracking (follow mode)
@@ -190,8 +210,8 @@ enum PlayerOrientation {
               let held = interfaceOrientation(for: UIDevice.current.orientation)
         else { return }
         let target = mask(for: held)
-        guard target != playerMask else { return }
-        playerMask = target
+        guard target != sessionMask else { return }
+        sessionMask = target
         apply(target)
     }
 

@@ -34,30 +34,52 @@ struct FilmstripSlots: Equatable {
     }
 }
 
-/// Where the pictures stand on a 1920 x 1080 screen.
+/// Where the strip stands and how large it is: on a 1920 x 1080 screen, unless the iPhone says otherwise.
+struct FilmstripStyle: Equatable {
+    /// The most room the selected picture gets.
+    var box = CGSize(width: 540, height: 304)
+    var gap: CGFloat = 24
+    var centerX: CGFloat = 960
+    var bottom: CGFloat = 856
+    var corner: CGFloat = 16
+    var ring: CGFloat = 5
+    var glow: CGFloat = 26
+    /// The smaller pictures beside it hang from the same line as the large one, instead of sharing its middle.
+    var alignsTops = false
+    /// How much of the film is darkened behind the strip.
+    var dim: CGFloat = 0.84
+
+    static let tv = FilmstripStyle()
+}
+
 struct FilmstripLayout: Equatable {
     static let sideScale: CGFloat = 0.74
-    static let gap: CGFloat = 24
-    static let bottom: CGFloat = 856
-    private static let box = CGSize(width: 540, height: 304)
 
+    let style: FilmstripStyle
     /// The selected picture, in the film's own shape.
     let size: CGSize
 
-    init(aspect: CGFloat = 16.0 / 9) {
+    init(aspect: CGFloat = 16.0 / 9, style: FilmstripStyle = .tv) {
+        self.style = style
+        let box = style.box
         let aspect = aspect.isFinite && aspect > 0 ? aspect : 16.0 / 9
-        size = aspect >= Self.box.width / Self.box.height
-            ? CGSize(width: Self.box.width, height: (Self.box.width / aspect).rounded())
-            : CGSize(width: (Self.box.height * aspect).rounded(), height: Self.box.height)
+        size = aspect >= box.width / box.height
+            ? CGSize(width: box.width, height: (box.width / aspect).rounded())
+            : CGSize(width: (box.height * aspect).rounded(), height: box.height)
     }
 
-    var centerY: CGFloat { Self.bottom - size.height / 2 }
+    var centerY: CGFloat { style.bottom - size.height / 2 }
+
+    func y(offset: Int) -> CGFloat {
+        guard offset != 0, style.alignsTops else { return centerY }
+        return centerY - size.height * (1 - Self.sideScale) / 2
+    }
 
     func x(offset: Int) -> CGFloat {
-        guard offset != 0 else { return 960 }
+        guard offset != 0 else { return style.centerX }
         let side = size.width * Self.sideScale
-        let first = size.width / 2 + Self.gap + side / 2
-        return 960 + CGFloat(offset.signum()) * (first + CGFloat(abs(offset) - 1) * (side + Self.gap))
+        let first = size.width / 2 + style.gap + side / 2
+        return style.centerX + CGFloat(offset.signum()) * (first + CGFloat(abs(offset) - 1) * (side + style.gap))
     }
 
     static func opacity(offset: Int) -> CGFloat {

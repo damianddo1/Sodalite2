@@ -25,7 +25,11 @@ struct PlayerOverlayView: View {
             // buttons render above it and win their own hits. Explicit fill: a plain UIView has no
             // intrinsic size and would otherwise collapse to 0x0 and receive no touches.
             // Removed entirely while the child lock is engaged so no swipe/tap reaches playback.
-            if !viewModel.isInputLocked {
+            if viewModel.usesPhonePlayer {
+                if !viewModel.isInputLocked, let layout = viewModel.phoneLayout {
+                    FoldRegion(rect: CGRect(origin: .zero, size: layout.size)) { PhoneTouchGround(ground: .picture) }
+                }
+            } else if !viewModel.isInputLocked {
                 if let fold {
                     FoldRegion(rect: fold.videoArea) {
                         PlayerGestureCatcher(viewModel: viewModel)
@@ -42,7 +46,9 @@ struct PlayerOverlayView: View {
             // not here, so this top-level overlay body does not re-evaluate its whole ZStack every tick
             // while subtitles are active. (perf: observation altitude)
             #if os(iOS)
-            if let fold {
+            if let layout = viewModel.phoneLayout {
+                phoneSubtitles(layout)
+            } else if let fold {
                 // The picture-bound cues follow the picture into the upright half; the text lines
                 // are drawn by the panel below the fold.
                 FoldRegion(rect: fold.videoArea) {
@@ -193,7 +199,13 @@ struct PlayerOverlayView: View {
                        : .linear(duration: ControlScrimLayer.fadeOutDuration),
                        value: controlsOverlayVisible)
             #else
-            if let fold {
+            if viewModel.usesPhonePlayer {
+                if let layout = viewModel.phoneLayout, viewModel.errorMessage == nil, !viewModel.isInputLocked {
+                    FoldRegion(rect: CGRect(origin: .zero, size: layout.size)) {
+                        PhonePlayerChrome(viewModel: viewModel, layout: layout, onDismiss: onDismiss)
+                    }
+                }
+            } else if let fold {
                 if viewModel.errorMessage == nil, !viewModel.isInputLocked {
                     foldedControlsPanel(fold)
                 }
@@ -229,7 +241,7 @@ struct PlayerOverlayView: View {
             topRightInfoColumn
                 .opacity(viewModel.isNextUpVisible ? 0 : 1)
             #else
-            topRightInfoColumn
+            if !viewModel.usesPhonePlayer { topRightInfoColumn }
             #endif
 
             #if os(tvOS)
@@ -238,6 +250,7 @@ struct PlayerOverlayView: View {
 
             // Floating skip hint (intro or recap), only while controls are hidden; once they open, the skip action is a focusable button inside TransportBar instead.
             if let skipSegment = viewModel.activeSkipSegment,
+               !viewModel.usesPhonePlayer,
                !viewModel.showControls || fold != nil,
                viewModel.errorMessage == nil,
                !viewModel.showNextEpisodeOverlay {
@@ -255,7 +268,7 @@ struct PlayerOverlayView: View {
                         removal: .opacity.animation(.easeOut(duration: 0.15))))
             }
             #else
-            if viewModel.showNextEpisodeOverlay, let next = viewModel.nextEpisode {
+            if viewModel.showNextEpisodeOverlay, !viewModel.usesPhonePlayer, let next = viewModel.nextEpisode {
                 nextEpisodeOverlay(next)
             }
             #endif
@@ -363,6 +376,26 @@ struct PlayerOverlayView: View {
     }
 
     #if os(iOS)
+    /// What belongs to the picture stays on it; the plain lines get out of the way of controls and menus.
+    @ViewBuilder
+    private func phoneSubtitles(_ layout: PhonePlayerLayout) -> some View {
+        let fills = viewModel.pictureMode == .fill && layout.allowsFill
+        let isOverPicture = layout.isWide
+        let isHidden = viewModel.isNextUpVisible || (isOverPicture && viewModel.isSeekBrowsing)
+        FoldRegion(rect: layout.videoArea(fills: fills) ?? CGRect(origin: .zero, size: layout.size)) {
+            SubtitleLayer(viewModel: viewModel, role: .pictureBound)
+        }
+        .opacity(isHidden ? 0 : 1)
+        FoldRegion(rect: layout.subtitleArea(
+            fills: fills, controlsShown: viewModel.showControls && !viewModel.isDropdownOpen && !viewModel.isHoldingFast,
+            fraction: viewModel.preferences.subtitleVerticalPosition.fractionFromBottom.map { CGFloat($0) },
+            beside: viewModel.isDropdownOpen ? layout.menuClearance : 0)) {
+                SubtitleLayer(viewModel: viewModel, role: .textStackOnly)
+        }
+        .opacity(isHidden ? 0 : 1)
+        .animation(.easeOut(duration: 0.25), value: viewModel.showControls)
+    }
+
     private var subtitleDeleteErrorText: String {
         if case .error(let message) = viewModel.subtitleDeleteState { return message }
         return ""

@@ -1,4 +1,4 @@
-#if os(tvOS)
+#if !os(macOS)
 import AetherEngine
 import AVFoundation
 import SwiftUI
@@ -8,6 +8,9 @@ import UIKit
 /// opening it builds nothing.
 struct Filmstrip: View {
     let viewModel: PlayerViewModel
+    var style = FilmstripStyle.tv
+    /// Seconds between two pictures; nil takes the length of a skip.
+    var step: Double?
 
     var body: some View {
         let browse = viewModel.seekBrowse
@@ -17,8 +20,9 @@ struct Filmstrip: View {
             isShown: browse != nil && viewModel.preferences.showScrubPreview,
             seconds: browse == nil ? 0 : Double(viewModel.scrubProgress) * viewModel.scrubReferenceDuration,
             duration: browse == nil ? 0 : viewModel.scrubReferenceDuration,
-            back: Double(viewModel.preferences.skipSeconds(direction: -1) * (browse?.holdSteps ?? 1)),
-            forward: Double(viewModel.preferences.skipSeconds(direction: 1) * (browse?.holdSteps ?? 1)),
+            style: style,
+            back: step ?? Double(viewModel.preferences.skipSeconds(direction: -1) * (browse?.holdSteps ?? 1)),
+            forward: step ?? Double(viewModel.preferences.skipSeconds(direction: 1) * (browse?.holdSteps ?? 1)),
             still: browse == nil ? nil : provider.previewImage,
             drawn: browse != nil && provider.showsPreviewView ? provider.previewView : nil
         )
@@ -33,6 +37,7 @@ private struct FilmstripHost: UIViewRepresentable {
     let isShown: Bool
     let seconds: Double
     let duration: Double
+    let style: FilmstripStyle
     let back: Double
     let forward: Double
     /// Titles without server thumbnails: the newest frame decoded for the selection.
@@ -43,6 +48,7 @@ private struct FilmstripHost: UIViewRepresentable {
     func makeUIView(context: Context) -> FilmstripUIView { FilmstripUIView(provider: provider) }
 
     func updateUIView(_ view: FilmstripUIView, context: Context) {
+        view.style = style
         guard isShown else { view.close(); return }
         view.show(seconds: seconds, duration: duration, back: back, forward: forward)
         view.setSelected(still: still, drawn: drawn)
@@ -66,6 +72,15 @@ final class FilmstripUIView: UIView {
     private var slots = FilmstripSlots()
     private var layout = FilmstripLayout()
     private var steps: [Double] = []
+    /// The iPhone turns and folds, so its strip can move while it is mounted.
+    var style = FilmstripStyle.tv {
+        didSet {
+            guard style != oldValue else { return }
+            layout = FilmstripLayout(aspect: layout.size.width / max(1, layout.size.height), style: style)
+            applyShape()
+            if isOpen { arrange() }
+        }
+    }
     private var isOpen = false
     private var sharpenTask: Task<Void, Never>?
 
@@ -83,19 +98,15 @@ final class FilmstripUIView: UIView {
         for card in cards {
             card.contentMode = .scaleAspectFill
             card.clipsToBounds = true
-            card.layer.cornerRadius = 16
             card.backgroundColor = UIColor(white: 0.13, alpha: 1)
             strip.addSubview(card)
         }
         // The frame around the selection.
         ring.layer.borderColor = UIColor(red: 1, green: 122 / 255, blue: 34 / 255, alpha: 1).cgColor
-        ring.layer.borderWidth = 5
-        ring.layer.cornerRadius = 21
         ring.layer.zPosition = 2
         // Behind the selected picture, or it would color it.
         glow.layer.shadowColor = UIColor(red: 1, green: 106 / 255, blue: 19 / 255, alpha: 1).cgColor
         glow.layer.shadowOpacity = 0.45
-        glow.layer.shadowRadius = 26
         glow.layer.shadowOffset = .zero
         glow.layer.zPosition = 0.5
         strip.addSubview(glow)
@@ -167,7 +178,7 @@ final class FilmstripUIView: UIView {
         arrange()
         settle()
         UIView.animate(withDuration: 0.25, delay: 0, options: [.beginFromCurrentState, .curveLinear]) {
-            self.dim.alpha = 0.84
+            self.dim.alpha = self.style.dim
             self.strip.alpha = 1
         }
     }
@@ -183,7 +194,7 @@ final class FilmstripUIView: UIView {
         UIView.performWithoutAnimation {
             for (index, slot) in slots.slots.enumerated() {
                 let card = cards[index]
-                card.center = CGPoint(x: layout.x(offset: slot.offset), y: layout.centerY)
+                card.center = CGPoint(x: layout.x(offset: slot.offset), y: layout.y(offset: slot.offset))
                 card.transform = slot.offset == 0 ? .identity
                     : CGAffineTransform(scaleX: FilmstripLayout.sideScale, y: FilmstripLayout.sideScale)
                 card.layer.zPosition = slot.offset == 0 ? 1 : 0
@@ -240,7 +251,7 @@ final class FilmstripUIView: UIView {
     }
 
     private func reshape(_ aspect: CGFloat) {
-        let new = FilmstripLayout(aspect: aspect)
+        let new = FilmstripLayout(aspect: aspect, style: style)
         // A server picture and a frame of the same film differ by a rounding.
         guard abs(new.size.height - layout.size.height) > 4 || abs(new.size.width - layout.size.width) > 4 else { return }
         layout = new
@@ -250,13 +261,19 @@ final class FilmstripUIView: UIView {
 
     private func applyShape() {
         UIView.performWithoutAnimation {
-            for card in cards { card.bounds = CGRect(origin: .zero, size: layout.size) }
-            let outline = CGRect(origin: .zero, size: layout.size).insetBy(dx: -5, dy: -5)
+            for card in cards {
+                card.bounds = CGRect(origin: .zero, size: layout.size)
+                card.layer.cornerRadius = style.corner
+            }
+            let outline = CGRect(origin: .zero, size: layout.size).insetBy(dx: -style.ring, dy: -style.ring)
+            ring.layer.borderWidth = style.ring
+            ring.layer.cornerRadius = style.corner + style.ring
+            glow.layer.shadowRadius = style.glow
             ring.bounds = CGRect(origin: .zero, size: outline.size)
             ring.center = CGPoint(x: layout.x(offset: 0), y: layout.centerY)
             glow.frame = ring.frame
-            glow.layer.shadowPath = UIBezierPath(roundedRect: ring.bounds, cornerRadius: 21).cgPath
-            if let drawn { drawn.frame = ring.bounds.insetBy(dx: 5, dy: 5) }
+            glow.layer.shadowPath = UIBezierPath(roundedRect: ring.bounds, cornerRadius: style.corner + style.ring).cgPath
+            if let drawn { drawn.frame = ring.bounds.insetBy(dx: style.ring, dy: style.ring) }
         }
     }
 
@@ -269,8 +286,8 @@ final class FilmstripUIView: UIView {
         guard let view else { return }
         view.videoGravity = .resizeAspectFill
         view.clipsToBounds = true
-        view.layer.cornerRadius = 16
-        view.frame = ring.bounds.insetBy(dx: 5, dy: 5)
+        view.layer.cornerRadius = style.corner
+        view.frame = ring.bounds.insetBy(dx: style.ring, dy: style.ring)
         ring.insertSubview(view, at: 0)
     }
 }

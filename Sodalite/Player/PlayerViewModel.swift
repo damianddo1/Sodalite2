@@ -59,14 +59,20 @@ final class PlayerViewModel {
     #endif
     /// Paused by someone, rather than by browsing thumbnails or by loading. Draws the pause mark.
     private(set) var isHeldPaused = false
-    /// Apple TV, stored titles: pausing leaves the picture alone (see `TransportAutoHide`).
+    /// Apple TV and iPhone, stored titles: pausing leaves the picture alone (see `TransportAutoHide`).
     var isQuietTransport: Bool {
         #if os(tvOS)
         !isLiveSession
         #else
-        false
+        usesPhonePlayer
         #endif
     }
+    /// The iPhone's own player. Live TV keeps the touch controls it shares with the iPad.
+    var usesPhonePlayer: Bool { PhoneLayout.isOn && !isLiveSession }
+    /// Where the iPhone's player puts things, for the space it has right now. Set by the host.
+    var phoneLayout: PhonePlayerLayout?
+    /// A finger rests on the picture and the title runs at double speed (iPhone).
+    var isHoldingFast = false
     var showControls = false {
         // No transport over a pre-roll on tvOS (Sodalite#244), Menu leaves there and Select skips. On
         // iPhone, iPad and Mac the close button lives in the controls, so they still open.
@@ -4413,6 +4419,11 @@ final class PlayerViewModel {
         // Sodalite#156: hiding the transport over the remote view would reveal nothing, because there
         // is no picture on this screen to look at.
         guard ExternalPlaybackPresentation.autoHideApplies(destination: externalPlaybackDestination) else { return }
+        #if os(iOS)
+        // One wait on the iPhone, and none while VoiceOver reads the buttons.
+        if usesPhonePlayer, UIAccessibility.isVoiceOverRunning { return }
+        let delay = usesPhonePlayer ? .seconds(PhoneTouchNumbers.controlsHide) : delay
+        #endif
         controlsTimer = Task {
             try? await Task.sleep(for: delay)
             guard !Task.isCancelled else { return }

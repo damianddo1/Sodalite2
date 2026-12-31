@@ -368,6 +368,17 @@ extension PlayerViewModel {
         scrubStartProgress = scrubProgress
     }
 
+    /// The iPhone's bar: the thumbnail for this moment, while browsing.
+    func browse(toSeconds seconds: Double) {
+        let dur = scrubReferenceDuration
+        guard isSeekBrowsing, dur > 0 else { return }
+        let target = clampedScrubProgress(Float(seconds / dur))
+        guard target != scrubProgress else { return }
+        scrubProgress = target
+        scrubTime = formatSeconds(seconds)
+        updateBrowsePreview(duration: dur)
+    }
+
     #if !os(tvOS)
     /// Absolute pointer scrub: drag the progress bar to a 0...1 fraction (vs the delta-based
     /// touchpad path the Siri Remote drives).
@@ -423,7 +434,9 @@ extension PlayerViewModel {
     /// pending scrub: go there and play. The resume is AFTER the seek deliberately, so the engine
     /// anchors the parked clock on the target and resumes from it rather than from the position the
     /// picture still stands on (Sodalite#104 round 2).
-    func commitScrub(thenPlay: Bool = false) {
+    ///
+    /// `keepsPause`: a title that was paused before its thumbnails were browsed stays paused (iPhone).
+    func commitScrub(thenPlay: Bool = false, keepsPause: Bool = false) {
         // Sodalite#104: whichever path ends the scrub, the pending idle and the readout are spent.
         stopContinuousSeek()
         skipCommitTask?.cancel()
@@ -444,7 +457,7 @@ extension PlayerViewModel {
         }
         let targetTime = Double(scrubProgress) * dur
         // Choosing a thumbnail means watch from there, whatever the title was doing before.
-        let resumes = thenPlay || browse != nil
+        let resumes = thenPlay || browse.map { $0.wasPlaying || !keepsPause } == true
         if let browse {
             // Steps go both ways while browsing, so only where it ended says whether it was a skip back.
             pendingSkipBackOrigin = targetTime < browse.originSeconds ? browse.originSeconds : nil

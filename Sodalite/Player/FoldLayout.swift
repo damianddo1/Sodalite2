@@ -10,7 +10,7 @@ import Foundation
 ///
 /// Pure geometry so it can be tested without a device: the host passes its bounds and the frames of
 /// the ACTIVE division regions, all in the same coordinate space.
-struct FoldLayout: Equatable, Sendable {
+nonisolated struct FoldLayout: Equatable, Sendable {
     /// The upright half, above the fold.
     let videoArea: CGRect
     /// The half lying on the table, below the fold.

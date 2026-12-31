@@ -466,6 +466,9 @@ final class PlayerHostController: AVPlayerViewController {
         // reads `\.appearanceTheme`, and an unset environment key answers with its default rather
         // than with nothing.
         let tint = theme.palette.control.color
+        #if os(iOS)
+        let phoneTouches = viewModel.usesPhonePlayer ? PhonePlayerTouches(viewModel: viewModel) : nil
+        #endif
         let overlay = PlayerOverlayView(
             viewModel: viewModel,
             onDismiss: { [weak self] in self?.dismissPlayer() },
@@ -473,6 +476,9 @@ final class PlayerHostController: AVPlayerViewController {
         )
             .tint(tint)
             .environment(\.appearanceTheme, theme)
+            #if os(iOS)
+            .environment(\.phoneTouches, phoneTouches)
+            #endif
             .phoneLandscapeKeepsPhoneLayout()
         let hosting = UIHostingController(rootView: overlay)
         hosting.view.backgroundColor = .clear
@@ -491,6 +497,8 @@ final class PlayerHostController: AVPlayerViewController {
         overlayHostingView = hosting.view
         #if os(iOS)
         installFoldObservation()
+        if let phoneTouches { hosting.view.addGestureRecognizer(phoneTouches) }
+        observePhonePicture()
         #endif
 
         #if os(tvOS)
@@ -557,7 +565,9 @@ final class PlayerHostController: AVPlayerViewController {
     }
 
     /// Apply picture-mode as videoGravity directly on this AVPlayerViewController, the surface AVKit renders the native path with (engine.nativeHost.playerLayer is unmounted here).
-    private func applyVideoGravity(for mode: PlaybackPreferences.PictureMode) {
+    func applyVideoGravity(for mode: PlaybackPreferences.PictureMode) {
+        // Under a phone held upright the picture has a place of its own shape, so there is nothing to fill.
+        let mode = viewModel.phoneLayout?.allowsFill == false ? .original : mode
         switch mode {
         case .original: self.videoGravity = .resizeAspect
         case .fill:     self.videoGravity = .resizeAspectFill
@@ -771,7 +781,8 @@ final class PlayerHostController: AVPlayerViewController {
     /// Called before the page is presented again: UIKit checks the orientation at that moment.
     func prepareToReturnFromPiP() {
         orientationSession = PlayerOrientation.newSession()
-        PlayerOrientation.engage(locked: viewModel.preferences.appliesRotationLock, session: orientationSession)
+        PlayerOrientation.engage(locked: viewModel.preferences.appliesRotationLock, session: orientationSession,
+                                 followsWhenOpen: viewModel.usesPhonePlayer)
     }
     #endif
 
@@ -993,7 +1004,8 @@ final class PlayerHostController: AVPlayerViewController {
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         #if os(iOS)
-        PlayerOrientation.engage(locked: viewModel.preferences.appliesRotationLock, session: orientationSession)
+        PlayerOrientation.engage(locked: viewModel.preferences.appliesRotationLock, session: orientationSession,
+                                 followsWhenOpen: viewModel.usesPhonePlayer)
         viewModel.startVolumeObservation()
         #endif
         // Kick off playback as the modal starts appearing so network/demuxer work overlaps the present-then-layout sequence.
@@ -1139,6 +1151,7 @@ final class PlayerHostController: AVPlayerViewController {
         #endif
         #if os(iOS)
         updateFoldLayout()
+        updatePhoneLayout()
         #endif
     }
 

@@ -1,9 +1,22 @@
-#if os(tvOS)
+#if !os(macOS)
 import SwiftUI
 
 /// The small mark of a single skip, at the side it goes to. The arrow turns into place; the number,
 /// which adds up over separate presses, stays still. Always mounted, so a press only shows it.
 struct SkipMarkView: View {
+    let mark: SkipMark
+
+    var body: some View {
+        SkipMarkBadge(mark: mark)
+            .position(x: mark.direction < 0 ? 228 : 1692, y: 540)
+            .ignoresSafeArea()
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+}
+
+/// The mark itself, 136 points across.
+struct SkipMarkBadge: View {
     let mark: SkipMark
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -39,10 +52,6 @@ struct SkipMarkView: View {
         .frame(width: 136, height: 136)
         .opacity(mark.isShown ? 1 : 0)
         .animation(.easeOut(duration: mark.isShown ? 0.1 : 0.25), value: mark.isShown)
-        .position(x: mark.direction < 0 ? 228 : 1692, y: 540)
-        .ignoresSafeArea()
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
     }
 }
 
