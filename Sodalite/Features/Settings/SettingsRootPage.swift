@@ -10,6 +10,7 @@ struct SettingsRootPage: View {
 
     @Environment(\.appState) private var appState
     @Environment(\.dependencies) private var dependencies
+    @FocusState private var focus: CardButton?
 
     private static let groups: [[SettingsPage]] = [
         [.general, .appearance],
@@ -66,34 +67,52 @@ struct SettingsRootPage: View {
             Spacer(minLength: 24)
 
             HStack(spacing: 14) {
-                Button { appState.requestProfilePicker = true } label: { Text("settings.card.switchProfile") }
-                SettingsPageLink(page: .servers) { Text(SettingsPage.servers.title) }
-                SettingsPageLink(page: .seerr) { Text(SettingsPage.seerr.title) }
-                Button(action: onSignOut) { Text("settings.logout") }
-                    .disabled(isBusy)
+                Button { appState.requestProfilePicker = true } label: {
+                    label("settings.card.switchProfile", .profiles) { Image(systemName: "person.2") }
+                }
+                .focused($focus, equals: .profiles)
+                SettingsPageLink(page: .servers) {
+                    label(SettingsPage.servers.title, .servers) { Image(systemName: "server.rack") }
+                }
+                .focused($focus, equals: .servers)
+                SettingsPageLink(page: .seerr) {
+                    label(SettingsPage.seerr.title, .seerr) { SeerrMark(isColored: focus == .seerr) }
+                }
+                .focused($focus, equals: .seerr)
+                Button(action: onSignOut) {
+                    label("settings.logout", .signOut) { Image(systemName: "rectangle.portrait.and.arrow.right") }
+                }
+                .focused($focus, equals: .signOut)
+                .disabled(isBusy)
             }
-            .buttonStyle(SettingsCardButtonStyle())
+            .buttonStyle(PlainPressStyle())
+            .loopsFocus(isBusy ? [.profiles, .servers, .seerr] : CardButton.allCases, $focus, axis: .horizontal)
         }
         .padding(.horizontal, 34)
         .padding(.vertical, 26)
         .appGlass(in: RoundedRectangle(cornerRadius: 34), shade: 0.12)
         .focusSection()
     }
+
+    private func label(
+        _ title: LocalizedStringKey, _ button: CardButton, @ViewBuilder icon: () -> some View
+    ) -> some View {
+        WideningIcon(title: Text(title), height: 72, isFocused: focus == button, icon: icon)
+    }
 }
 
-/// A plain word on the card until it is focused: the card is the glass, and glass does not go on glass.
-private struct SettingsCardButtonStyle: ButtonStyle {
-    @Environment(\.isFocused) private var isFocused
+private enum CardButton: Hashable, CaseIterable { case profiles, servers, seerr, signOut }
 
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(AppType.button)
-            .lineLimit(1)
-            .foregroundStyle(isFocused ? Color(red: 0.043, green: 0.043, blue: 0.059) : .white.opacity(0.9))
-            .padding(.horizontal, 28)
-            .frame(height: 66)
-            .background { Capsule().fill(.white.opacity(isFocused ? 0.95 : 0.08)) }
-            .focusResponse(.chip, isFocused: isFocused)
+/// Seerr's own logo: its outline in white beside the other icons, its own colours when it is selected.
+private struct SeerrMark: View {
+    let isColored: Bool
+
+    var body: some View {
+        ZStack {
+            Image("SeerrLogoWhite").resizable().opacity(isColored ? 0 : 0.94)
+            Image("SeerrLogo").resizable().opacity(isColored ? 1 : 0)
+        }
+        .frame(width: 36, height: 36)
     }
 }
 #endif

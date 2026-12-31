@@ -132936,6 +132936,17 @@
         }
       }
     },
+    "menu.accessibility %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@, Menu"
+          }
+        }
+      }
+    },
     "multiServer.addURL.dialog.add" : {
       "localizations" : {
         "cs" : {
@@ -136165,7 +136176,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Add server"
+            "value" : "Add Server"
           }
         },
         "es" : {
@@ -137911,7 +137922,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Switch server"
+            "value" : "Switch Server"
           }
         },
         "es" : {
@@ -176645,7 +176656,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Add another profile"
+            "value" : "Add Profile"
           }
         },
         "es" : {
@@ -177293,7 +177304,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Who's watching?"
+            "value" : "Who's Watching?"
           }
         },
         "es" : {
@@ -263363,6 +263374,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "F"
+          }
+        }
+      }
+    },
+    "topBar.profile.accessibility %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Profile, %@"
           }
         }
       }

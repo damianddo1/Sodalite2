@@ -43,6 +43,10 @@ struct TopBarShell<Content: View>: View {
     @State private var barTab: ShellTab?
     @State private var pageTask: Task<Void, Never>?
     @State private var lastFocusMove = Date.now
+    @State private var reach = TopBarReach()
+    /// On the picture the page's tab goes back to being only the selected one.
+    @State private var tabIsFocused = false
+    @State private var pressKey = UUID()
 
     private var pickedTab: ShellTab { barTab ?? selectedTab }
 
@@ -85,6 +89,9 @@ struct TopBarShell<Content: View>: View {
             barTab = tab
             show(tab)
         }
+        .onAppear(perform: listenForPresses)
+        .onChange(of: tabs) { listenForPresses() }
+        .onDisappear { RemotePresses.shared.remove(pressKey) }
         .task { await preparePages() }
         .onReceive(NotificationCenter.default.publisher(for: UIFocusSystem.didUpdateNotification)) { _ in
             lastFocusMove = .now
@@ -93,9 +100,12 @@ struct TopBarShell<Content: View>: View {
             builtTabs.formIntersection(now)
         }
         .onChange(of: focus) { _, newValue in
+            guard !reach.listIsOpen else { return }
             ride.barHasFocus = newValue != nil
+            if tabIsFocused != (newValue != nil && newValue != .profile) { tabIsFocused.toggle() }
             if focusIsInBar != (newValue != nil) { focusIsInBar = newValue != nil }
-            pages[selectedTab].isEntered = newValue == nil
+            // Told only when it changes, not for every tab passed.
+            if pages[selectedTab].isEntered != (newValue == nil) { pages[selectedTab].isEntered = newValue == nil }
             // Focus selects, as it did in the system bar.
             if case .item(let tab) = newValue { pick(tab) }
             if newValue == nil, MenuReturn.takesFocusBack(sinceMenu: menuPressed.map { Date.now.timeIntervalSince($0) }) {
@@ -157,18 +167,26 @@ struct TopBarShell<Content: View>: View {
         }
     }
 
-    private var barTabs: [ShellTab] { tabs.filter { $0 != .profiles } }
+    /// The ring of the bar: past the last tab and before the first stands the profile picture.
+    private func listenForPresses() {
+        let tabs = tabs
+        RemotePresses.shared.add(pressKey, .init(down: { type in
+            guard let step = type.step(along: .horizontal), focus != nil else { return false }
+            reach.pressed(type, on: focus, last: tabs.last)
+            if let next = TopBarRing.target(
+                of: focus, by: step, tabs: tabs, sinceMove: RemotePresses.shared.sinceMove
+            ) { focus = next }
+            return true
+        }, up: { reach.released() }))
+    }
 
     private var bar: some View {
         ZStack {
             TopBarCapsule(
-                tabs: barTabs, selectedTab: pickedTab, barIsFocused: focusIsInBar, ride: ride,
+                tabs: tabs, selectedTab: pickedTab, barIsFocused: focusIsInBar, tabIsFocused: tabIsFocused, ride: ride,
                 focus: $focus, onClick: handFocusToPage
             )
-            TopBarCorner(
-                switchesProfiles: tabs.contains(.profiles), isSelected: pickedTab == .profiles,
-                barIsFocused: focusIsInBar, focus: $focus, onClick: { handFocusToPage(.profiles) }
-            )
+            TopBarCorner(barIsFocused: focusIsInBar, reach: reach, focus: $focus)
             .frame(maxWidth: .infinity, alignment: .trailing)
             .padding(.trailing, TopBarMetrics.cornerInset)
         }
@@ -254,6 +272,8 @@ private struct TopBarCapsule: View {
     let tabs: [ShellTab]
     let selectedTab: ShellTab
     let barIsFocused: Bool
+    /// Not while the focus is on the profile picture.
+    let tabIsFocused: Bool
     let ride: ShellBarRide
     @FocusState.Binding var focus: TopBarFocus?
     let onClick: (ShellTab) -> Void
@@ -304,7 +324,7 @@ private struct TopBarCapsule: View {
     @ViewBuilder
     private var droplet: some View {
         if let frame = frames[selectedTab] {
-            TopBarDroplet(light: light, isFocused: barIsFocused)
+            TopBarDroplet(light: light, isFocused: tabIsFocused)
                 .keyframeAnimator(initialValue: CGSize(width: 1, height: 1), trigger: selectedTab) { view, scale in
                     view.scaleEffect(reduceMotion ? CGSize(width: 1, height: 1) : scale)
                 } keyframes: { _ in
@@ -323,7 +343,7 @@ private struct TopBarCapsule: View {
                 .frame(width: frame.width, height: frame.height)
                 .offset(x: frame.minX, y: frame.minY)
                 .animation(reduceMotion ? .easeOut(duration: 0.15) : .spring(response: 0.38, dampingFraction: 0.78), value: selectedTab)
-                .animation(.easeOut(duration: 0.18), value: barIsFocused)
+                .animation(.easeOut(duration: 0.18), value: tabIsFocused)
         }
     }
 }

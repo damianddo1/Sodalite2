@@ -97,7 +97,10 @@ struct TabRootView: View {
         #if os(iOS)
         if hSizeClass == .compact { tabs = tabs.filter { $0 != .settings } }
         #elseif os(tvOS)
-        tabs = AppTab.withProfiles(tabs, hasProfiles: rememberedProfileCount > 1)
+        // The top bar has the profiles under its picture, which is no tab.
+        if appearance.navigationStyle == .sidebar {
+            tabs = AppTab.withProfiles(tabs, hasProfiles: rememberedProfileCount > 1)
+        }
         #elseif os(macOS)
         // The Mac keeps Settings in its own window (Cmd-,), see MacSettingsWindowContent.
         tabs = tabs.filter { $0 != .settings }

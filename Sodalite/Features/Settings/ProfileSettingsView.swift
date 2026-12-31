@@ -205,7 +205,7 @@ struct ProfileSettingsView: View {
                 Label {
                     Text(String(
                         localized: "profile.addAnother",
-                        defaultValue: "Add another profile"
+                        defaultValue: "Add Profile"
                     ))
                 } icon: {
                     Image(systemName: "plus.circle")

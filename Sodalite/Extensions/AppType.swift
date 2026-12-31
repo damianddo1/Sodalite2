@@ -43,6 +43,20 @@ nonisolated enum AppType {
         return font
     }
 
+    /// Sora, for the title of Choose Profile and nothing else. nil where it is missing or has no letters for
+    /// `text`: it writes Latin only, and the title is in the viewer's language.
+    static func soraFont(size: CGFloat, weight: CGFloat, for text: String) -> CTFont? {
+        let attributes: [CFString: Any] = [
+            kCTFontNameAttribute: "Sora-Regular", kCTFontVariationAttribute: [weightAxis: weight],
+        ]
+        let font = CTFontCreateWithFontDescriptor(
+            CTFontDescriptorCreateWithAttributes(attributes as CFDictionary), size, nil)
+        guard CTFontCopyFamilyName(font) as String == "Sora" else { return nil }
+        let letters = Array(text.utf16)
+        var glyphs = [CGGlyph](repeating: 0, count: letters.count)
+        return CTFontGetGlyphsForCharacters(font, letters, &glyphs, letters.count) ? font : nil
+    }
+
     static func font(size: CGFloat, weight: CGFloat) -> Font {
         if let inter = interFont(size: size, weight: weight) { return Font(inter) }
         return .system(size: size, weight: systemWeight(weight))

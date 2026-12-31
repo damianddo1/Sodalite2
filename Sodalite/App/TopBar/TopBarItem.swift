@@ -4,6 +4,8 @@ import SwiftUI
 /// Where focus can sit inside the top bar. The content's own focus stays the content's business.
 enum TopBarFocus: Hashable {
     case item(ShellTab)
+    /// The picture in the corner. Not a tab: the page stays as it is.
+    case profile
 }
 
 /// One tab in the top bar: its title always, its icon where the design gives it one (DESIGN.md, "Top
@@ -196,57 +198,6 @@ struct TopBarDroplet: View {
     }
 }
 
-/// The time and who is watching, in the screen's corner without a container. The picture takes focus
-/// only where there is another profile to switch to.
-struct TopBarCorner: View {
-    /// The profile switcher's tab is in the bar's set.
-    let switchesProfiles: Bool
-    let isSelected: Bool
-    let barIsFocused: Bool
-    @FocusState.Binding var focus: TopBarFocus?
-    let onClick: () -> Void
-
-    @Environment(\.appState) private var appState
-
-    private var isFocused: Bool { focus == .item(.profiles) }
-
-    var body: some View {
-        HStack(spacing: 18) {
-            TimelineView(.everyMinute) { context in
-                if let clock = TopBarShadows.clock(context.date.formatted(.dateTime.hour().minute())) {
-                    Image(uiImage: clock).padding(-TopBarShadows.margin)
-                }
-            }
-            .accessibilityHidden(true)
-            if let user = appState.activeUser {
-                let avatar = SidebarProfileAvatar(user: user)
-                    .frame(width: TopBarMetrics.avatarDiameter, height: TopBarMetrics.avatarDiameter)
-                    .background {
-                        if let shadow = TopBarShadows.avatar { Image(uiImage: shadow) }
-                    }
-                if switchesProfiles {
-                    avatar
-                        .overlay {
-                            Circle().strokeBorder(.white, lineWidth: 3).padding(-6)
-                                .opacity(isFocused ? 1 : (isSelected ? 0.5 : 0))
-                        }
-                        .contentShape(Circle())
-                        .focusableSurface(barIsFocused || isSelected)
-                        .focused($focus, equals: .item(.profiles))
-                        .stableTap(isFocused: isFocused) { onClick() }
-                        .scaleEffect(isFocused ? 1.1 : 1)
-                        .animation(FocusResponse.card.animation, value: isFocused)
-                        .accessibilityLabel(Text(verbatim: user.name))
-                        .accessibilityAddTraits(isSelected ? .isSelected : [])
-                } else {
-                    avatar.accessibilityHidden(true)
-                }
-            }
-        }
-        .frame(height: TopBarMetrics.barHeight)
-    }
-}
-
 /// The corner's soft shadows as finished pictures. The bar is on screen all the time, and drawn live they
 /// took six passes of the graphics chip on every frame of every page.
 @MainActor
@@ -272,7 +223,13 @@ enum TopBarShadows {
         .overlay { Circle().blendMode(.destinationOut) }
         .compositingGroup())
 
-    private static func render(_ view: some View) -> UIImage? {
+    /// Behind the picture while it is selected, in the app's orange. Grows with it.
+    static let avatarGlow = render(Circle()
+        .fill(Color(red: 1, green: 0.541, blue: 0.239).opacity(0.6))
+        .frame(width: TopBarMetrics.avatarDiameter + 8, height: TopBarMetrics.avatarDiameter + 8)
+        .blur(radius: 13), margin: 40)
+
+    private static func render(_ view: some View, margin: CGFloat = margin) -> UIImage? {
         let renderer = ImageRenderer(content: view.padding(margin).fixedSize())
         renderer.scale = 2
         return renderer.uiImage
