@@ -28,10 +28,8 @@ struct AccentChipLiftTests {
     func marginCoversTheWidestChipAnyLocaleProduces() {
         let body = UIFont.preferredFont(forTextStyle: .body)
         let text = ("Кинематографические" as NSString).size(withAttributes: [.font: body]).width
-        // The label pads itself 18pt per side and every paid category carries the crown.
-        let crown = (UIImage(systemName: "crown.fill")?.size.width ?? 40) + 8
-        let widest = text + 36 + crown
-        // 9.6pt of it is used, so the reserve is not sized to the day's longest translation.
+        // The label pads itself 18pt per side.
+        let widest = text + 36
         #expect(AccentPickerLayout.chipLiftMargin >= widest * perSide * 1.3)
     }
 }

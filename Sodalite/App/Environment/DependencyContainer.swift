@@ -64,7 +64,6 @@ final class DependencyContainer {
     let liveDirectStreamMemory: LiveDirectStreamMemory
     let spoilerRevealMemory: SpoilerRevealMemory
     let spoilerSeriesRules: SpoilerSeriesRules
-    let storeKitService: StoreKitServiceProtocol
     /// Sodalite#79. One store for the whole app so a title enriched in a Home row is already known
     /// when the same title shows up in a grid.
     let posterBadgeStore: PosterBadgeStore
@@ -263,7 +262,6 @@ final class DependencyContainer {
         self.liveDirectStreamMemory = LiveDirectStreamMemory(keychain: keychainService)
         self.spoilerRevealMemory = SpoilerRevealMemory(store: defaults)
         self.spoilerSeriesRules = SpoilerSeriesRules(store: defaults)
-        self.storeKitService = StoreKitService()
         let libraryService = self.jellyfinLibraryService
         self.posterBadgeStore = PosterBadgeStore(
             route: { [weak sessionRegistry] serverID in

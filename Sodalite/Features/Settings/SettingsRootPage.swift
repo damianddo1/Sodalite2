@@ -48,16 +48,7 @@ struct SettingsRootPage: View {
             .frame(width: 112, height: 112)
 
             VStack(alignment: .leading, spacing: 6) {
-                HStack(spacing: 14) {
-                    Text(appState.activeUser?.name ?? "").font(AppType.rowTitle)
-                    if dependencies.storeKitService.isSupporter {
-                        Image("PremiumBadge")
-                            .resizable()
-                            .aspectRatio(contentMode: .fit)
-                            .frame(width: 44, height: 44)
-                            .accessibilityLabel(Text(String(localized: "support.pack.unlocked", defaultValue: "Unlocked")))
-                    }
-                }
+                Text(appState.activeUser?.name ?? "").font(AppType.rowTitle)
                 Text(appState.activeServer?.name ?? "")
                     .font(AppType.cardSubtitle)
                     .foregroundStyle(.white.opacity(0.66))

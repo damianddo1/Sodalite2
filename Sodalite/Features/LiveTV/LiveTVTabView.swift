@@ -61,8 +61,7 @@ struct LiveTVTabView: View {
     }
 
     private var tint: Color {
-        dependencies.appearancePreferences.effectiveTint(
-            isSupporter: dependencies.storeKitService.isSupporter)
+        dependencies.appearancePreferences.effectiveTint
     }
 
     private var sources: [LiveTVSource] {

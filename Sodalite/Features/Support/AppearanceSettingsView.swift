@@ -8,10 +8,7 @@ struct AppearanceSettingsView: View {
 
     private var appearance: AppearancePreferences { dependencies.appearancePreferences }
     private var playback: PlaybackPreferences { dependencies.playbackPreferences }
-    private var isSupporter: Bool { dependencies.storeKitService.isSupporter }
-    private var effectiveTheme: ResolvedAppearanceTheme {
-        appearance.resolvedTheme(isSupporter: isSupporter)
-    }
+    private var effectiveTheme: ResolvedAppearanceTheme { appearance.resolvedTheme }
 
     var body: some View {
         ScrollView {
@@ -55,7 +52,7 @@ struct AppearanceSettingsView: View {
 
             Text(String(
                 localized: "settings.appearance.subtitle",
-                defaultValue: "Customize content, accent color, and background."
+                defaultValue: "Choose your logos, cards and images, an accent color and a background."
             ))
             .font(.body)
             .foregroundStyle(.secondary)
@@ -65,7 +62,7 @@ struct AppearanceSettingsView: View {
         .frame(maxWidth: .infinity)
     }
 
-    // MARK: - Options (free for everyone)
+    // MARK: - Options
 
     private var cardsSection: some View {
         VStack(alignment: .leading, spacing: 4) {

@@ -402,9 +402,7 @@ struct FilteredGridView: View {
         .menuPresentation(isPresented: $showSortSheet) {
             LibrarySortSheet(
                 selection: sort,
-                tintColor: dependencies.appearancePreferences.effectiveTint(
-                    isSupporter: dependencies.storeKitService.isSupporter
-                ),
+                tintColor: dependencies.appearancePreferences.effectiveTint,
                 onSelect: choose
             )
         }
@@ -416,9 +414,7 @@ struct FilteredGridView: View {
                 groups: LibraryFilterGroups.visible(for: filterSelection.typed(query), facets: facets),
                 facets: facets,
                 isLoadingFacets: facetsLoading,
-                tintColor: dependencies.appearancePreferences.effectiveTint(
-                    isSupporter: dependencies.storeKitService.isSupporter
-                )
+                tintColor: dependencies.appearancePreferences.effectiveTint
             )
         }
         // The fix for an off-network server, offered where the failure is (Sodalite#122).

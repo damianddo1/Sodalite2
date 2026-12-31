@@ -1,9 +1,8 @@
 import SwiftUI
 
-/// Brand splash shown while AppRouter restores the session. Logo fades + grows 80%→100% over appearDuration, holds, fades out; minimum on-screen time is SplashView.minimumDisplayDuration (1.2s, enforced in AppRouter) so it never blinks past on a fast restore. Supporters get the crowned Premium variant.
+/// Brand splash shown while AppRouter restores the session. Logo fades + grows 80%→100% over appearDuration, holds, fades out; minimum on-screen time is SplashView.minimumDisplayDuration (1.2s, enforced in AppRouter) so it never blinks past on a fast restore.
 struct SplashView: View {
 
-    @Environment(\.dependencies) private var dependencies
     @Environment(\.appState) private var appState
 
     private let appearDuration: Double = 0.6
@@ -45,26 +44,12 @@ struct SplashView: View {
     @ViewBuilder
     private var mark: some View {
         #if os(tvOS)
-        // A supporter's crowned logo is a picture, and stays as it is.
-        if dependencies.storeKitService.isSupporter {
-            logo.aspectRatio(contentMode: .fit)
-        } else {
-            NexusLoader(.splash)
-        }
+        NexusLoader(.splash)
         #else
-        logo.aspectRatio(contentMode: .fit)
+        Image("Logo")
+            .resizable()
+            .aspectRatio(contentMode: .fit)
         #endif
-    }
-
-    @ViewBuilder
-    private var logo: some View {
-        if dependencies.storeKitService.isSupporter {
-            Image("PremiumLogo_Hero")
-                .resizable()
-        } else {
-            Image("Logo")
-                .resizable()
-        }
     }
 
     static let minimumDisplayDuration: Double = 1.2

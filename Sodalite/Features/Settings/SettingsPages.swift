@@ -14,7 +14,7 @@ enum SettingsPage: Hashable {
     case playerControls
     case homeRows, tabs
     case storedData, log
-    case changelog, support, licenses
+    case changelog, licenses
 
     var icon: String {
         switch self {
@@ -38,7 +38,6 @@ enum SettingsPage: Hashable {
         case .storedData: "internaldrive"
         case .log: "text.alignleft"
         case .changelog: "sparkles"
-        case .support: "heart"
         case .licenses: "doc.text"
         }
     }
@@ -65,7 +64,6 @@ enum SettingsPage: Hashable {
         case .storedData: "settings.cachedData.title"
         case .log: "settings.log.title"
         case .changelog: "settings.changelog.title"
-        case .support: "settings.support.title"
         case .licenses: "settings.licenses.title"
         }
     }
@@ -92,7 +90,6 @@ enum SettingsPage: Hashable {
         case .storedData: "settings.cachedData.subtitle"
         case .log: "settings.log.subtitle"
         case .changelog: "settings.changelog.subtitle"
-        case .support: "settings.support.subtitle"
         case .licenses: "settings.licenses.subtitle"
         }
     }
@@ -101,7 +98,7 @@ enum SettingsPage: Hashable {
     var pinReason: PINReason? {
         switch self {
         case .servers, .cloudSync: .serverManagement
-        case .profile, .parental, .seerr, .trakt, .tabs, .support: .openParentalSettings
+        case .profile, .parental, .seerr, .trakt, .tabs: .openParentalSettings
         default: nil
         }
     }
@@ -138,7 +135,6 @@ enum SettingsPage: Hashable {
         case .storedData: CachedDataView()
         case .log: DiagnosticLogView()
         case .changelog: ChangelogListView()
-        case .support: SupportDevelopmentView()
         case .licenses: LicensesView()
         }
     }
@@ -331,7 +327,6 @@ struct SettingsAboutPage: View {
     var body: some View {
         SettingsTilePage(title: "settings.group.about") {
             SettingsGlassTile(page: .changelog)
-            SettingsGlassTile(page: .support)
             SettingsGlassTile(page: .licenses)
             facts.padding(.top, 28)
             Text("settings.about.tmdbAttribution")
@@ -343,7 +338,7 @@ struct SettingsAboutPage: View {
 
     private var facts: some View {
         HStack(alignment: .top, spacing: 64) {
-            Image(dependencies.storeKitService.isSupporter ? "PremiumLogo_Small" : "Logo")
+            Image("Logo")
                 .resizable()
                 .aspectRatio(contentMode: .fit)
                 .frame(width: 92, height: 92)

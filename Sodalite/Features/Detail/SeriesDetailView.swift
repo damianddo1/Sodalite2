@@ -361,9 +361,7 @@ struct SeriesDetailView: View {
         .menuPresentation(item: $ratingPrompt) { prompt in
             RatingPickerSheet(
                 rating: currentRating(for: prompt),
-                tintColor: dependencies.appearancePreferences.effectiveTint(
-                    isSupporter: dependencies.storeKitService.isSupporter
-                )
+                tintColor: dependencies.appearancePreferences.effectiveTint
             ) { value in
                 ratingPrompt = nil
                 guard let vm = viewModel else { return }
@@ -377,17 +375,13 @@ struct SeriesDetailView: View {
         .menuPresentation(item: $trackChoice) { choice in
             TrackPickerSheet(
                 choice: choice,
-                tintColor: dependencies.appearancePreferences.effectiveTint(
-                    isSupporter: dependencies.storeKitService.isSupporter
-                )
+                tintColor: dependencies.appearancePreferences.effectiveTint
             ) { trackPick = $0 }
         }
         .menuPresentation(item: $versionChoice) { choice in
             VersionPickerSheet(
                 sources: choice.sources,
-                tintColor: dependencies.appearancePreferences.effectiveTint(
-                    isSupporter: dependencies.storeKitService.isSupporter
-                ),
+                tintColor: dependencies.appearancePreferences.effectiveTint,
                 selectedID: choice.selectedID,
                 order: dependencies.playbackPreferences.versionOrder
             ) { source in

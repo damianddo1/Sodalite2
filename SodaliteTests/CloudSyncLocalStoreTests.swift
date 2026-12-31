@@ -216,7 +216,7 @@ struct CloudSyncLocalStoreTests {
             let appearance = container.appearancePreferences
             #expect(appearance.accentChoice == .nexusOrange)
             #expect(appearance.backgroundStyle == .graphiteGlass)
-            #expect(appearance.resolvedTheme(isSupporter: true) == .default)
+            #expect(appearance.resolvedTheme == .default)
 
             appearance.largeCards.toggle()
             let payload = container.collectSettingsPayload(

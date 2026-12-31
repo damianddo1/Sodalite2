@@ -161,9 +161,7 @@ struct SodaliteApp: App {
     }
 
     var body: some Scene {
-        let theme = dependencies.appearancePreferences.resolvedTheme(
-            isSupporter: dependencies.storeKitService.isSupporter
-        )
+        let theme = dependencies.appearancePreferences.resolvedTheme
         WindowGroup {
             AppRouter()
                 .phoneLandscapeKeepsPhoneLayout()
@@ -173,8 +171,7 @@ struct SodaliteApp: App {
                 .preferredColorScheme(.dark)
                 .tint(theme.palette.control.color)
                 // The extension draws the Top Shelf resume bar in this colour. Keyed on the
-                // resolved value, not the stored preset, so losing supporter status moves the
-                // shelf back to a free accent along with the rest of the app.
+                // colour itself, so a change of profile moves it as well.
                 .task(id: theme.palette.control.hex) {
                     TopShelfAccent.write(theme.palette.control.hex)
                     // The accent is part of every rendered cell's file name, so a change leaves the

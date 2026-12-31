@@ -9,7 +9,7 @@ enum RequestDesk {
 
     static func ask(_ request: TitleRequest, _ dependencies: DependencyContainer) {
         guard let appState = dependencies.appState else { return }
-        let theme = dependencies.appearancePreferences.resolvedTheme(isSupporter: dependencies.storeKitService.isSupporter)
+        let theme = dependencies.appearancePreferences.resolvedTheme
         weak var shown: UIViewController?
         let close = { shown?.dismiss(animated: true); shown = nil }
         let panel = RequestPanel(

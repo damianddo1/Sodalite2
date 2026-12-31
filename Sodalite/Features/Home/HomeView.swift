@@ -20,9 +20,7 @@ struct HomeView: View {
 
     /// Spinner accent: HomeView's NavigationStack resets the inherited TabView tint to white, so re-apply the effective tint to match the Live TV spinner.
     private var spinnerTint: Color {
-        dependencies.appearancePreferences.effectiveTint(
-            isSupporter: dependencies.storeKitService.isSupporter
-        )
+        dependencies.appearancePreferences.effectiveTint
     }
 
     /// Same latch for requestContentReload, and for the same reason: without it every reappear would

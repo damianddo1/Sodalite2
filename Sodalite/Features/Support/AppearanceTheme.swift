@@ -1,10 +1,5 @@
 import SwiftUI
 
-enum AppearanceTier: Sendable {
-    case free
-    case supporter
-}
-
 enum AccentCategory: String, CaseIterable, Identifiable, Sendable {
     case basic
     case pastel
@@ -167,10 +162,6 @@ enum AccentPreset: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    var tier: AppearanceTier {
-        category == .basic ? .free : .supporter
-    }
-
     var palette: AccentPalette {
         switch self {
         case .nexusOrange: .init(
@@ -248,12 +239,8 @@ enum BackgroundStyle: String, CaseIterable, Identifiable, Sendable {
     case cinemaNoir
 
     var id: String { rawValue }
-    var tier: AppearanceTier {
-        switch self {
-        case .graphiteGlass, .oledBlack: .free
-        case .accentAurora, .cinemaNoir: .supporter
-        }
-    }
+    /// The two that move, and so preview themselves under focus.
+    var isAnimated: Bool { self == .accentAurora || self == .cinemaNoir }
 }
 
 extension BackgroundStyle {
@@ -276,20 +263,4 @@ struct ResolvedAppearanceTheme: Equatable, Sendable {
         accent: .nexusOrange,
         background: .graphiteGlass
     )
-}
-
-enum AppearanceThemeResolver {
-    static func resolve(
-        storedAccent: AccentPreset,
-        storedBackground: BackgroundStyle,
-        isSupporter: Bool
-    ) -> ResolvedAppearanceTheme {
-        let accent = isSupporter || storedAccent.tier == .free
-            ? storedAccent
-            : .nexusOrange
-        let background = isSupporter || storedBackground.tier == .free
-            ? storedBackground
-            : .graphiteGlass
-        return ResolvedAppearanceTheme(accent: accent, background: background)
-    }
 }

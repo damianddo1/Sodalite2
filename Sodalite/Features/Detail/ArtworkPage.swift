@@ -22,7 +22,7 @@ enum ArtworkDesk {
         let session = dependencies.sessionRegistry.session(for: item)
         let model = ArtworkModel(
             itemID: item.id, service: ArtworkService(session: session, userID: session.userID, itemID: item.id))
-        let theme = dependencies.appearancePreferences.resolvedTheme(isSupporter: dependencies.storeKitService.isSupporter)
+        let theme = dependencies.appearancePreferences.resolvedTheme
         weak var shown: UIViewController?
         let host = UIHostingController(rootView: ArtworkPage(item: item, model: model) {
             shown?.dismiss(animated: true, completion: closed)

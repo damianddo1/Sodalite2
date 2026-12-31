@@ -111,39 +111,16 @@ struct SettingsView: View {
             avatar
                 .frame(width: 120, height: 120)
 
-            HStack(spacing: 10) {
-                // Mirror the badge's width on the leading side so the name stays optically centered
-                // while the visible badge sits just to its right, never shifting the name off-center.
-                if dependencies.storeKitService.isSupporter {
-                    premiumBadge.hidden()
-                }
-
-                Text(appState.activeUser?.name ?? "")
-                    .font(.title3)
-                    .fontWeight(.semibold)
-                    .multilineTextAlignment(.center)
-
-                if dependencies.storeKitService.isSupporter {
-                    premiumBadge
-                }
-            }
+            Text(appState.activeUser?.name ?? "")
+                .font(.title3)
+                .fontWeight(.semibold)
+                .multilineTextAlignment(.center)
 
             Text(appState.activeServer?.name ?? "")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity)
-    }
-
-    private var premiumBadge: some View {
-        Image("PremiumBadge")
-            .resizable()
-            .aspectRatio(contentMode: .fit)
-            .frame(width: 64, height: 64)
-            .accessibilityLabel(Text(String(
-                localized: "support.pack.unlocked",
-                defaultValue: "Unlocked"
-            )))
     }
 
     /// Loads from the server when `primaryImageTag` is set, else initials.
@@ -312,17 +289,6 @@ struct SettingsView: View {
                 ChangelogListView()
             }
 
-            // Gated: Support hosts the IAP purchase flow, off-limits to a kid on a protected profile.
-            GatedSettingsTile(
-                icon: "heart",
-                title: "settings.support.title",
-                subtitle: "settings.support.subtitle",
-                reason: .openParentalSettings,
-                requiresPIN: { dependencies.parentalGateRequiredForSessionAction() }
-            ) {
-                SupportDevelopmentView()
-            }
-
             SettingsTile(
                 icon: "doc.text",
                 title: "settings.licenses.title",
@@ -426,17 +392,10 @@ struct SettingsView: View {
         .padding(.top, 32)
     }
 
-    @ViewBuilder
     private var footerLogo: some View {
-        if dependencies.storeKitService.isSupporter {
-            Image("PremiumLogo_Small")
-                .resizable()
-                .opacity(0.85)
-        } else {
-            Image("Logo")
-                .resizable()
-                .opacity(0.85)
-        }
+        Image("Logo")
+            .resizable()
+            .opacity(0.85)
     }
 
     private var logoutButton: some View {

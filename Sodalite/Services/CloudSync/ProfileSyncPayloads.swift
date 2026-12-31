@@ -293,8 +293,7 @@ struct ProfileAppearancePayload: Codable, Equatable {
 }
 
 extension ProfileAppearancePayload {
-    /// The stored raw accent and background, not the resolved ones, so a supporter-gated choice
-    /// survives the trip exactly as the legacy record keeps it.
+    /// The stored raw accent and background, exactly as the legacy record keeps them.
     @MainActor
     init(collecting a: AppearancePreferences, stamp: Date) {
         self.init(

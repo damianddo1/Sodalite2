@@ -107,8 +107,7 @@ struct MusicHomeView: View {
     }
 
     private var tint: Color {
-        dependencies.appearancePreferences.effectiveTint(
-            isSupporter: dependencies.storeKitService.isSupporter)
+        dependencies.appearancePreferences.effectiveTint
     }
 
     private func load() async {

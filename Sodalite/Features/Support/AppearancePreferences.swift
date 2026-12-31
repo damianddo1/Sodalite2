@@ -2,7 +2,7 @@ import Foundation
 import Observation
 import SwiftUI
 
-/// Supporter-gated cosmetics preserve stored values across refund and repurchase.
+/// What a profile chose for how the app looks. Every accent and background is open to everyone.
 @Observable
 @MainActor
 final class AppearancePreferences {
@@ -455,22 +455,9 @@ final class AppearancePreferences {
         )
     }
 
-    func resolvedTheme(isSupporter: Bool) -> ResolvedAppearanceTheme {
-        AppearanceThemeResolver.resolve(
-            storedAccent: accentChoice,
-            storedBackground: backgroundStyle,
-            isSupporter: isSupporter
-        )
+    var resolvedTheme: ResolvedAppearanceTheme {
+        ResolvedAppearanceTheme(accent: accentChoice, background: backgroundStyle)
     }
 
-    func effectiveAccent(isSupporter: Bool) -> AccentChoice {
-        resolvedTheme(isSupporter: isSupporter).accent
-    }
-
-    /// Never nil: it is the resolved theme's own control colour, and the resolver always lands on a
-    /// theme. It used to be Optional, and every consumer's `?? .accentColor` branch stood for a case
-    /// that cannot happen while naming the one colour that must not be drawn.
-    func effectiveTint(isSupporter: Bool) -> Color {
-        resolvedTheme(isSupporter: isSupporter).palette.control.color
-    }
+    var effectiveTint: Color { resolvedTheme.palette.control.color }
 }
