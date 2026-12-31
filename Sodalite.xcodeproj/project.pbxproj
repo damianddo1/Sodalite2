@@ -941,6 +941,7 @@
 		B25B0D8352412D9E250FEBE9 /* DiscoveryGridView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7FD3D83DEAA4AD91D0A2D8BF /* DiscoveryGridView.swift */; };
 		92567FA64E4EE3D168D87642 /* DiscoveryCards.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7601EFA6F50CDB852716E958 /* DiscoveryCards.swift */; };
 		E010B8DE3D253CD257C3A861 /* CardRowsPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6370C9AC50F763BCC7178616 /* CardRowsPage.swift */; };
+		B90D5EDB2A4121EBC40D28C3 /* FocusPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3F370D463CB5383763900629 /* FocusPage.swift */; };
 		DF50E2C0C3D0C94CBA47D8ED /* EmbeddedCardRows.swift in Sources */ = {isa = PBXBuildFile; fileRef = 233C28E1BA4AE3148602C0D2 /* EmbeddedCardRows.swift */; };
 		3B5D7C6765F619C2B6A3D34A /* RowCardMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = 84DA058F65CA9CEA46073CAC /* RowCardMenu.swift */; };
 		74D190AC9253DD22F3504E0D /* CardRowsController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 98A1738FC3A629C45DA5E49C /* CardRowsController.swift */; };
@@ -1361,6 +1362,7 @@
 		E0E1FB0FB302DC27A76E5111 /* DiscoveryGridView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7FD3D83DEAA4AD91D0A2D8BF /* DiscoveryGridView.swift */; };
 		2D10B23D5F0DD912FF6DFA56 /* DiscoveryCards.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7601EFA6F50CDB852716E958 /* DiscoveryCards.swift */; };
 		96D5A6B87B595257612ED236 /* CardRowsPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6370C9AC50F763BCC7178616 /* CardRowsPage.swift */; };
+		9CD7E40A9B068F70956923E4 /* FocusPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3F370D463CB5383763900629 /* FocusPage.swift */; };
 		AED13B12E90BC2262949908B /* EmbeddedCardRows.swift in Sources */ = {isa = PBXBuildFile; fileRef = 233C28E1BA4AE3148602C0D2 /* EmbeddedCardRows.swift */; };
 		B5E1737C544F54F4E320F82D /* RowCardMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = 84DA058F65CA9CEA46073CAC /* RowCardMenu.swift */; };
 		67D12ED56BBA94ABA24153A8 /* CardRowsController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 98A1738FC3A629C45DA5E49C /* CardRowsController.swift */; };
@@ -2633,6 +2635,7 @@
 		811D531427A3E78052BBD3E9 /* DiscoveryGridView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7FD3D83DEAA4AD91D0A2D8BF /* DiscoveryGridView.swift */; };
 		6C06C2138253FD749E9AC955 /* DiscoveryCards.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7601EFA6F50CDB852716E958 /* DiscoveryCards.swift */; };
 		B1CDEB8925A7063831038681 /* CardRowsPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6370C9AC50F763BCC7178616 /* CardRowsPage.swift */; };
+		16B9E3CECCB3082A59CCB47F /* FocusPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3F370D463CB5383763900629 /* FocusPage.swift */; };
 		85C86149B6E6597A2DA8B22A /* EmbeddedCardRows.swift in Sources */ = {isa = PBXBuildFile; fileRef = 233C28E1BA4AE3148602C0D2 /* EmbeddedCardRows.swift */; };
 		E3DF26FE9AEC561ADA888345 /* RowCardMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = 84DA058F65CA9CEA46073CAC /* RowCardMenu.swift */; };
 		580425A8D97CECF2B68F8040 /* CardRowsController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 98A1738FC3A629C45DA5E49C /* CardRowsController.swift */; };
@@ -3416,6 +3419,7 @@
 		7FD3D83DEAA4AD91D0A2D8BF /* DiscoveryGridView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiscoveryGridView.swift; sourceTree = "<group>"; };
 		7601EFA6F50CDB852716E958 /* DiscoveryCards.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiscoveryCards.swift; sourceTree = "<group>"; };
 		6370C9AC50F763BCC7178616 /* CardRowsPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CardRowsPage.swift; sourceTree = "<group>"; };
+		3F370D463CB5383763900629 /* FocusPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FocusPage.swift; sourceTree = "<group>"; };
 		233C28E1BA4AE3148602C0D2 /* EmbeddedCardRows.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EmbeddedCardRows.swift; sourceTree = "<group>"; };
 		84DA058F65CA9CEA46073CAC /* RowCardMenu.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RowCardMenu.swift; sourceTree = "<group>"; };
 		98A1738FC3A629C45DA5E49C /* CardRowsController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CardRowsController.swift; sourceTree = "<group>"; };
@@ -5074,6 +5078,7 @@
 				0833B523AA888391646C0CAD /* CardRows.swift */,
 				98A1738FC3A629C45DA5E49C /* CardRowsController.swift */,
 				6370C9AC50F763BCC7178616 /* CardRowsPage.swift */,
+				3F370D463CB5383763900629 /* FocusPage.swift */,
 				233C28E1BA4AE3148602C0D2 /* EmbeddedCardRows.swift */,
 				84DA058F65CA9CEA46073CAC /* RowCardMenu.swift */,
 			);
@@ -6453,6 +6458,7 @@
 				B25B0D8352412D9E250FEBE9 /* DiscoveryGridView.swift in Sources */,
 				92567FA64E4EE3D168D87642 /* DiscoveryCards.swift in Sources */,
 				E010B8DE3D253CD257C3A861 /* CardRowsPage.swift in Sources */,
+				B90D5EDB2A4121EBC40D28C3 /* FocusPage.swift in Sources */,
 				DF50E2C0C3D0C94CBA47D8ED /* EmbeddedCardRows.swift in Sources */,
 				3B5D7C6765F619C2B6A3D34A /* RowCardMenu.swift in Sources */,
 				74D190AC9253DD22F3504E0D /* CardRowsController.swift in Sources */,
@@ -7190,6 +7196,7 @@
 				E0E1FB0FB302DC27A76E5111 /* DiscoveryGridView.swift in Sources */,
 				2D10B23D5F0DD912FF6DFA56 /* DiscoveryCards.swift in Sources */,
 				96D5A6B87B595257612ED236 /* CardRowsPage.swift in Sources */,
+				9CD7E40A9B068F70956923E4 /* FocusPage.swift in Sources */,
 				AED13B12E90BC2262949908B /* EmbeddedCardRows.swift in Sources */,
 				B5E1737C544F54F4E320F82D /* RowCardMenu.swift in Sources */,
 				67D12ED56BBA94ABA24153A8 /* CardRowsController.swift in Sources */,
@@ -8476,6 +8483,7 @@
 				811D531427A3E78052BBD3E9 /* DiscoveryGridView.swift in Sources */,
 				6C06C2138253FD749E9AC955 /* DiscoveryCards.swift in Sources */,
 				B1CDEB8925A7063831038681 /* CardRowsPage.swift in Sources */,
+				16B9E3CECCB3082A59CCB47F /* FocusPage.swift in Sources */,
 				85C86149B6E6597A2DA8B22A /* EmbeddedCardRows.swift in Sources */,
 				E3DF26FE9AEC561ADA888345 /* RowCardMenu.swift in Sources */,
 				580425A8D97CECF2B68F8040 /* CardRowsController.swift in Sources */,
