@@ -30,8 +30,8 @@ enum RowCardMenu {
             }
         }
 
-        // The viewer's own marks. A watchlist would come first here.
-        var changes: [GlassMenu.Item] = []
+        // The viewer's own marks.
+        var changes = [WatchlistStore.menuItem(for: item, dependencies)].compactMap { $0 }
         if isOneTitle {
             changes.append(.init(
                 isPlayed ? "contextMenu.markUnwatched" : "contextMenu.markWatched",

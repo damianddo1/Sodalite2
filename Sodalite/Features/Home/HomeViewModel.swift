@@ -389,7 +389,7 @@ final class HomeViewModel {
         activeConfigs(of: configs)
             .compactMap { config in
                 if config.type.isDiscoverProviderRow || config.type.isTraktRow { return nil }
-                if config.type == .myMedia { return nil }
+                if config.type == .myMedia || config.type == .watchlist { return nil }
                 if config.type == .libraryLatest, let id = config.libraryID,
                    libraryLayout.hidesLatestRow(libraryID: id) {
                     return nil
@@ -753,20 +753,21 @@ final class HomeViewModel {
     }
 
     /// Returns the ordered list of all sections (media rows + tag rows + discover) in config order
-    func orderedSections() -> [HomeSection] {
-        activeConfigs.flatMap(sections(for:))
+    func orderedSections(watchlist: DiscoveryShelf? = nil) -> [HomeSection] {
+        activeConfigs.flatMap { sections(for: $0, watchlist: watchlist) }
     }
 
     /// The same with the discovery service's rows among them, the way the viewer arranged both.
-    func orderedSections(with shelves: [DiscoveryShelf]) -> [HomeSection] {
-        guard hasDiscoveryRows else { return orderedSections() }
-        let own = activeConfigs.map { (key: $0.id, sections: sections(for: $0)) }
+    func orderedSections(with shelves: [DiscoveryShelf], watchlist: DiscoveryShelf? = nil) -> [HomeSection] {
+        guard hasDiscoveryRows else { return orderedSections(watchlist: watchlist) }
+        let own = activeConfigs.map { (key: $0.id, sections: sections(for: $0, watchlist: watchlist)) }
         let service = shelves.filter { $0.row != nil && discoveryLayout.shows(shelf: $0.id) }
             .map { (key: HomeDiscoveryLayout.key(shelf: $0.id), sections: [HomeSection.discovery($0)]) }
         return discoveryLayout.arrange(own + service, key: \.key).flatMap(\.sections)
     }
 
-    private func sections(for config: HomeRowConfig) -> [HomeSection] {
+    private func sections(for config: HomeRowConfig, watchlist: DiscoveryShelf?) -> [HomeSection] {
+        if config.type == .watchlist { return watchlist.map { [.watchlist($0)] } ?? [] }
         if config.type.isTraktRow {
             return traktRows.filter { $0.type == config.type }.map(HomeSection.trakt)
         }

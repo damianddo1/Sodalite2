@@ -34,6 +34,40 @@ struct RowFocusMemoryTests {
         #expect(memory.index(in: changed) == 0)
     }
 
+    @Test func whenACardLeavesItsNeighborTakesThePlace() {
+        var memory = RowFocusMemory()
+        memory.selected("a-7", in: "a")
+        var changed = row("a")
+        changed.cards.removeAll { $0.id == "a-7" }
+        memory.follow(from: [row("a")], to: [changed])
+        #expect(memory.index(in: changed) == 7 && changed.cards[7].id == "a-8")
+
+        memory.selected("a-19", in: "a")
+        var shorter = changed
+        shorter.cards.removeLast()
+        memory.follow(from: [changed], to: [shorter])
+        #expect(memory.index(in: shorter) == shorter.cards.count - 1)
+    }
+
+    @Test func whenARowLeavesTheNextOneIsRemembered() {
+        var memory = RowFocusMemory()
+        memory.selected("b-3", in: "b")
+        memory.follow(from: [row("a"), row("b"), row("c")], to: [row("a"), row("c")])
+        #expect(memory.row == "c")
+        memory.follow(from: [row("a"), row("c")], to: [row("a")])
+        #expect(memory.row == "a")
+    }
+
+    @Test func aRowKnowsWhatLeftItAndWhatCame() {
+        #expect(CardRowChange(from: ["a", "b", "c"], to: ["a", "c"])?.removed == [1])
+        #expect(CardRowChange(from: ["a", "b"], to: ["a", "b", "c"])?.added == [2])
+        let both = CardRowChange(from: ["a", "b", "c", "all"], to: ["a", "c", "d", "all"])
+        #expect(both?.removed == [1] && both?.added == [2])
+        #expect(CardRowChange(from: ["a", "b"], to: ["b", "a"]) == nil)
+        #expect(CardRowChange(from: ["a", "b"], to: ["n", "a", "b"]) == nil)
+        #expect(CardRowChange(from: ["a"], to: ["b"]) == nil)
+    }
+
     @Test func forgettingStartsEveryRowOver() {
         var memory = RowFocusMemory()
         memory.selected("a-7", in: "a")

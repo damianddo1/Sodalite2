@@ -48,12 +48,13 @@ enum RequestMenu {
 
     static func menu(for title: RequestTitle, _ dependencies: DependencyContainer, open: @escaping () -> Void) -> GlassMenu {
         let opens = [GlassMenu.Item("detail.episode.showDetails", "info.circle", run: open)]
+        let watchlist = [WatchlistStore.menuItem(for: WatchlistTitle(title), dependencies)].compactMap { $0 }
         guard let entry = entry(for: title, person: dependencies.appState?.activeSeerrUser, store: dependencies.requestStore)
-        else { return GlassMenu(title: title.name, groups: [opens]) }
+        else { return GlassMenu(title: title.name, groups: [opens, watchlist]) }
         let ask = GlassMenu.Item(entry.title, entry.symbol, isDestructive: entry == .remove) {
             perform(entry, title, dependencies)
         }
-        return GlassMenu(title: title.name, groups: entry == .remove ? [opens, [ask]] : [opens + [ask]])
+        return GlassMenu(title: title.name, groups: entry == .remove ? [opens, watchlist + [ask]] : [opens + [ask], watchlist])
     }
     #endif
 }

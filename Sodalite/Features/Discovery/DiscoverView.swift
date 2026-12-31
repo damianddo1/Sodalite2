@@ -38,7 +38,7 @@ struct DiscoverView: View {
             switch choice {
             case .entry(let entry): selected = entry
             case .list(let id, let title): list = DiscoveryListRef(id: id, title: title)
-            case .genre, .item, .libraryRow, .shelf: break
+            case .genre, .item, .libraryRow, .shelf, .watchlist: break
             }
         }
         .equatable()
@@ -136,6 +136,7 @@ struct DiscoveryPageUpkeep: ViewModifier {
             .onChange(of: pageIsShown) { _, shown in
                 if shown {
                     store.pageAppears(kind, for: appState.cacheIdentity)
+                    dependencies.watchlist.refreshIfStale()
                 } else {
                     store.pageLeaves(kind)
                 }
@@ -148,7 +149,9 @@ struct DiscoveryPageUpkeep: ViewModifier {
             .onChange(of: scenePhase) { _, phase in
                 switch phase {
                 case .background where !isCovered: store.pageIsAway(kind)
-                case .active where pageIsShown: store.refreshIfStale(kind)
+                case .active where pageIsShown:
+                    store.refreshIfStale(kind)
+                    dependencies.watchlist.refreshIfStale()
                 default: break
                 }
             }

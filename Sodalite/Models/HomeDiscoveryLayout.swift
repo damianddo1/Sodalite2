@@ -4,7 +4,7 @@ import Foundation
 /// rows, which of them are hidden, and which of Home's own rows stay beside them.
 ///
 /// Kept apart from `HomeRowConfig`, whose rows and order are what Home shows without the service.
-/// Untouched, it is the page as it always was: Continue Watching, Next Up, then the service's rows.
+/// Untouched, it is Continue Watching, the Watchlist, Next Up, then the service's rows.
 struct HomeDiscoveryLayout: Codable, Equatable {
     /// Keys in the viewer's order (`key(shelf:)`, `HomeRowConfig.id`); empty for the default order.
     var order: [String] = []
@@ -15,7 +15,7 @@ struct HomeDiscoveryLayout: Codable, Equatable {
 
     static func key(shelf id: String) -> String { "service:\(id)" }
 
-    /// Continue Watching and Next Up are there unless they are off; any other row has to be added.
+    /// Continue Watching, the Watchlist and Next Up are there unless they are off; any other row has to be added.
     func shows(_ config: HomeRowConfig) -> Bool {
         config.isEnabled && (Self.alwaysBeside(config) || added.contains(config.id))
     }
@@ -23,13 +23,22 @@ struct HomeDiscoveryLayout: Codable, Equatable {
     func shows(shelf id: String) -> Bool { !hidden.contains(Self.key(shelf: id)) }
 
     static func alwaysBeside(_ config: HomeRowConfig) -> Bool {
-        config.type == .continueWatching || config.type == .nextUp
+        config.type == .continueWatching || config.type == .nextUp || config.type == .watchlist
     }
 
     /// In the stored order. A row it does not name yet, such as one the service sends for the first
     /// time, stands where it would without an order.
     func arrange<T>(_ rows: [T], key: (T) -> String) -> [T] {
-        TabOrder.arrange(rows, by: order, key: key)
+        let rows = TabOrder.arrange(rows, by: order, key: key)
+        let watchlist = HomeRowType.watchlist.rawValue
+        // Nobody has given it a place yet.
+        guard !order.contains(watchlist), let place = rows.firstIndex(where: { key($0) == watchlist }) else { return rows }
+        var others = rows
+        let row = others.remove(at: place)
+        let anchor = others.firstIndex { key($0) == HomeRowType.recentlyAdded.rawValue }
+            ?? others.firstIndex { key($0) == HomeRowType.continueWatching.rawValue }
+        others.insert(row, at: anchor.map { $0 + 1 } ?? 0)
+        return others
     }
 
     // MARK: - Storage

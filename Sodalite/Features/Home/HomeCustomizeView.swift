@@ -461,7 +461,7 @@ struct HomeCustomizeView: View {
         saveArrangement()
     }
 
-    /// A row that is shown again lands last. Continue Watching and Next Up keep the one switch they
+    /// A row that is shown again lands last. Continue Watching, Watchlist and Next Up keep the one switch they
     /// have without the service; the other rows of Home's own are added beside its rows, and taking
     /// one away leaves it on for a Home without them.
     private func toggleArranged(_ row: ArrangedRow, isShown: Bool) {
@@ -611,20 +611,22 @@ struct HomeCustomizeView: View {
         configs
             .filter(\.isEnabled)
             .filter { !(mergeCWNextUp && $0.type == .nextUp) }
-            .filter { !hidesWithItsLibrary($0) && !hidesWithoutTrakt($0) }
+            .filter { !hidesWithItsLibrary($0) && !hidesWithoutSource($0) }
             .sorted { $0.sortOrder < $1.sortOrder }
     }
 
     private var disabledRows: [HomeRowConfig] {
         configs.filter {
             !$0.isEnabled && !(mergeCWNextUp && $0.type == .nextUp) && !hidesWithItsLibrary($0)
-                && !hidesWithoutTrakt($0)
+                && !hidesWithoutSource($0)
         }
     }
 
-    /// A build without a Trakt app has no way to fill these rows, so they are not offered.
-    private func hidesWithoutTrakt(_ config: HomeRowConfig) -> Bool {
-        config.type.isTraktRow && !TraktConfig.isAvailable
+    /// A build without a Trakt app has no way to fill its rows, nor has a service without watchlists, so
+    /// they are not offered.
+    private func hidesWithoutSource(_ config: HomeRowConfig) -> Bool {
+        (config.type.isTraktRow && !TraktConfig.isAvailable)
+            || (config.type == .watchlist && !dependencies.watchlist.isOffered(for: appState.cacheIdentity))
     }
 
     /// A "Latest in X" row leaves the list while its library is hidden, and comes back as it was.
@@ -1055,6 +1057,7 @@ extension HomeRowConfig {
                 )
             )
         }
+        result = addingWatchlist(to: result)
         // Backfill newly-added static row types (never libraryLatest).
         for type in HomeRowType.allCases where type != .libraryLatest
             && !result.contains(where: { $0.type == type }) {

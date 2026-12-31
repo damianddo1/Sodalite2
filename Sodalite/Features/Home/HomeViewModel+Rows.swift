@@ -357,7 +357,7 @@ extension HomeViewModel {
                 )
                 items = Array(await foldIntoSeries(latest, source: source).prefix(16))
 
-            case .myMedia, .genres, .discoverProviders, .traktWatchlist, .traktLists:
+            case .myMedia, .genres, .discoverProviders, .traktWatchlist, .traktLists, .watchlist:
                 return nil
             }
 

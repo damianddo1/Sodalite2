@@ -137,7 +137,7 @@ struct BrowsePage: View {
             case .genre(let name): genre = GenreRef(name: name)
             case .list(let id, let title): open(DiscoveryListRef(id: id, title: title, type: kind.type, genre: kind.genre))
             case .libraryRow(let row): showAll(row)
-            case .shelf: break
+            case .shelf, .watchlist: break
             }
         }
         .equatable()

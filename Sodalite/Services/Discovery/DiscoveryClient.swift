@@ -1,6 +1,7 @@
 import Foundation
 
-/// Talks to the discovery service on the home server. It only reads.
+/// Talks to the discovery service on the home server. It reads, and it writes exactly two things: a title
+/// onto the signed-in person's watchlist, and off it again.
 @MainActor
 final class DiscoveryClient {
     /// Long enough for a page built on the spot, and all a dead address may cost.
@@ -70,6 +71,18 @@ final class DiscoveryClient {
         try await get(Endpoint(path: "/v1/people/\(tmdbID)"), at: base, authorization: authorization)
     }
 
+    func watchlist(at base: URL, authorization: String) async throws -> DiscoveryWatchlist {
+        try await get(Endpoint(path: "/v1/watchlist"), at: base, authorization: authorization)
+    }
+
+    /// Fine for a title that is already where it should be.
+    func setOnWatchlist(_ isOn: Bool, _ key: String, at base: URL, authorization: String) async throws {
+        var endpoint = Endpoint(path: "/v1/watchlist/", name: key)
+        endpoint.method = isOn ? .put : .delete
+        let answer: DiscoveryWatchlist.Change = try await get(endpoint, at: base, authorization: authorization)
+        guard answer.saved == isOn else { throw APIError.invalidResponse }
+    }
+
     private func get<T: Decodable>(_ endpoint: Endpoint, at base: URL, authorization: String) async throws -> T {
         try await http.request(
             baseURL: base,
@@ -81,7 +94,7 @@ final class DiscoveryClient {
 
     private struct Endpoint: APIEndpoint {
         let path: String
-        var method: HTTPMethod { .get }
+        var method = HTTPMethod.get
         var queryItems: [URLQueryItem]?
         var percentEncodedPath: String?
         var timeoutInterval: TimeInterval? { DiscoveryClient.timeout }

@@ -2,7 +2,7 @@
 import SwiftUI
 
 /// The Library tab: what the viewer owns, always in the same order, on the rows Movies and Shows use.
-/// Everything comes from Jellyfin; the discovery service has no part in it.
+/// Everything comes from Jellyfin but the Watchlist, which stands after Recently Added.
 struct LibraryPage: View {
     @Environment(\.appState) private var appState
     @Environment(\.dependencies) private var dependencies
@@ -15,12 +15,14 @@ struct LibraryPage: View {
     @State private var item: JellyfinItem?
     @State private var grid: LibraryGridRef?
     @State private var collections: CollectionsRef?
+    @State private var entry: DiscoveryEntry?
+    @State private var watchlist: WatchlistRef?
 
     private struct CollectionsRef: Identifiable { let id = 0 }
 
     private var sources: [HomeSource] { dependencies.homeSources(activeUserID: appState.activeUser?.id ?? "") }
     private var identity: CacheIdentity? { HomeViewModel.feedIdentity(sources: sources, active: appState.cacheIdentity) }
-    private var isCovered: Bool { item != nil || grid != nil || collections != nil }
+    private var isCovered: Bool { item != nil || grid != nil || collections != nil || entry != nil || watchlist != nil }
     private var isEntered: Bool { isShown && (page?.isEntered ?? true) }
 
     /// Asked for once it is looked at; built ahead of that, it only shows what it knew.
@@ -35,6 +37,8 @@ struct LibraryPage: View {
             .detailCover(item: $item) { DetailRouterView(item: $0) }
             .detailCover(item: $grid) { LibraryGridPage(ref: $0) }
             .detailCover(item: $collections) { _ in CollectionsGridPage() }
+            .detailCover(item: $entry) { DiscoveryDestination(entry: $0) }
+            .detailCover(item: $watchlist) { _ in WatchlistPage() }
             .task(id: Visit(identity: identity, isShown: isShown, isPrepared: page?.isPrepared ?? false)) {
                 guard let identity, isShown || page?.isPrepared == true else { return }
                 await shelf.restore(for: identity)
@@ -45,6 +49,7 @@ struct LibraryPage: View {
                     return
                 }
                 if isEntered { shelf.hold() }
+                dependencies.watchlist.refreshIfStale()
                 await shelf.refresh(from: sources)
             }
             .onChange(of: isEntered) { _, entered in if entered { shelf.hold() } }
@@ -57,6 +62,7 @@ struct LibraryPage: View {
 
     private func noteChange() {
         shelf.noteChange()
+        dependencies.watchlist.marksDidChange()
         if isShown, !isCovered { update() }
     }
 
@@ -81,7 +87,9 @@ struct LibraryPage: View {
             case .item(let item): self.item = item
             case .shelf(.collections, _): collections = CollectionsRef()
             case .shelf(let kind, let tile): grid = Self.grid(for: kind, tile: tile, studios: studios)
-            case .entry, .genre, .list, .libraryRow: break
+            case .entry(let entry): self.entry = entry
+            case .watchlist: watchlist = WatchlistRef()
+            case .genre, .list, .libraryRow: break
             }
         }
         .equatable()

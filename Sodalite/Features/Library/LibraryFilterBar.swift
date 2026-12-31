@@ -236,7 +236,7 @@ struct LibraryFilterBar: View {
 }
 
 /// A control of the bar that opens a menu under itself, and stays lit while it is open.
-private struct BarMenu<Label: View>: View {
+struct BarMenu<Label: View>: View {
     let isSet: Bool
     let menu: () -> GlassMenu
     @ViewBuilder let label: Label

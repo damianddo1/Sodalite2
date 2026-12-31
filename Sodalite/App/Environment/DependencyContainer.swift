@@ -69,6 +69,7 @@ final class DependencyContainer {
     let posterBadgeStore: PosterBadgeStore
     /// The rows the discovery service on the home server builds, for Home and Discover.
     let discoveryStore: DiscoveryStore
+    let watchlist: WatchlistStore
     /// What was asked for in this session, so that every card and button says so at once.
     let requestStore = RequestStore()
     /// The active profile's Trakt connection. Lazy because it needs the finished container as its
@@ -298,6 +299,13 @@ final class DependencyContainer {
                 ).items
             }
         )
+        let discovery = discoveryStore
+        self.watchlist = WatchlistStore(service: discovery) { text in
+            #if os(tvOS)
+            RequestDesk.say(verbatim: text)
+            #endif
+        }
+        discovery.addressChanged = { [weak watchlist] in watchlist?.addressChanged(serverID: $0) }
         // Static=true, so the probe always opens the original file and never a transcode.
         let playbackService = self.jellyfinPlaybackService
         self.hdr10PlusProbeStore = HDR10PlusProbeStore(
@@ -944,6 +952,7 @@ final class DependencyContainer {
         // Every profile on the box, not just the active one: the whole server is going.
         FilterCache.shared.evict(serverID: serverID)
         discoveryStore.forgetServer(serverID)
+        watchlist.forgetServer(serverID)
         RecentSearches.forgetServer(serverID)
         profileSettings.forgetProfiles(onServer: serverID)
 
@@ -1080,6 +1089,7 @@ final class DependencyContainer {
         // otherwise come back holding a PIN nobody set for it.
         clearOwnPIN(for: ProfileRef(serverID: serverID, userID: id))
         // And the rows saved for it, which say what this person may see and has watched.
+        watchlist.forget(CacheIdentity(serverID: serverID, userID: id))
         discoveryStore.forget(CacheIdentity(serverID: serverID, userID: id))
         RecentSearches.forget(ProfileKey(serverID: serverID, userID: id))
     }

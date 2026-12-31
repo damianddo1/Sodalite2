@@ -5,6 +5,7 @@ import SwiftUI
 /// from there. It is always the same button, so it keeps the focus while its words change.
 struct RequestButtons: View {
     let request: TitleRequest
+    let watchlist: WatchlistTitle?
     let focus: FocusState<DetailAction?>.Binding
 
     @Environment(\.appState) private var appState
@@ -36,6 +37,7 @@ struct RequestButtons: View {
                 .buttonStyle(HomeHeroButtonStyle(isPrimary: main.isPrimary))
                 .focused(focus, equals: .request)
                 .opacity(request.isRemoving || request.isRetrying ? 0.6 : 1)
+            WatchlistButton(title: watchlist, style: .circle, focus: focus)
             if appState.isSeerrConnected, let item = request.libraryItem {
                 Button { opened = Opened(item: item, plays: false) } label: {
                     Label("detail.moreDetails", systemImage: "info.circle")

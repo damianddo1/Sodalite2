@@ -106,6 +106,9 @@ final class DiscoveryStore {
     /// Where the service was not, and until when nobody asks there again.
     @ObservationIgnored private var resting: (base: URL, until: Date)?
 
+    /// Another address was entered for a server, and its saved pages are gone.
+    @ObservationIgnored var addressChanged: (_ serverID: String) -> Void = { _ in }
+
     @ObservationIgnored private let client: DiscoveryClient
     @ObservationIgnored private let cache: FilterCache
     @ObservationIgnored private let defaults: UserDefaults
@@ -291,6 +294,18 @@ final class DiscoveryStore {
         }
     }
 
+    // MARK: - Watchlist
+
+    func watchlist(for identity: CacheIdentity) async throws -> DiscoveryWatchlist {
+        try await withService(identity) { try await client.watchlist(at: $0, authorization: $1) }
+    }
+
+    func setOnWatchlist(_ isOn: Bool, _ key: String, for identity: CacheIdentity) async throws {
+        // Asked for by a person, so an address that was not answering is tried again.
+        resting = nil
+        try await withService(identity) { try await client.setOnWatchlist(isOn, key, at: $0, authorization: $1) }
+    }
+
     // MARK: - Title and person pages
 
     // Extras on a page that is already complete without them, so there is no error to report: the
@@ -384,6 +399,7 @@ final class DiscoveryStore {
             refresh(.home)
         }
         settingsRevision += 1
+        addressChanged(serverID)
     }
 
     /// Jellyfin is reached at another address now, at home or away, and the service with it. What is on
@@ -472,7 +488,7 @@ final class DiscoveryStore {
         error is CancellationError || Task.isCancelled
     }
 
-    private static func describe(_ error: Error) -> String {
+    static func describe(_ error: Error) -> String {
         switch error {
         case Failure.notDiscovery: "another service answers at that address"
         case Failure.nothingToShow: "no rows"

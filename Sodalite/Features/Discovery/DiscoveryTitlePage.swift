@@ -115,11 +115,14 @@ private struct DiscoveryTitleBody: View {
             logo(artwork, isSmall: false)
         } buttons: {
             if let request {
-                RequestButtons(request: request, focus: $focusedAction)
+                RequestButtons(request: request, watchlist: WatchlistTitle(entry.item), focus: $focusedAction)
             } else {
-                Button { dismiss() } label: { Label("common.back", systemImage: "chevron.left") }
-                    .buttonStyle(HomeHeroButtonStyle())
-                    .focused($focusedAction, equals: .back)
+                HStack(spacing: 22) {
+                    Button { dismiss() } label: { Label("common.back", systemImage: "chevron.left") }
+                        .buttonStyle(HomeHeroButtonStyle())
+                        .focused($focusedAction, equals: .back)
+                    WatchlistButton(title: WatchlistTitle(entry.item), style: .circle, focus: $focusedAction)
+                }
             }
         }
     }

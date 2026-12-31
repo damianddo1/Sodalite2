@@ -8,6 +8,7 @@ enum HomeSection: Identifiable {
     case trakt(TraktHomeRowData)
     /// One of the discovery service's rows.
     case discovery(DiscoveryShelf)
+    case watchlist(DiscoveryShelf)
 
     var id: String {
         switch self {
@@ -17,6 +18,7 @@ enum HomeSection: Identifiable {
         case .libraries: "myMedia"
         case .trakt(let data): "trakt-\(data.id)"
         case .discovery(let shelf): HomeDiscoveryLayout.key(shelf: shelf.id)
+        case .watchlist: HomeRowType.watchlist.rawValue
         }
     }
 }

@@ -59,6 +59,9 @@ final class CardRowsController: UIViewController, UIScrollViewDelegate, UIGestur
     private var isInFront = true
     private var isInRows = false
     private var enteredRow: String?
+    private var enteredCard: String?
+    /// A row came or went, and the one with the focus must stay where it is on the screen.
+    private var keepsPlace = false
     /// Far enough from a row's end for the next cards to be there first.
     private static let nearEnd = 12
     private var returning = false
@@ -133,12 +136,21 @@ final class CardRowsController: UIViewController, UIScrollViewDelegate, UIGestur
             waiting = new
             return
         }
+        // A menu has just closed over a row that is now to go. The focus is on its way back to it, and
+        // is led on from there.
+        if !restyled, let enteredRow, !new.contains(where: { $0.id == enteredRow }),
+           UIFocusSystem.focusSystem(for: self)?.focusedItem == nil {
+            waiting = new
+            rest(after: 0.1)
+            return
+        }
         apply(new, restyled: restyled)
     }
 
     private func apply(_ new: [CardRow], restyled: Bool = false) {
         guard let metrics, let style else { return }
         waiting = nil
+        memory.follow(from: rows.map(\.row), to: new)
         let known = Dictionary(rows.map { ($0.row.id, $0) }, uniquingKeysWith: { first, _ in first })
         let isSamePage = new.map(\.id) == rows.map(\.row.id), heights = rows.map(\.height)
         let views = new.map { row -> CardRowView in
@@ -148,9 +160,22 @@ final class CardRowsController: UIViewController, UIScrollViewDelegate, UIGestur
             }
             return CardRowView(row: row, metrics: metrics, style: style, page: self)
         }
-        for view in rows where !views.contains(where: { $0 === view }) { view.removeFromSuperview() }
+        let gone = rows.filter { old in !views.contains { $0 === old } }
         for view in views where view.superview == nil { page.addSubview(view) }
         rows = views
+        if !isSamePage, let row = rows.firstIndex(where: { $0.row.id == memory.row }) {
+            focusedRow = row
+            // The focus goes to the row beside it while there still is something to go from. Taken off
+            // with its row, it would end up in the top bar.
+            if let focus = UIFocusSystem.focusSystem(for: self), let focused = focus.focusedItem as? UIView,
+               gone.contains(where: focused.isDescendant) {
+                rows[row].prepare()
+                focus.requestFocusUpdate(to: self)
+                focus.updateFocusIfNeeded()
+            }
+        }
+        for view in gone { view.removeFromSuperview() }
+        keepsPlace = keepsPlace || (!isSamePage && isInRows && !manner.isEmbedded)
         if !isSamePage || restyled || rows.map(\.height) != heights { view.setNeedsLayout() }
         if !isSamePage { prepareFirstScreen() }
         rest(after: 0.1)
@@ -195,6 +220,9 @@ final class CardRowsController: UIViewController, UIScrollViewDelegate, UIGestur
             status.view.frame = CGRect(x: safe.left, y: y, width: inner, height: height)
             y += height + CardRowsMetrics.rowGap
         }
+        let held = keepsPlace ? rows.first { $0.row.id == memory.row && $0.frame.height > 0 } : nil
+        let place = held?.frame.minY
+        keepsPlace = false
         for row in rows {
             row.inset = safe.left
             row.frame = CGRect(x: 0, y: y, width: width, height: row.height)
@@ -203,6 +231,9 @@ final class CardRowsController: UIViewController, UIScrollViewDelegate, UIGestur
         let height = y - CardRowsMetrics.rowGap + metrics.bottom
         page.frame = CGRect(x: 0, y: manner.isEmbedded ? 0 : safe.top, width: width, height: height)
         scroll.contentSize = CGSize(width: width, height: page.frame.maxY)
+        if let held, let place, held.frame.minY != place {
+            scroll.contentOffset.y = max(top, scroll.contentOffset.y + held.frame.minY - place)
+        }
     }
 
     // MARK: - Resting and moving
@@ -245,6 +276,7 @@ final class CardRowsController: UIViewController, UIScrollViewDelegate, UIGestur
             enteredRow = place?.row.row.id
             actions.entered(enteredRow)
         }
+        enteredCard = place.map { $0.row.row.cards[$0.index].id }
         if let place, let row = rows.firstIndex(where: { $0 === place.row }) {
             let card = place.row.row.cards[place.index]
             memory.selected(card.id, in: place.row.row.id)
@@ -328,11 +360,13 @@ final class CardRowsController: UIViewController, UIScrollViewDelegate, UIGestur
         // Once the focus is back. On another card, if a change took its own away, the page follows.
         DispatchQueue.main.async { [self] in
             menuIsOpen = false
-            let cell = UIFocusSystem.focusSystem(for: self)?.focusedItem as? CardCell
+            // Still on its way back: `didUpdateFocus` sees it arrive.
+            guard let focused = UIFocusSystem.focusSystem(for: self)?.focusedItem else { return }
+            let cell = focused as? CardCell
             let row = cell.flatMap { cell in rows.first { cell.isDescendant(of: $0) } }
             let index = cell.flatMap { row?.cards.indexPath(for: $0)?.item }
             guard let row, let index else { return moved(to: nil) }
-            if memory.row != row.row.id || memory.index(in: row.row) != index { moved(to: (row, index)) }
+            if enteredRow != row.row.id || enteredCard != row.row.cards[index].id { moved(to: (row, index)) }
         }
     }
 
@@ -568,18 +602,19 @@ final class CardRowView: UIView, UICollectionViewDataSource, UICollectionViewDel
         self.metrics = metrics
         self.style = style
         if old.title != new.title || old.heading != new.heading { showTitle() }
-        let more = old.cards.count..<max(old.cards.count, new.cards.count)
-        if !restyled, isReady, !more.isEmpty, !old.cards.isEmpty,
-           old.cards.map(\.id) == new.cards.prefix(old.cards.count).map(\.id) {
-            // The cards already there stay, and with them the focus.
+        if !restyled, isReady, old.cards.first?.size == new.cards.first?.size,
+           let change = CardRowChange(from: old.cards.map(\.id), to: new.cards.map(\.id)) {
+            // The cards that stay are not drawn anew, and one of them keeps the focus.
             row = old
-            UIView.performWithoutAnimation {
+            let update = { [self] in
                 cards.performBatchUpdates {
                     row = new
                     place()
-                    cards.insertItems(at: more.map { IndexPath(item: $0, section: 0) })
+                    cards.deleteItems(at: change.removed.map { IndexPath(item: $0, section: 0) })
+                    cards.insertItems(at: change.added.map { IndexPath(item: $0, section: 0) })
                 }
             }
+            if change.removed.isEmpty { UIView.performWithoutAnimation(update) } else { update() }
             showChanges(from: old)
             return
         }
@@ -596,9 +631,10 @@ final class CardRowView: UIView, UICollectionViewDataSource, UICollectionViewDel
     }
 
     private func showChanges(from old: CardRow) {
+        let before = Dictionary(old.cards.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         for case let cell as CardCell in cards.visibleCells {
-            guard let index = cards.indexPath(for: cell)?.item, old.cards.indices.contains(index),
-                  old.cards[index] != row.cards[index] else { continue }
+            guard let index = cards.indexPath(for: cell)?.item, row.cards.indices.contains(index),
+                  let was = before[row.cards[index].id], was != row.cards[index] else { continue }
             cell.show(row.cards[index], metrics: metrics, style: style)
             fill(cell)
         }

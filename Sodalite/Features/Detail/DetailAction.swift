@@ -23,6 +23,7 @@ enum DetailAction: Hashable {
     case shuffle
     case replay
     case trailer
+    case watchlist
     case favorite
     case watched
     case rating
@@ -33,4 +34,14 @@ enum DetailAction: Hashable {
     case moreDetails
     case artwork
     case delete
+
+    /// Apple TV keeps the row to what is pressed often. The story above it opens in full by itself, an
+    /// episode is opened from its own card, and the card's menu rates it.
+    static var showsExtrasOnTitles: Bool {
+        #if os(tvOS)
+        false
+        #else
+        true
+        #endif
+    }
 }

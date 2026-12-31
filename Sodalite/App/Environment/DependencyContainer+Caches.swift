@@ -77,6 +77,7 @@ extension DependencyContainer {
         (httpClient as? HTTPClient)?.clearCache()
         seerrHTTPClient.clearCache()
         discoveryStore.refreshAll()
+        watchlist.refresh()
         NotificationCenter.default.post(name: .libraryShouldReload, object: nil)
         sessionNote("library: refreshed on request from Settings.")
         return true

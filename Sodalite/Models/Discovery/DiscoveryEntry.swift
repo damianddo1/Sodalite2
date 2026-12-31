@@ -9,7 +9,7 @@ extension JellyfinItem {
     /// to draw and to open; the viewer's own state (watched, favourite) comes with the library's copy.
     init(discovery item: DiscoveryItem, serverID: String) {
         let images = item.isInLibrary && item.images.source == .jellyfin ? item.images : DiscoveryImages()
-        self.id = item.isInLibrary ? item.jellyfinID! : "discovery:\(item.key)"
+        self.id = item.isInLibrary ? item.jellyfinID! : DiscoveryKey.standIn + item.key
         self.name = item.title
         self.sortName = nil
         self.originalTitle = nil
@@ -48,7 +48,7 @@ extension JellyfinItem {
         self.localTrailerCount = nil
         self.specialFeatureCount = nil
         self.seriesPrimaryImageTag = nil
-        self.providerIds = item.tmdbID.map { ["Tmdb": String($0)] }
+        self.providerIds = item.tmdbID.map { ["Tmdb": String($0)] } ?? [:]
         self.chapters = nil
         self.trickplay = nil
         self.albumArtist = nil
@@ -147,6 +147,19 @@ final class DiscoveryShelf: Identifiable {
         self.row = row
         self.serverID = serverID
         entries = items.map { DiscoveryEntry($0, serverID: serverID) }
+    }
+
+    /// Shows exactly these. A title that was there keeps what the library said about it.
+    func show(_ items: [DiscoveryItem]) {
+        let known = Dictionary(entries.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let next = items.uniqued(by: \.key).map { item in
+            if let entry = known[item.key], entry.item == item { return entry }
+            if let id = item.jellyfinID { asked.remove(id) }
+            return DiscoveryEntry(item, serverID: serverID)
+        }
+        // One that left is asked about anew when it comes back.
+        for id in Set(entries.compactMap(\.item.jellyfinID)).subtracting(next.compactMap(\.item.jellyfinID)) { asked.remove(id) }
+        if next != entries { entries = next }
     }
 
     func append(_ items: [DiscoveryItem]) {

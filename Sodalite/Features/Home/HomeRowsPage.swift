@@ -11,6 +11,7 @@ struct HomeRowsPage<Hero: View>: View, Equatable {
         case catalog(SeerrMedia)
         case entry(DiscoveryEntry)
         case list(DiscoveryListRef)
+        case watchlist
         case tag(TagCardData, HomeRowType)
         case provider(CatalogProvider)
         case library(JellyfinLibrary)
@@ -57,7 +58,8 @@ struct HomeRowsPage<Hero: View>: View, Equatable {
                 showsBadges: dependencies.appearancePreferences.showPosterBadges,
                 select: select, near: lookUp, menu: menu, play: play,
                 isInRows: { dependencies.discoveryStore.isBrowsingHome = $0 },
-                scrolled: { ground.scrolled(to: $0) }
+                scrolled: { ground.scrolled(to: $0) },
+                entered: { dependencies.watchlist.hold($0 == HomeRowType.watchlist.rawValue, by: "home") }
             )
             .environment(\.homeHeroHeight, height)
             .environment(\.showsHeroBackdrop) { ground.heroURL = $0 }
@@ -74,7 +76,10 @@ struct HomeRowsPage<Hero: View>: View, Equatable {
         dependencies.discoveryStore.screenPage(.home, for: appState.cacheIdentity)
     }
 
-    private var sections: [HomeSection] { vm.orderedSections(with: discoveryPage?.rows ?? []) }
+    private var sections: [HomeSection] { 
+        vm.orderedSections(
+            with: discoveryPage?.rows ?? [], watchlist: dependencies.watchlist.shelf(for: appState.cacheIdentity))
+    }
 
     private var rules: HomeRowRules { HomeRowRules(vm: vm, dependencies: dependencies, appState: appState) }
 
@@ -118,6 +123,12 @@ struct HomeRowsPage<Hero: View>: View, Equatable {
             } else if let tile = shelf.row?.tiles.first(where: { $0.id == card.id }), let list = tile.rowId {
                 onChoose(.list(DiscoveryListRef(id: list, title: tile.title)))
             }
+        case .watchlist(let shelf):
+            if card.kind == .showAll {
+                onChoose(.watchlist)
+            } else if let entry = shelf.entries.first(where: { $0.id == card.id }) {
+                onChoose(.entry(entry))
+            }
         case nil: break
         }
     }
@@ -131,6 +142,10 @@ struct HomeRowsPage<Hero: View>: View, Equatable {
                 await dependencies.discoveryStore.fillIn(shelf)
                 items = shelf.entries.filter(\.item.isInLibrary).map(\.card)
             }
+            if case .watchlist(let shelf) = section {
+                await dependencies.watchlist.fillIn()
+                items = shelf.entries.prefix(RowCardMaker.watchlistLength).filter(\.item.isInLibrary).map(\.card)
+            }
             guard let userID = appState.activeUser?.id, !items.isEmpty else { return }
             await dependencies.posterBadgeStore.enrich(userID: userID, items)
         }
@@ -141,7 +156,7 @@ struct HomeRowsPage<Hero: View>: View, Equatable {
         var ways = RowCardMenu.Ways(open: { onChoose(.item($0)) })
         ways.play = { onChoose(.play($0, fromBeginning: $1)) }
         switch section {
-        case .discovery: ways.open = { _ in select(row, card) }
+        case .discovery, .watchlist: ways.open = { _ in select(row, card) }
         case .media(let data) where data.type == .continueWatching || data.type == .nextUp:
             ways.hideShow = { onChoose(.hideShow($0)) }
             ways.removeHistory = { onChoose(.removeHistory($0)) }
@@ -205,6 +220,8 @@ struct HomeCardMaker {
                 let row = cards.row(shelf, $0, showAllID: showAllID)
                 return CardRow(id: section.id, title: row.title, cards: row.cards)
             }
+        case .watchlist(let shelf):
+            cards.watchlist(shelf, id: section.id, title: title(.watchlist, custom: section.id), showAllID: showAllID)
         }
     }
 

@@ -217,6 +217,23 @@ nonisolated final class FilterCache: @unchecked Sendable {
         write(page, slice: Self.discoverySlice, key: name, identity: identity)
     }
 
+    /// Among the service's pages, so it goes and stays with them. An empty list is one too: it says that
+    /// the service has watchlists.
+    private static let watchlistKey = "watchlist"
+
+    func watchlist(identity: CacheIdentity) -> DiscoveryWatchlist? {
+        read(DiscoveryWatchlist.self, slice: Self.discoverySlice, key: Self.watchlistKey, identity: identity)
+    }
+
+    func setWatchlist(_ list: DiscoveryWatchlist, identity: CacheIdentity) {
+        write(list, slice: Self.discoverySlice, key: Self.watchlistKey, identity: identity)
+    }
+
+    func evictWatchlist(identity: CacheIdentity) {
+        let url = fileURL(slice: Self.discoverySlice, key: Self.watchlistKey, identity: identity)
+        afterQueuedWrites(dropping: { $0 == url }) { try? FileManager.default.removeItem(at: url) }
+    }
+
     /// Every profile's saved pages for one server: its discovery address changed, and what another
     /// service sent says nothing about the new one.
     func evictDiscoveryPages(serverID: String) {

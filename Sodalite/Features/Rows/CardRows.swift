@@ -23,6 +23,22 @@ struct CardRow: Identifiable, Equatable {
     }
 }
 
+/// What changes in a row whose cards stay in their order: some leave, and new ones come after those that
+/// stay, or before nothing but the last. Nil for anything else.
+struct CardRowChange: Equatable {
+    let removed: [Int]
+    let added: [Int]
+
+    init?(from old: [String], to new: [String]) {
+        let was = Set(old), stays = Set(new).intersection(was)
+        guard !stays.isEmpty, old.filter(stays.contains) == new.filter(was.contains) else { return nil }
+        removed = old.indices.filter { !stays.contains(old[$0]) }
+        added = new.indices.filter { !was.contains(new[$0]) }
+        guard !removed.isEmpty || !added.isEmpty else { return nil }
+        if let first = added.first, first < stays.count - 1 { return nil }
+    }
+}
+
 /// Everything one card shows.
 struct RowCard: Identifiable, Equatable {
     enum Kind: Equatable {
@@ -140,6 +156,24 @@ struct RowFocusMemory: Equatable {
 
     func index(in row: CardRow) -> Int {
         cards[row.id].flatMap { id in row.cards.firstIndex { $0.id == id } } ?? 0
+    }
+
+    /// The page has new contents. In the place of a card or a row that left, the one after it is remembered,
+    /// or the one before where it was the last.
+    mutating func follow(from old: [CardRow], to new: [CardRow]) {
+        func neighbor(of index: Int, in ids: [String], left: Set<String>) -> String? {
+            ids[index...].first(where: left.contains) ?? ids[..<index].last(where: left.contains)
+        }
+        let rows = Dictionary(new.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        for row in old {
+            guard let card = cards[row.id], let now = rows[row.id] else { continue }
+            let ids = row.cards.map(\.id), left = Set(now.cards.map(\.id))
+            guard !left.contains(card), let index = ids.firstIndex(of: card) else { continue }
+            cards[row.id] = neighbor(of: index, in: ids, left: left)
+        }
+        if let row, rows[row] == nil, let index = old.firstIndex(where: { $0.id == row }) {
+            self.row = neighbor(of: index, in: old.map(\.id), left: Set(rows.keys))
+        }
     }
 
     mutating func forget() { self = RowFocusMemory() }

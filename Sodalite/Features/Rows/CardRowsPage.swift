@@ -30,6 +30,7 @@ struct CardRowsPage<Header: View>: View, Equatable {
         case libraryRow(LocalBrowseRows.Row)
         /// A tile of a Library row, or without one its See All.
         case shelf(LibraryShelf.Kind, tile: String?)
+        case watchlist
     }
 
     let source: Source
@@ -61,7 +62,8 @@ struct CardRowsPage<Header: View>: View, Equatable {
                 look: look, header: header, status: status, stage: stage, safeArea: geometry.safeAreaInsets,
                 libraryRevision: AnyHashable([AnyHashable(dependencies.discoveryStore.libraryRevision), AnyHashable(pageID)]),
                 showsBadges: dependencies.appearancePreferences.showPosterBadges,
-                select: select, near: lookUp, menu: menu
+                select: select, near: lookUp, menu: menu,
+                entered: { if isLibrary { dependencies.watchlist.hold($0 == Self.watchlistID, by: "library") } }
             )
             .ignoresSafeArea()
         }
@@ -81,6 +83,13 @@ struct CardRowsPage<Header: View>: View, Equatable {
 
     private static var showAllID: String { "showAll" }
     private static var genresID: String { "genres" }
+    private static var watchlistID: String { "watchlist" }
+
+    private var isLibrary: Bool { if case .shelf = source { true } else { false } }
+    /// Only the Library page has it.
+    private var watchlist: DiscoveryShelf? {
+        isLibrary ? dependencies.watchlist.shelf(for: appState.cacheIdentity) : nil
+    }
 
     private var rows: [CardRow] {
         let maker = RowCardMaker(dependencies: dependencies, userID: appState.activeUser?.id)
@@ -93,7 +102,15 @@ struct CardRowsPage<Header: View>: View, Equatable {
             if !local.genres.isEmpty { rows.insert(maker.genres(local.genres, id: Self.genresID), at: 0) }
             return rows
         case .shelf(let shelf):
-            return shelf?.rows.map { maker.row($0, showAllID: Self.showAllID) } ?? []
+            guard let shelf else { return [] }
+            var rows = shelf.rows.map { maker.row($0, showAllID: Self.showAllID) }
+            if let watchlist {
+                let place = rows.firstIndex { $0.id == LibraryShelf.Kind.recentlyAdded.rawValue }.map { $0 + 1 } ?? 0
+                rows.insert(maker.watchlist(
+                    watchlist, id: Self.watchlistID, title: String(localized: "watchlist.title"),
+                    showAllID: Self.showAllID), at: place)
+            }
+            return rows
         }
     }
 
@@ -119,6 +136,14 @@ struct CardRowsPage<Header: View>: View, Equatable {
             }
             return
         }
+        if isLibrary, row.id == Self.watchlistID {
+            if card.kind == .showAll {
+                onChoose(.watchlist)
+            } else if let entry = watchlist?.entries.first(where: { $0.id == card.id }) {
+                onChoose(.entry(entry))
+            }
+            return
+        }
         if case .shelf = source, let kind = LibraryShelf.Kind(rawValue: row.id) {
             onChoose(card.item.map { .item($0) } ?? .shelf(kind, tile: card.kind == .showAll ? nil : card.id))
             return
@@ -138,6 +163,7 @@ struct CardRowsPage<Header: View>: View, Equatable {
         let shelf = shelf(row)
         Task {
             if let shelf { await dependencies.discoveryStore.fillIn(shelf) }
+            if isLibrary, row.id == Self.watchlistID { await dependencies.watchlist.fillIn() }
             guard let userID = appState.activeUser?.id else { return }
             let items = shelf.map { $0.entries.filter(\.item.isInLibrary).map(\.card) } ?? row.cards.compactMap(\.item)
             if !items.isEmpty { await dependencies.posterBadgeStore.enrich(userID: userID, items) }
@@ -213,6 +239,21 @@ struct RowCardMaker {
             }
         }
         return CardRow(id: row.kind.rawValue, title: row.kind.title, cards: cards)
+    }
+
+    /// As long as the Library's own rows.
+    static let watchlistLength = LibraryShelf.rowLength
+
+    /// Show All also stands at the end of a short list that has both films and shows: it leads to the one
+    /// place where they can be told apart.
+    func watchlist(_ shelf: DiscoveryShelf, id: String, title: String, showAllID: String) -> CardRow {
+        let artwork = DiscoveryArtwork(images: dependencies.jellyfinImageService)
+        let policy = dependencies.spoilerPolicy(userID: userID)
+        var cards = shelf.entries.prefix(Self.watchlistLength).map { entry($0, artwork: artwork, policy: policy) }
+        if shelf.entries.count > Self.watchlistLength || Set(shelf.entries.map(\.item.type)).count > 1 {
+            cards.append(RowCard(id: showAllID, kind: .showAll))
+        }
+        return CardRow(id: id, title: title, cards: cards)
     }
 
     private func wide(_ item: JellyfinItem?) -> URL? {

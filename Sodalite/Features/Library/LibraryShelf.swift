@@ -8,7 +8,7 @@ import Observation
 /// looking for something in the page, so nothing ever moves under the focus.
 @MainActor @Observable
 final class LibraryShelf {
-    /// The rows in their order. A Watchlist would stand right after `recentlyAdded`.
+    /// The rows in their order. The Watchlist is not Jellyfin's: `CardRowsPage` puts it after `recentlyAdded`.
     nonisolated enum Kind: String, Codable, CaseIterable, Sendable {
         case recentlyAdded, collections, genres, notWatched, favorites, decades, studios
 

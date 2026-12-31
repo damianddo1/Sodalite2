@@ -14,6 +14,23 @@ nonisolated enum DiscoveryKey {
     }
 
     static func make(for item: JellyfinItem) -> String? { make(item.type, tmdbID: item.tmdbID) }
+
+    /// The same for the watchlist, where a library title without a TMDB id goes by its Jellyfin id. That
+    /// id means something only on the server the list belongs to. Nil for anything but a film or a show.
+    static func watchlist(for item: JellyfinItem, serverID: String) -> String? {
+        guard item.type == .movie || item.type == .series else { return nil }
+        // Made from the service's own answer, which gave the title its key.
+        if item.id.hasPrefix(standIn) { return String(item.id.dropFirst(standIn.count)) }
+        if let key = make(for: item) { return key }
+        // Not asked for, so there may well be a TMDB id.
+        guard item.providerIds != nil else { return nil }
+        guard item.serverID == nil || item.serverID == serverID,
+              let id = DiscoveryItem.checkedLibraryID(item.id) else { return nil }
+        return "jf:\(id)"
+    }
+
+    /// Before the key, in the id of a title that has none in the library.
+    static let standIn = "discovery:"
 }
 
 /// One person on a title: somebody who made it, or somebody in it.

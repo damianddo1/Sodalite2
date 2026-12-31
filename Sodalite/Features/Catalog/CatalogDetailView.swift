@@ -180,7 +180,7 @@ private struct CatalogDetailPage: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .shadow(color: .black.opacity(0.55), radius: 14, y: 4)
         } buttons: {
-            RequestButtons(request: request, focus: $focusedAction)
+            RequestButtons(request: request, watchlist: WatchlistTitle(request.title), focus: $focusedAction)
         }
     }
 

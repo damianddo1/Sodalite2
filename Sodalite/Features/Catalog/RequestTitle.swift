@@ -12,6 +12,8 @@ struct RequestTitle: Hashable, Sendable {
     var year: String?
     /// How far a request had come when the list it stands in was made.
     var listed: SeerrMediaStatus?
+    /// Its poster on TMDB, as a path.
+    var poster: String?
 
     init(type: SeerrMediaType, tmdbID: Int, name: String, year: String? = nil, listed: SeerrMediaStatus? = nil) {
         key = Key(type: type, tmdbID: tmdbID)
@@ -26,6 +28,7 @@ struct RequestTitle: Hashable, Sendable {
         self.init(
             type: item.type == .movie ? .movie : .tv, tmdbID: id, name: item.title, year: item.year.map(String.init),
             listed: item.status == .requested ? .processing : nil)
+        poster = item.images.poster.path
     }
 
     init?(_ media: SeerrMedia) {
@@ -33,6 +36,7 @@ struct RequestTitle: Hashable, Sendable {
         self.init(
             type: media.mediaType, tmdbID: media.id, name: media.displayTitle, year: media.displayYear,
             listed: media.mediaInfo?.displayStatus)
+        poster = media.posterPath
     }
 }
 

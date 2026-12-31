@@ -17,6 +17,11 @@ struct HomeView: View {
     /// A title or a full list from the discovery service's rows.
     @State private var selectedDiscovery: DiscoveryEntry?
     @State private var selectedDiscoveryList: DiscoveryListRef?
+    #if os(tvOS)
+    @State private var watchlist: WatchlistRef?
+    #else
+    private var watchlist: Int? { nil }
+    #endif
 
     /// Spinner accent: HomeView's NavigationStack resets the inherited TabView tint to white, so re-apply the effective tint to match the Live TV spinner.
     private var spinnerTint: Color {
@@ -42,7 +47,7 @@ struct HomeView: View {
     /// True while something is presented over Home: a detail page or a filtered grid.
     private var isCovered: Bool {
         selectedItem != nil || selectedFilter != nil || selectedCatalogMedia != nil
-            || selectedDiscovery != nil || selectedDiscoveryList != nil
+            || selectedDiscovery != nil || selectedDiscoveryList != nil || watchlist != nil
     }
 
     /// The discovery service's page, where there is one: its banner and rows stand in for Home's own.
@@ -141,6 +146,9 @@ struct HomeView: View {
             }
             .detailCover(item: $selectedDiscovery) { DiscoveryDestination(entry: $0) }
             .detailCover(item: $selectedDiscoveryList) { DiscoveryGridView(list: $0) }
+            #if os(tvOS)
+            .detailCover(item: $watchlist) { _ in WatchlistPage() }
+            #endif
             .detailCover(item: $heroPlayItem) { item in
                 DetailRouterView(item: item, autoPlay: true, autoPlayFromBeginning: heroPlayFromBeginning)
             }
@@ -571,6 +579,7 @@ struct HomeView: View {
             case .catalog(let media): selectedCatalogMedia = media
             case .entry(let entry): selectedDiscovery = entry
             case .list(let list): selectedDiscoveryList = list
+            case .watchlist: watchlist = WatchlistRef()
             case .tag(let tag, let type): selectedFilter = makeFilter(for: tag, type: type)
             case .provider(let provider): selectedFilter = makeJellyfinFilter(for: provider)
             case .library(let library): selectedFilter = makeLibraryFilter(for: library)
@@ -654,6 +663,8 @@ struct HomeView: View {
                             }
                         )
                     }
+
+                case .watchlist: EmptyView()
 
                 case .trakt(let row):
                     TraktHomeRow(

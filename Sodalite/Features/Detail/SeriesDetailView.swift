@@ -1388,7 +1388,7 @@ struct SeriesDetailView: View {
             // and its focus across the switch and the round trip is a press each way.
             // `tv`, not `xmark` (Sodalite#146): the glyph said "close this panel" while the
             // label said "show the series", and only one of the two is what pressing it does.
-            if isShowingEpisode || playTarget(vm: vm) != nil {
+            if isShowingEpisode || (DetailAction.showsExtrasOnTitles && playTarget(vm: vm) != nil) {
                 GlassActionButton(
                     title: isShowingEpisode ? "detail.showSeries" : "detail.showEpisode",
                     systemImage: isShowingEpisode ? "tv" : "play.tv",
@@ -1429,6 +1429,9 @@ struct SeriesDetailView: View {
             }
 
             if !isShowingEpisode {
+                WatchlistButton(
+                    title: appState.cacheIdentity.flatMap { WatchlistTitle(vm.item, serverID: $0.serverID) },
+                    focus: $focusedAction)
                 GlassActionButton(
                     title: vm.isFavorite ? "detail.unfavorite" : "detail.favorite",
                     systemImage: vm.isFavorite ? "heart.fill" : "heart",
@@ -1447,7 +1450,7 @@ struct SeriesDetailView: View {
             }
 
             // Sodalite#48: Jellyfin keeps a rating per item, the series' own as well as each episode's.
-            if !isShowingEpisode {
+            if !isShowingEpisode, DetailAction.showsExtrasOnTitles {
                 GlassActionButton(
                     title: vm.rating == nil ? "detail.rate" : "detail.rating",
                     systemImage: vm.rating == nil ? "star" : "star.fill",
@@ -1507,13 +1510,15 @@ struct SeriesDetailView: View {
                 )
                 .focused($focusedAction, equals: .watched)
 
-                GlassActionButton(
-                    title: vm.rating(of: ep) == nil ? "detail.rate" : "detail.rating",
-                    systemImage: vm.rating(of: ep) == nil ? "star" : "star.fill",
-                    subtitle: vm.rating(of: ep).map(RatingPickerSheet.label),
-                    action: { ratingPrompt = RatingPrompt(itemID: ep.id) }
-                )
-                .focused($focusedAction, equals: .rating)
+                if DetailAction.showsExtrasOnTitles {
+                    GlassActionButton(
+                        title: vm.rating(of: ep) == nil ? "detail.rate" : "detail.rating",
+                        systemImage: vm.rating(of: ep) == nil ? "star" : "star.fill",
+                        subtitle: vm.rating(of: ep).map(RatingPickerSheet.label),
+                        action: { ratingPrompt = RatingPrompt(itemID: ep.id) }
+                    )
+                    .focused($focusedAction, equals: .rating)
+                }
 
                 #if os(iOS)
                 DownloadActionButton(item: ep, sourceID: versionSelection.preferredSourceID(for: ep), target: $downloadTarget)
@@ -1544,24 +1549,26 @@ struct SeriesDetailView: View {
             }
             #endif
 
-            // Last of the informational controls, and the page's only route to the full synopsis
-            // and the technical detail (Sodalite#146).
-            GlassActionButton(
-                title: isSynopsisVeiled ? "spoiler.reveal" : "detail.moreDetails",
-                systemImage: isSynopsisVeiled ? "eye.circle" : "info.circle",
-                action: {
-                    // One label, one meaning at a time. While the synopsis is veiled this is what
-                    // lifts it, which is the job the focusable box below the fold used to do; the
-                    // reader would otherwise be a way around the spoiler rule (Sodalite#50).
-                    //
-                    // `eye.circle`, not `eye`: the series row already carries a plain `eye` for the
-                    // per-SERIES rule, and two identical glyphs in one row would be a one-off reveal
-                    // and a standing setting wearing the same face. Circular, so it reads as this
-                    // button in another state rather than as a different control.
-                    openMoreDetails()
-                }
-            )
-            .focused($focusedAction, equals: .moreDetails)
+            // Last of the informational controls. The route to the full synopsis and the technical detail
+            // (Sodalite#146), which on Apple TV the story above the buttons opens too.
+            if DetailAction.showsExtrasOnTitles {
+                GlassActionButton(
+                    title: isSynopsisVeiled ? "spoiler.reveal" : "detail.moreDetails",
+                    systemImage: isSynopsisVeiled ? "eye.circle" : "info.circle",
+                    action: {
+                        // One label, one meaning at a time. While the synopsis is veiled this is what
+                        // lifts it, which is the job the focusable box below the fold used to do; the
+                        // reader would otherwise be a way around the spoiler rule (Sodalite#50).
+                        //
+                        // `eye.circle`, not `eye`: the series row already carries a plain `eye` for the
+                        // per-SERIES rule, and two identical glyphs in one row would be a one-off reveal
+                        // and a standing setting wearing the same face. Circular, so it reads as this
+                        // button in another state rather than as a different control.
+                        openMoreDetails()
+                    }
+                )
+                .focused($focusedAction, equals: .moreDetails)
+            }
 
             #if os(tvOS)
             if ArtworkDesk.isOffered(for: displayItem, dependencies) && !isShowingEpisode {
