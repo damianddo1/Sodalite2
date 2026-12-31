@@ -419,7 +419,7 @@ struct SearchView: View {
         Task { await dependencies.posterBadgeStore.enrich(userID: userID, items) }
     }
 
-    private func menu(_ card: RowCard, _ row: CardRow, _ vm: SearchViewModel) -> UIMenu? {
+    private func menu(_ card: RowCard, _ row: CardRow, _ vm: SearchViewModel) -> GlassMenu? {
         guard card.hasMenu, let item = card.item else { return nil }
         var ways = RowCardMenu.Ways(open: { open(.library($0)) })
         if SearchRows.group(row.id) != .library { ways.open = { _ in select(card, in: row, vm) } }

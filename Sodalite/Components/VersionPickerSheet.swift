@@ -203,6 +203,7 @@ struct VersionPickerSheet: View {
         .background(.thinMaterial)
         #endif
         .onAppear { focusedID = selectedKey ?? groups.first?.rows.first?.id }
+        .loopsFocus(groups.flatMap(\.rows).map(\.id), $focusedID)
         #if os(iOS)
         .presentationDetents([.medium, .large])
         #endif

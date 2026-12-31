@@ -46,17 +46,14 @@ enum RequestMenu {
         if entry == .remove { RequestDesk.confirmRemoval(request) } else { RequestDesk.ask(request, dependencies) }
     }
 
-    static func menu(for title: RequestTitle, _ dependencies: DependencyContainer, open: @escaping () -> Void) -> UIMenu {
-        var actions = [UIAction(
-            title: String(localized: "detail.episode.showDetails"), image: UIImage(systemName: "info.circle")
-        ) { _ in open() }]
-        if let entry = entry(for: title, person: dependencies.appState?.activeSeerrUser, store: dependencies.requestStore) {
-            actions.append(UIAction(
-                title: String(localized: entry.title), image: UIImage(systemName: entry.symbol),
-                attributes: entry == .remove ? .destructive : []
-            ) { _ in perform(entry, title, dependencies) })
+    static func menu(for title: RequestTitle, _ dependencies: DependencyContainer, open: @escaping () -> Void) -> GlassMenu {
+        let opens = [GlassMenu.Item("detail.episode.showDetails", "info.circle", run: open)]
+        guard let entry = entry(for: title, person: dependencies.appState?.activeSeerrUser, store: dependencies.requestStore)
+        else { return GlassMenu(title: title.name, groups: [opens]) }
+        let ask = GlassMenu.Item(entry.title, entry.symbol, isDestructive: entry == .remove) {
+            perform(entry, title, dependencies)
         }
-        return UIMenu(children: actions)
+        return GlassMenu(title: title.name, groups: entry == .remove ? [opens, [ask]] : [opens + [ask]])
     }
     #endif
 }
@@ -66,7 +63,7 @@ extension View {
     @ViewBuilder
     func requestContextMenu(for title: RequestTitle?, open: @escaping () -> Void) -> some View {
         #if os(tvOS)
-        if let title { contextMenu { RequestMenuItems(title: title, open: open) } } else { self }
+        if let title { modifier(RequestHoldMenu(title: title, open: open)) } else { self }
         #else
         self
         #endif
@@ -74,22 +71,14 @@ extension View {
 }
 
 #if os(tvOS)
-private struct RequestMenuItems: View {
+private struct RequestHoldMenu: ViewModifier {
     let title: RequestTitle
     let open: () -> Void
 
-    @Environment(\.appState) private var appState
     @Environment(\.dependencies) private var dependencies
 
-    var body: some View {
-        Button(action: open) { Label("detail.episode.showDetails", systemImage: "info.circle") }
-        if let entry = RequestMenu.entry(for: title, person: appState.activeSeerrUser, store: dependencies.requestStore) {
-            Button(role: entry == .remove ? .destructive : nil) {
-                RequestMenu.perform(entry, title, dependencies)
-            } label: {
-                Label(String(localized: entry.title), systemImage: entry.symbol)
-            }
-        }
+    func body(content: Content) -> some View {
+        content.holdMenu { RequestMenu.menu(for: title, dependencies, open: open) }
     }
 }
 #endif

@@ -19,7 +19,7 @@ struct LibraryFilterSheet: View {
         VStack(spacing: isCompact ? 20 : 36) {
             header
             ScrollView {
-                LazyVStack(spacing: isCompact ? 12 : 16) {
+                ChoiceStack(count: rowIDs.count, spacing: isCompact ? 12 : 16) {
                     if let openGroup {
                         ForEach(options(for: openGroup)) { option in
                             optionRow(option)
@@ -52,6 +52,7 @@ struct LibraryFilterSheet: View {
         .background(.thinMaterial)
         #endif
         .onAppear { focusedRow = groups.first.map(groupRowID) }
+        .loopsFocus(rowIDs, $focusedRow)
         // Deeper than the cover's own Menu handler, so it wins while a checklist is open. Only
         // then: installed on the groups page too, it swallowed the press that closes the panel.
         .onExitCommandIfEnabled(openGroup != nil) {
@@ -60,6 +61,12 @@ struct LibraryFilterSheet: View {
         #if os(iOS)
         .presentationDetents([.medium, .large])
         #endif
+    }
+
+    /// The rows on screen from first to last.
+    private var rowIDs: [String] {
+        if let openGroup { return options(for: openGroup).map(\.id) }
+        return (selection.isEmpty ? [] : ["clear-all"]) + groups.map(groupRowID)
     }
 
     @ViewBuilder

@@ -89513,7 +89513,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Always hide for this show"
+            "value" : "Always Hide for This Show"
           }
         },
         "es" : {
@@ -89675,7 +89675,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Never hide for this show"
+            "value" : "Never Hide for This Show"
           }
         },
         "es" : {
@@ -89837,7 +89837,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Use setting"
+            "value" : "Use Setting"
           }
         },
         "es" : {
@@ -132947,6 +132947,17 @@
         }
       }
     },
+    "menu.open" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Menu"
+          }
+        }
+      }
+    },
     "multiServer.addURL.dialog.add" : {
       "localizations" : {
         "cs" : {
@@ -135376,7 +135387,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Remove server"
+            "value" : "Remove Server"
           }
         },
         "es" : {
@@ -135536,7 +135547,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Set as default server"
+            "value" : "Set as Default Server"
           }
         },
         "es" : {
@@ -135696,7 +135707,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Switch to this server"
+            "value" : "Switch to This Server"
           }
         },
         "es" : {
@@ -135856,7 +135867,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Remove default"
+            "value" : "Remove Default"
           }
         },
         "es" : {
@@ -139887,7 +139898,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Add channel"
+            "value" : "Add Channel"
           }
         },
         "es" : {
@@ -140370,7 +140381,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Change channel"
+            "value" : "Change Channel"
           }
         },
         "es" : {
@@ -176980,7 +176991,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Remove profile"
+            "value" : "Remove Profile"
           }
         },
         "es" : {
@@ -177790,7 +177801,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sign out and remove"
+            "value" : "Sign Out and Remove"
           }
         },
         "es" : {
@@ -177952,7 +177963,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sign out on all devices"
+            "value" : "Sign Out on All Devices"
           }
         },
         "es" : {
@@ -255316,7 +255327,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Hide spoiler again"
+            "value" : "Hide Spoiler Again"
           }
         },
         "es" : {
@@ -255478,7 +255489,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Reveal spoiler"
+            "value" : "Reveal Spoiler"
           }
         },
         "es" : {

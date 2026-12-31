@@ -345,6 +345,17 @@ private struct ServerManagementRow: View {
         .stableTap(isFocused: focused, longPressOpensMenu: true) {
             if !isActive { onSwitch() }
         }
+        #if os(tvOS)
+        .holdMenu {
+            var opens = [GlassMenu.Item(
+                isDefault ? "multiServer.row.action.unsetDefault" : "multiServer.row.action.setDefault",
+                isDefault ? "star.slash" : "star", run: onToggleDefault)]
+            if !isActive { opens.append(.init("multiServer.row.action.switch", "arrow.left.arrow.right", run: onSwitch)) }
+            return GlassMenu(title: server.name, groups: [
+                opens, [.init("multiServer.row.action.remove", "trash", isDestructive: true, run: onRemove)],
+            ])
+        }
+        #else
         .contextMenu {
             Button {
                 onToggleDefault()
@@ -390,6 +401,7 @@ private struct ServerManagementRow: View {
                 }
             }
         }
+        #endif
     }
 
     @ViewBuilder

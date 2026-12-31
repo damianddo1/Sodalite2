@@ -62,7 +62,9 @@ struct SeasonTab: View {
 // MARK: - Button Styles
 
 struct EpisodeCardButtonStyle: ButtonStyle {
-    @Environment(\.isFocused) private var isFocused
+    @Environment(\.isFocused) private var hasFocus
+    @Environment(\.holdsMenu) private var holdsMenu
+    private var isFocused: Bool { hasFocus || holdsMenu }
 
     func makeBody(configuration: Configuration) -> some View {
         // Stroke drawn inside EpisodeLandscapeCard so it hugs the thumbnail only, not the caption below.
@@ -76,7 +78,9 @@ struct EpisodeCardButtonStyle: ButtonStyle {
 /// selected one in white.
 struct SeasonCapsuleStyle: ButtonStyle {
     let isSelected: Bool
-    @Environment(\.isFocused) private var isFocused
+    @Environment(\.isFocused) private var hasFocus
+    @Environment(\.holdsMenu) private var holdsMenu
+    private var isFocused: Bool { hasFocus || holdsMenu }
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
@@ -191,6 +195,8 @@ struct EpisodeLandscapeCard: View {
 
     /// Passed explicitly (focusedEpisodeID == episode.id): @Environment(\.isFocused) in a Button label is unreliable on tvOS.
     var isFocused: Bool = false
+    @Environment(\.holdsMenu) private var holdsMenu
+    private var isLit: Bool { isFocused || holdsMenu }
 
     /// Passed explicitly so the badge live-updates from the VM override map (the immutable episode.userData wouldn't change in-session).
     var isPlayed: Bool = false
@@ -249,14 +255,14 @@ struct EpisodeLandscapeCard: View {
                 .spoilerVeil(for: episode, style: .image)
                 .clipShape(RoundedRectangle(cornerRadius: Self.corner))
                 #if os(tvOS)
-                .overlay(MediaFocusRing(cornerRadius: Self.corner, isFocused: isFocused))
+                .overlay(MediaFocusRing(cornerRadius: Self.corner, isFocused: isLit))
                 #endif
                 .overlay(
                     // Outer stroke (MediaCard pattern): no inner bite, leaves the progress bar fully visible.
                     RoundedRectangle(cornerRadius: Self.corner + strokeWidth)
                         .strokeBorder(strokeStyle, lineWidth: strokeWidth)
                         .padding(-strokeWidth)
-                        .animation(.easeInOut(duration: 0.2), value: isFocused)
+                        .animation(.easeInOut(duration: 0.2), value: isLit)
                 )
 
                 if let fraction = resumeFraction {
@@ -274,7 +280,7 @@ struct EpisodeLandscapeCard: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
             }
             .frame(width: artworkSize.width, height: artworkSize.height)
-            .artworkLight(ArtworkSource(imageURL), isFocused: isFocused)
+            .artworkLight(ArtworkSource(imageURL), isFocused: isLit)
             // The ring's room, inside the card rather than outside it.
             .padding(EpisodeCardStroke.ringMargin)
 
@@ -331,7 +337,7 @@ struct EpisodeLandscapeCard: View {
     }
 
     private var stroke: EpisodeCardStroke {
-        .role(isFocused: isFocused, isPlayTarget: isPlayTarget)
+        .role(isFocused: isLit, isPlayTarget: isPlayTarget)
     }
 
     /// Focus takes the semantic media role, the play target a green that is neither of the two accent

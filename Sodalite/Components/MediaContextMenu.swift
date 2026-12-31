@@ -41,18 +41,21 @@ extension View {
     /// On tvOS the remote's Play button on the focused card starts the same playback as the menu's
     /// Play (Sodalite#196), the way the TV app, Netflix and Hulu answer it.
     func mediaContextMenu(for item: JellyfinItem, open: @escaping (JellyfinItem) -> Void) -> some View {
+        #if os(tvOS)
+        modifier(MediaHoldMenu(item: item, open: open))
+            .modifier(PlayButtonStartsPlayback(item: item))
+        #else
         contextMenu { MediaContextMenu(item: item, open: open) }
             .modifier(PlayButtonStartsPlayback(item: item))
+        #endif
     }
 
     #if os(tvOS)
     /// The same for a card whose title may still be on its way. The card stays one view when it
     /// arrives, so it keeps the focus.
     func mediaContextMenu(forArriving item: JellyfinItem?, open: @escaping (JellyfinItem) -> Void) -> some View {
-        contextMenu {
-            if let item { MediaContextMenu(item: item, open: open) }
-        }
-        .modifier(PlayButtonStartsArrivedPlayback(item: item))
+        modifier(MediaHoldMenu(item: item, open: open))
+            .modifier(PlayButtonStartsArrivedPlayback(item: item))
     }
     #endif
 }
@@ -110,6 +113,28 @@ private struct PlayButtonStartsArrivedPlayback: ViewModifier {
 }
 #endif
 
+#if os(tvOS)
+private struct MediaHoldMenu: ViewModifier {
+    let item: JellyfinItem?
+    let open: (JellyfinItem) -> Void
+
+    @Environment(\.dependencies) private var dependencies
+    @Environment(\.playMediaItem) private var playMediaItem
+    @Environment(\.dropSeries) private var dropSeries
+    @Environment(\.removeSeriesHistory) private var removeSeriesHistory
+
+    func body(content: Content) -> some View {
+        content.holdMenu {
+            guard let item else { return nil }
+            var ways = RowCardMenu.Ways(open: open)
+            if let playMediaItem { ways.play = { playMediaItem($0, fromBeginning: $1) } }
+            if let dropSeries { ways.hideShow = { dropSeries($0) } }
+            if let removeSeriesHistory { ways.removeHistory = { removeSeriesHistory($0) } }
+            return RowCardMenu.menu(for: item, dependencies, ways: ways)
+        }
+    }
+}
+#else
 private struct MediaContextMenu: View {
     let item: JellyfinItem
     let open: (JellyfinItem) -> Void
@@ -188,6 +213,7 @@ private struct MediaContextMenu: View {
     private func setFavorite(_ favorite: Bool) { MediaMarks.setFavorite(favorite, item, dependencies) }
     private func clearPosition() { MediaMarks.clearPosition(item, dependencies) }
 }
+#endif
 
 /// Same calls and the same refresh signals as the detail page's buttons, against the server
 /// the card came from, so a combined Home's secondary title is marked where it lives.

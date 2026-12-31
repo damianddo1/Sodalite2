@@ -351,10 +351,16 @@ final class CardCell: UICollectionViewCell {
         setLifted(held, animated: true)
     }
 
+    /// While its menu is open the card looks selected, though the menu has the focus.
+    func keep(_ kept: Bool) {
+        isHeld = kept
+        if !kept, !isFocused { setLifted(false, animated: true) }
+    }
+
     override func didUpdateFocus(in context: UIFocusUpdateContext, with coordinator: UIFocusAnimationCoordinator) {
         super.didUpdateFocus(in: context, with: coordinator)
         let isMine = context.nextFocusedItem === self
-        guard isMine || context.previouslyFocusedItem === self else { return }
+        guard isMine || context.previouslyFocusedItem === self, !isHeld else { return }
         setLifted(isMine, animated: true)
     }
 

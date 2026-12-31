@@ -18,6 +18,7 @@ struct FocusableCard<Content: View>: View {
     /// Boxed: as plain state it drew every card a second time the moment a scroll brought it in.
     @State private var measured = MeasuredSize()
     @GestureState private var isPressed = false
+    @Environment(\.holdsMenu) private var holdsMenu
 
     @ViewBuilder
     var body: some View {
@@ -80,7 +81,7 @@ struct FocusableCard<Content: View>: View {
         #if os(iOS)
         isFocused || (highlightsOnPress && isPressed)
         #else
-        isFocused
+        isFocused || holdsMenu
         #endif
     }
 }

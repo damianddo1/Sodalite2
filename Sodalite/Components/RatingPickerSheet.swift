@@ -71,6 +71,7 @@ struct RatingPickerSheet: View {
         .presentationDetents([.medium])
         #endif
         .onAppear { focused = .star(Self.initialStar(for: rating)) }
+        .loopsFocus((1...10).map(Slot.star), $focused, axis: .horizontal)
     }
 
     private func star(_ value: Int) -> some View {

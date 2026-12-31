@@ -983,6 +983,7 @@
 		588843BE91C735C672414477 /* Color+Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C2FBEBB8926214D1253EA10 /* Color+Theme.swift */; };
 		58D4DE3E6D59693927E65D41 /* LaunchProfilePickerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 92E81D87A395406880D1F11F /* LaunchProfilePickerView.swift */; };
 		5924DD55B2BDDCA5DD947445 /* MediaContextMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = 37269FA68293E784B3E1EE5F /* MediaContextMenu.swift */; };
+		E127F393345B8DE7C2E1ECB3 /* HoldMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = 30126FD850B04EC260D51083 /* HoldMenu.swift */; };
 		87D98136567F297607D3FC2B /* ProfileTone.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1940D36639CA62B8E4D2C32A /* ProfileTone.swift */; };
 		BB7293BAA9FC86C22F9CA1E5 /* WideningIcon.swift in Sources */ = {isa = PBXBuildFile; fileRef = 258264BC14C7078BEDA32290 /* WideningIcon.swift */; };
 		077787AAC53FDF1FCAC34E86 /* GlassMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA9D8DB1617E60654572F77C /* GlassMenu.swift */; };
@@ -1427,6 +1428,7 @@
 		81037655426C4431ED7C3341 /* GuideChannelSearchTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 939138CECC6FB0BF0B9E2B05 /* GuideChannelSearchTests.swift */; };
 		8104DE7AB54D1E6EA7775A4C /* DownloadManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 11B9B1527B6C250C5F62332C /* DownloadManager.swift */; };
 		81083626110809137E8E2C93 /* MediaContextMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = 37269FA68293E784B3E1EE5F /* MediaContextMenu.swift */; };
+		9D0B659B62930B0CFD2F8A11 /* HoldMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = 30126FD850B04EC260D51083 /* HoldMenu.swift */; };
 		31E2A5622A545693D80FE819 /* ProfileTone.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1940D36639CA62B8E4D2C32A /* ProfileTone.swift */; };
 		94651B570CA43F8264D9F3D3 /* WideningIcon.swift in Sources */ = {isa = PBXBuildFile; fileRef = 258264BC14C7078BEDA32290 /* WideningIcon.swift */; };
 		9076187DDF9AC42031CA7809 /* GlassMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA9D8DB1617E60654572F77C /* GlassMenu.swift */; };
@@ -2441,6 +2443,7 @@
 		E06827299C2242B2C7084250 /* FilterCacheAsyncWriteTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 823EA91E1B9BF3BBCEFD4674 /* FilterCacheAsyncWriteTests.swift */; };
 		E0694A65176F63F123928213 /* ChangelogEntry.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8045FAEEA02DFFFAF1D2E465 /* ChangelogEntry.swift */; };
 		E08E42CD919FB6D8C4BE0AF1 /* MediaContextMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = 37269FA68293E784B3E1EE5F /* MediaContextMenu.swift */; };
+		8115E705D17BAE9FC1A8F50A /* HoldMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = 30126FD850B04EC260D51083 /* HoldMenu.swift */; };
 		2030A06269AE129CED6AE3AD /* ProfileTone.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1940D36639CA62B8E4D2C32A /* ProfileTone.swift */; };
 		A6D4FC3CAC1D51F978F380DA /* WideningIcon.swift in Sources */ = {isa = PBXBuildFile; fileRef = 258264BC14C7078BEDA32290 /* WideningIcon.swift */; };
 		55052DDD397EBF84ACBE97EB /* GlassMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA9D8DB1617E60654572F77C /* GlassMenu.swift */; };
@@ -3128,6 +3131,7 @@
 		36FF12B3F121C8877BF929B6 /* DownloadCleanupTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DownloadCleanupTests.swift; sourceTree = "<group>"; };
 		37069EBB512D8095D5F68CED /* ServerRoute.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServerRoute.swift; sourceTree = "<group>"; };
 		37269FA68293E784B3E1EE5F /* MediaContextMenu.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MediaContextMenu.swift; sourceTree = "<group>"; };
+		30126FD850B04EC260D51083 /* HoldMenu.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HoldMenu.swift; sourceTree = "<group>"; };
 		1940D36639CA62B8E4D2C32A /* ProfileTone.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileTone.swift; sourceTree = "<group>"; };
 		258264BC14C7078BEDA32290 /* WideningIcon.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WideningIcon.swift; sourceTree = "<group>"; };
 		DA9D8DB1617E60654572F77C /* GlassMenu.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GlassMenu.swift; sourceTree = "<group>"; };
@@ -4292,6 +4296,7 @@
 				231D308F2B70E534C8F04447 /* MediaCard.swift */,
 				C1118E47E5B52924CC5C4CBF /* MediaCastRow.swift */,
 				37269FA68293E784B3E1EE5F /* MediaContextMenu.swift */,
+				30126FD850B04EC260D51083 /* HoldMenu.swift */,
 				1940D36639CA62B8E4D2C32A /* ProfileTone.swift */,
 				258264BC14C7078BEDA32290 /* WideningIcon.swift */,
 				DA9D8DB1617E60654572F77C /* GlassMenu.swift */,
@@ -6629,6 +6634,7 @@
 				325A0413EC8A7F9568938457 /* MediaCard.swift in Sources */,
 				FA0195940145A7D4DD45052F /* MediaCastRow.swift in Sources */,
 				81083626110809137E8E2C93 /* MediaContextMenu.swift in Sources */,
+				9D0B659B62930B0CFD2F8A11 /* HoldMenu.swift in Sources */,
 				31E2A5622A545693D80FE819 /* ProfileTone.swift in Sources */,
 				94651B570CA43F8264D9F3D3 /* WideningIcon.swift in Sources */,
 				9076187DDF9AC42031CA7809 /* GlassMenu.swift in Sources */,
@@ -7363,6 +7369,7 @@
 				F529D9DFA1CD12E929C2C729 /* MediaCard.swift in Sources */,
 				5F28C6C12E832EF8DE68A1B9 /* MediaCastRow.swift in Sources */,
 				5924DD55B2BDDCA5DD947445 /* MediaContextMenu.swift in Sources */,
+				E127F393345B8DE7C2E1ECB3 /* HoldMenu.swift in Sources */,
 				87D98136567F297607D3FC2B /* ProfileTone.swift in Sources */,
 				BB7293BAA9FC86C22F9CA1E5 /* WideningIcon.swift in Sources */,
 				077787AAC53FDF1FCAC34E86 /* GlassMenu.swift in Sources */,
@@ -8656,6 +8663,7 @@
 				2C54BD9F6735E01C6861B4EF /* MediaCard.swift in Sources */,
 				DCA935EA41FC95AFF7F54B67 /* MediaCastRow.swift in Sources */,
 				E08E42CD919FB6D8C4BE0AF1 /* MediaContextMenu.swift in Sources */,
+				8115E705D17BAE9FC1A8F50A /* HoldMenu.swift in Sources */,
 				2030A06269AE129CED6AE3AD /* ProfileTone.swift in Sources */,
 				A6D4FC3CAC1D51F978F380DA /* WideningIcon.swift in Sources */,
 				55052DDD397EBF84ACBE97EB /* GlassMenu.swift in Sources */,

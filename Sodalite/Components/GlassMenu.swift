@@ -114,6 +114,8 @@ final class GlassMenuController: UIViewController {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError() }
 
+    static var isOpen: Bool { host() == nil }
+
     /// Whatever is on top: a page, a cover, the player.
     static func host() -> UIViewController? {
         var top = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first?

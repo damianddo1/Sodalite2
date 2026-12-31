@@ -1254,7 +1254,7 @@ struct SeriesDetailView: View {
 
     // MARK: - Spoiler rule (Sodalite#50 follow-up)
 
-    private func spoilerRuleTitle(_ rule: SpoilerSeriesRule) -> LocalizedStringKey {
+    private func spoilerRuleTitle(_ rule: SpoilerSeriesRule) -> String.LocalizationValue {
         switch rule {
         case .hidden: "detail.spoiler.rule.hidden"
         case .shown: "detail.spoiler.rule.shown"
@@ -1270,6 +1270,19 @@ struct SeriesDetailView: View {
         }
     }
 
+    #if os(tvOS)
+    /// The check stands on where the show is now.
+    private func spoilerRuleMenu(seriesID: String, title: String) -> GlassMenu {
+        let current = dependencies.spoilerSeriesRules.rule(
+            for: SpoilerPolicy.seriesKey(userID: appState.activeUser?.id ?? "", seriesID: seriesID))
+        return GlassMenu(title: title, groups: [SpoilerSeriesRule.allCases.map { rule in
+            GlassMenu.Item(String(localized: spoilerRuleTitle(rule)), symbol: spoilerRuleSymbol(rule), isChecked: rule == current) {
+                setSpoilerRule(rule, seriesID: seriesID)
+            }
+        }])
+    }
+    #endif
+
     @ViewBuilder
     private func spoilerRuleMenu(seriesID: String) -> some View {
         let key = SpoilerPolicy.seriesKey(userID: appState.activeUser?.id ?? "", seriesID: seriesID)
@@ -1280,7 +1293,7 @@ struct SeriesDetailView: View {
             } label: {
                 // Checkmark on the active rule, its own symbol otherwise: the menu has to show
                 // where the show stands, not just what can be picked.
-                Label(spoilerRuleTitle(rule), systemImage: rule == current ? "checkmark" : spoilerRuleSymbol(rule))
+                Label(String(localized: spoilerRuleTitle(rule)), systemImage: rule == current ? "checkmark" : spoilerRuleSymbol(rule))
             }
         }
     }
@@ -1468,7 +1481,11 @@ struct SeriesDetailView: View {
                     action: { setSpoilerRule(hidesNow ? .shown : .hidden, seriesID: seriesID) }
                 )
                 .focused($focusedAction, equals: .spoiler)
+                #if os(tvOS)
+                .holdMenu { spoilerRuleMenu(seriesID: seriesID, title: vm.item.name) }
+                #else
                 .contextMenu { spoilerRuleMenu(seriesID: seriesID) }
+                #endif
             }
 
             // Deliberately selectedEpisode, not playTarget: playTarget also resolves to an episode
@@ -1750,32 +1767,82 @@ struct SeriesDetailView: View {
 
     // MARK: - Season Section
 
+    /// "Show Details" on an episode: the page above turns to it, and the focus goes to Play.
+    private func showDetails(of episode: JellyfinItem) {
+        withAnimation(.easeInOut(duration: 0.3)) {
+            selectedEpisode = episode
+        }
+        episodeOrigin.openedFromSeries()
+        #if os(tvOS)
+        // The menu gives the focus back to this card; flag it so the focusedEpisodeID observer bounces focus up to Play (a fixed delay lost the race against the restore). The delayed write is a fallback when focus never visibly cycles.
+        pendingPlayFocusAfterMenu = true
+        deferOnMain(by: 0.6) {
+            guard pendingPlayFocusAfterMenu else { return }
+            pendingPlayFocusAfterMenu = false
+            playButtonFocused = false
+            DispatchQueue.main.async { playButtonFocused = true }
+        }
+        #else
+        // Touch has no focus engine, so the focus bounce above (the only thing that
+        // scrolls the episode panel into view on tvOS) is inert here: the state flipped
+        // correctly but the panel sits a viewport up and the tech info far below, so the
+        // action read as a no-op. Scroll there explicitly instead. The defer rides out
+        // the context menu's dismiss morph, which otherwise fights the scroll.
+        scrollToEpisodePanel()
+        #endif
+    }
+
+    #if os(tvOS)
+    private func seasonHoldMenu(_ season: JellyfinItem, vm: DetailViewModel) -> GlassMenu {
+        let isPlayed = vm.isPlayed(season)
+        return GlassMenu(title: season.name, groups: [[
+            GlassMenu.Item(
+                isPlayed ? "detail.season.markUnwatched" : "detail.season.markWatched",
+                isPlayed ? "eye.slash" : "checkmark.circle"
+            ) { Task { await vm.setSeasonPlayed(seasonID: season.id, isPlayed: !isPlayed) } },
+        ]])
+    }
+
+    private func episodeHoldMenu(_ episode: JellyfinItem, vm: DetailViewModel) -> GlassMenu {
+        let isPlayed = vm.isPlayed(episode), isFavorite = vm.isFavorite(episode)
+        // No Resume: a click on the card already resumes it (Blexbi).
+        let opens = [
+            GlassMenu.Item("detail.episode.showDetails", "info.circle") { showDetails(of: episode) },
+            GlassMenu.Item("contextMenu.playFromBeginning", "arrow.counterclockwise") {
+                requestPlay(episode, fromBeginning: true, fromPlayButton: false)
+            },
+        ]
+        var changes = [
+            GlassMenu.Item(
+                isPlayed ? "contextMenu.markUnwatched" : "contextMenu.markWatched", isPlayed ? "eye.slash" : "checkmark.circle"
+            ) { Task { await vm.setEpisodePlayed(episode, isPlayed: !isPlayed) } },
+            GlassMenu.Item(
+                isFavorite ? "contextMenu.unfavorite" : "contextMenu.favorite", isFavorite ? "heart.slash" : "heart"
+            ) { Task { await vm.setEpisodeFavorite(episode, isFavorite: !isFavorite) } },
+            GlassMenu.Item("detail.rate", vm.rating(of: episode) == nil ? "star" : "star.fill") {
+                ratingPrompt = RatingPrompt(itemID: episode.id)
+            },
+        ]
+        // Sodalite#50. For an episode without a synopsis the box is not focusable, so this is the only way
+        // to uncover its still. Sodalite#222: only a reveal by hand can be taken back.
+        if SpoilerReveal.isHidden(episode, dependencies: dependencies, appState: appState) {
+            changes.append(.init("spoiler.reveal", "eye") {
+                SpoilerReveal.reveal(episode, dependencies: dependencies, appState: appState)
+            })
+        } else if SpoilerReveal.canHide(episode, dependencies: dependencies, appState: appState) {
+            changes.append(.init("spoiler.hideAgain", "eye.slash") {
+                SpoilerReveal.hide(episode, dependencies: dependencies, appState: appState)
+            })
+        }
+        return GlassMenu(title: episode.name, groups: [opens, changes])
+    }
+    #else
     /// The long-press menu on an episode card. A function because the two platforms attach it
     /// differently: only touch gets a preview, and only because of the ring (see the call site).
     @ViewBuilder
     private func episodeContextMenu(_ episode: JellyfinItem, vm: DetailViewModel) -> some View {
         Button {
-            withAnimation(.easeInOut(duration: 0.3)) {
-                selectedEpisode = episode
-            }
-            episodeOrigin.openedFromSeries()
-            #if os(tvOS)
-            // Context menu restores focus to this card on dismiss; flag it so the focusedEpisodeID observer bounces focus up to Play (a fixed delay lost the race against the restore). The delayed write is a fallback when focus never visibly cycles.
-            pendingPlayFocusAfterMenu = true
-            deferOnMain(by: 0.6) {
-                guard pendingPlayFocusAfterMenu else { return }
-                pendingPlayFocusAfterMenu = false
-                playButtonFocused = false
-                DispatchQueue.main.async { playButtonFocused = true }
-            }
-            #else
-            // Touch has no focus engine, so the focus bounce above (the only thing that
-            // scrolls the episode panel into view on tvOS) is inert here: the state flipped
-            // correctly but the panel sits a viewport up and the tech info far below, so the
-            // action read as a no-op. Scroll there explicitly instead. The defer rides out
-            // the context menu's dismiss morph, which otherwise fights the scroll.
-            scrollToEpisodePanel()
-            #endif
+            showDetails(of: episode)
         } label: {
             Label("detail.episode.showDetails", systemImage: "info.circle")
         }
@@ -1863,6 +1930,7 @@ struct SeriesDetailView: View {
             }
         }
     }
+    #endif
 
     /// One card, built once, so the row and the long-press preview cannot drift apart.
     private func episodeCard(_ episode: JellyfinItem, vm: DetailViewModel, playTargetID: String?) -> some View {
@@ -1921,7 +1989,11 @@ struct SeriesDetailView: View {
                                 // also catch the up-moves out of the episode row, which have their own,
                                 // nearer destination.
                                 .onFocusMoveUp(active: true) { playButtonFocused = true }
+                                #if os(tvOS)
+                                .holdMenu { seasonHoldMenu(season, vm: vm) }
+                                #else
                                 .contextMenu { seasonActions(season, vm: vm) }
+                                #endif
                             }
                         }
                         // Focus scale 1.05 needs vertical slack or the halo clips against the scroll-view edges.
@@ -2028,7 +2100,11 @@ struct SeriesDetailView: View {
                                     // grey platter (2026-09-14). What the snapshot cannot do is
                                     // reach outside the card's bounds, which is why the ring now
                                     // lives inside them (see EpisodeCardStroke.ringMargin).
+                                    #if os(tvOS)
+                                    .holdMenu { episodeHoldMenu(episode, vm: vm) }
+                                    #else
                                     .contextMenu { episodeContextMenu(episode, vm: vm) }
+                                    #endif
 
                                     // Per-card synopsis box; reserves a fixed three-line height even when empty so every column stays the same height.
                                     EpisodeSynopsisBox(

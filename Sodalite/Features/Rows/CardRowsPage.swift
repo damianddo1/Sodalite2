@@ -144,7 +144,7 @@ struct CardRowsPage<Header: View>: View, Equatable {
         }
     }
 
-    private func menu(_ card: RowCard, _ row: CardRow) -> UIMenu? {
+    private func menu(_ card: RowCard, _ row: CardRow) -> GlassMenu? {
         card.item.map { RowCardMenu.menu(for: $0, dependencies, ways: .init(open: { _ in select(row, card) })) }
     }
 }
@@ -322,7 +322,7 @@ struct CardRowsHost<Header: View>: View {
     let showsBadges: Bool
     let select: (CardRow, RowCard) -> Void
     let near: (CardRow) -> Void
-    let menu: (RowCard, CardRow) -> UIMenu?
+    let menu: (RowCard, CardRow) -> GlassMenu?
     var play: (RowCard) -> (() -> Void)? = { _ in nil }
     var isInRows: (Bool) -> Void = { _ in }
     var scrolled: (CGFloat) -> Void = { _ in }

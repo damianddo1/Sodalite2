@@ -204,13 +204,20 @@ extension PlayerViewModel {
     // MARK: - Moving
 
     /// Up and down. The tabs sit above the first row of More.
-    func moveInMenu(by offset: Int) {
+    /// Only a new press goes around, see `MenuLoop`. Under More the tabs belong to the ring, above the rows.
+    func moveInMenu(by offset: Int, isNewPress: Bool = false) {
         guard var menu else { return }
         let count = menuRows(on: menu.page).count
         guard count > 0 else { return }
-        if let row = menu.row {
+        var hasTabs = false
+        if case .more = menu.page { hasTabs = true }
+        if isNewPress, abs(offset) == 1, menu.row != nil || offset < 0 {
+            let first = hasTabs ? 1 : 0
+            let next = MenuLoop.next((menu.row ?? -1) + first, by: offset, count: count + first, isNewPress: true) - first
+            menu.row = next < 0 ? nil : next
+        } else if let row = menu.row {
             let next = row + offset
-            if next < 0, case .more = menu.page { menu.row = nil } else { menu.row = max(0, min(count - 1, next)) }
+            if next < 0, hasTabs { menu.row = nil } else { menu.row = max(0, min(count - 1, next)) }
         } else if offset > 0 {
             menu.row = menuEntryRow(on: menu.page)
         }

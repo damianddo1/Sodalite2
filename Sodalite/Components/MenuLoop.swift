@@ -77,6 +77,7 @@ private struct LoopsFocus<ID: Hashable>: ViewModifier {
     let ids: [ID]
     @FocusState.Binding var focus: ID?
     let axis: Axis
+    let onlyForward: Bool
     @State private var key = UUID()
 
     func body(content: Content) -> some View {
@@ -88,7 +89,7 @@ private struct LoopsFocus<ID: Hashable>: ViewModifier {
 
     private func listen() {
         RemotePresses.shared.add(key, .init(down: { type in
-            guard let step = type.step(along: axis), let focus, let index = ids.firstIndex(of: focus) else { return false }
+            guard let step = type.step(along: axis), step > 0 || !onlyForward, let focus, let index = ids.firstIndex(of: focus) else { return false }
             if let next = MenuLoop.target(
                 of: index, by: step, count: ids.count, sinceMove: RemotePresses.shared.sinceMove
             ) { self.focus = ids[next] }
@@ -111,13 +112,29 @@ extension UIPress.PressType {
 
 extension View {
     /// Lets a short list go around (see `MenuLoop`). `ids` are its rows from first to last. The rows must all
-    /// exist, so not in a lazy stack.
+    /// exist, so not in a lazy stack (see `ChoiceStack`). `onlyForward` is for a list with something above it.
     @ViewBuilder
-    func loopsFocus<ID: Hashable>(_ ids: [ID], _ focus: FocusState<ID?>.Binding, axis: Axis = .vertical) -> some View {
+    func loopsFocus<ID: Hashable>(
+        _ ids: [ID], _ focus: FocusState<ID?>.Binding, axis: Axis = .vertical, onlyForward: Bool = false
+    ) -> some View {
         #if os(tvOS)
-        modifier(LoopsFocus(ids: ids, focus: focus, axis: axis))
+        modifier(LoopsFocus(ids: ids.count > ChoiceStack<EmptyView>.limit ? [] : ids, focus: focus, axis: axis, onlyForward: onlyForward))
         #else
         self
         #endif
+    }
+}
+
+/// The rows of a choice list. A short one builds them all, so that it can go around. A server's hundreds
+/// of studios stay lazy, and end where they end.
+struct ChoiceStack<Rows: View>: View {
+    static var limit: Int { 40 }
+
+    let count: Int
+    let spacing: CGFloat
+    @ViewBuilder let rows: Rows
+
+    var body: some View {
+        if count <= Self.limit { VStack(spacing: spacing) { rows } } else { LazyVStack(spacing: spacing) { rows } }
     }
 }

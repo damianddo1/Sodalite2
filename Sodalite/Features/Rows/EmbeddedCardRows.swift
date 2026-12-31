@@ -11,7 +11,7 @@ struct EmbeddedCardRows: View {
     let safeArea: EdgeInsets
     let select: (CardRow, RowCard) -> Void
     var near: (CardRow) -> Void = { _ in }
-    var menu: (RowCard, CardRow) -> UIMenu? = { _, _ in nil }
+    var menu: (RowCard, CardRow) -> GlassMenu? = { _, _ in nil }
     var play: (RowCard) -> (() -> Void)? = { _ in nil }
     var entered: (String?) -> Void = { _ in }
 

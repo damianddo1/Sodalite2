@@ -28,7 +28,7 @@ struct PosterGrid: View {
     let onDrawn: (Range<Int>) -> Void
     var onFocus: (Int?) -> Void = { _ in }
     let onSelect: (Int) -> Void
-    let menu: (Int, RowCard) -> UIMenu?
+    let menu: (Int, RowCard) -> GlassMenu?
     var play: (RowCard) -> (() -> Void)? = { _ in nil }
 
     @Environment(\.dependencies) private var dependencies
@@ -436,6 +436,8 @@ final class PosterGridView: UIView {
             DispatchQueue.main.async { [self] in go(to: wanted) }
             return
         }
+        // The grid stands still behind a card's menu, with the card still selected.
+        guard !menuIsOpen else { return }
         let old = (context.previouslyFocusedItem as? CardPlace)?.index
         let new = (context.nextFocusedItem as? CardPlace).flatMap { $0.isDescendant(of: self) ? $0.index : nil }
         moved(from: old, to: new)
@@ -505,9 +507,22 @@ final class PosterGridView: UIView {
         grid?.onSelect(place.index)
     }
 
-    fileprivate func menu(for place: CardPlace) -> UIMenu? {
+    fileprivate func menu(for place: CardPlace) -> GlassMenu? {
         guard let card = card(at: place.index), card.hasMenu || card.request != nil else { return nil }
         return grid?.menu(place.index, card)
+    }
+
+    private var menuIsOpen = false
+
+    fileprivate func menu(isOpen: Bool) {
+        guard !isOpen else { return menuIsOpen = true }
+        // Once the focus is back.
+        DispatchQueue.main.async { [self] in
+            menuIsOpen = false
+            let place = UIFocusSystem.focusSystem(for: self)?.focusedItem as? CardPlace
+            let index = place.flatMap { $0.isDescendant(of: self) ? $0.index : nil }
+            if index != selected { moved(from: selected, to: index) }
+        }
     }
 
     private var focusedCard: RowCard? { selected.flatMap(card) }
@@ -636,7 +651,7 @@ final class PosterGridView: UIView {
 }
 
 /// One place in the grid. It takes the focus also while its card is still on the way.
-private final class CardPlace: UIView, UIContextMenuInteractionDelegate {
+private final class CardPlace: UIView, HoldMenuSource {
     private weak var grid: PosterGridView?
     private let ground = UIView()
     var index = 0
@@ -669,7 +684,7 @@ private final class CardPlace: UIView, UIContextMenuInteractionDelegate {
         let press = UITapGestureRecognizer(target: self, action: #selector(pressed))
         press.allowedPressTypes = [NSNumber(value: UIPress.PressType.select.rawValue)]
         addGestureRecognizer(press)
-        addInteraction(UIContextMenuInteraction(delegate: self))
+        accessibilityCustomActions = [HoldMenus.action { [weak self] in self.flatMap { $0.holdMenu(for: $0) } }]
     }
 
     @available(*, unavailable)
@@ -689,11 +704,14 @@ private final class CardPlace: UIView, UIContextMenuInteractionDelegate {
 
     @objc private func pressed() { grid?.pressed(self) }
 
-    func contextMenuInteraction(
-        _ interaction: UIContextMenuInteraction, configurationForMenuAtLocation location: CGPoint
-    ) -> UIContextMenuConfiguration? {
-        guard let menu = grid?.menu(for: self) else { return nil }
-        return UIContextMenuConfiguration(actionProvider: { _ in menu })
+    func holdMenu(for focused: UIView) -> HoldMenuOffer? {
+        guard let grid, let cell, let menu = grid.menu(for: self) else { return nil }
+        return HoldMenuOffer(menu: menu, frame: cell.superview?.convert(cell.pictureFrame, to: nil)) { [weak grid] in grid?.menu(isOpen: $0) }
+    }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        if window != nil { HoldMenus.shared.attach() }
     }
 }
 #endif

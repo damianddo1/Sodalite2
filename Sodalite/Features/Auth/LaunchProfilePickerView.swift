@@ -198,8 +198,10 @@ struct LaunchProfilePickerView: View {
         if removal == .unavailable {
             button
         } else {
-            button.contextMenu {
-                RememberedProfileCard.RemovalButton(removal: removal) { isCurrent ? signOutOfCurrentProfile() : forget(user) }
+            button.holdMenu {
+                GlassMenu(title: user.name, groups: [[
+                    RememberedProfileCard.removalItem(removal) { isCurrent ? signOutOfCurrentProfile() : forget(user) },
+                ]])
             }
         }
     }
@@ -567,6 +569,17 @@ struct RememberedProfileCard: View {
         } else {
             card
                 // Long-press opens a context menu; tapping the item is the explicit confirm against accidental deletion.
+                #if os(tvOS)
+                .holdMenu {
+                    var items = [Self.removalItem(removal, run: onLongPress)]
+                    if let onSignOutEverywhere {
+                        items.append(.init(
+                            "profile.signOutEverywhere.action", "person.crop.circle.badge.xmark", isDestructive: true,
+                            run: onSignOutEverywhere))
+                    }
+                    return GlassMenu(title: user.name, groups: [items])
+                }
+                #else
                 .contextMenu {
                     RemovalButton(removal: removal, action: onLongPress)
                     if let onSignOutEverywhere {
@@ -579,8 +592,17 @@ struct RememberedProfileCard: View {
                         }
                     }
                 }
+                #endif
         }
     }
+
+    #if os(tvOS)
+    static func removalItem(_ removal: Removal, run: @escaping () -> Void) -> GlassMenu.Item {
+        removal == .signOut
+            ? .init("profile.signOut.confirm.short", "rectangle.portrait.and.arrow.right", isDestructive: true, run: run)
+            : .init("profile.forget.confirm.short", "trash", isDestructive: true, run: run)
+    }
+    #endif
 
     struct RemovalButton: View {
         let removal: Removal

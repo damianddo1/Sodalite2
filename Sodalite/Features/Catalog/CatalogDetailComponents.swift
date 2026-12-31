@@ -260,6 +260,7 @@ struct CatalogPickerSheet: View {
             // Focus selected (or first) option so the back-press gap never hits an empty focus.
             focusedID = selectedID ?? options.first?.id
         }
+        .loopsFocus(options.map(\.id), $focusedID)
     }
 }
 

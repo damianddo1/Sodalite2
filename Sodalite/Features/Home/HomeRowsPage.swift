@@ -136,7 +136,7 @@ struct HomeRowsPage<Hero: View>: View, Equatable {
         }
     }
 
-    private func menu(_ card: RowCard, _ row: CardRow) -> UIMenu? {
+    private func menu(_ card: RowCard, _ row: CardRow) -> GlassMenu? {
         guard let item = card.item, let section = section(row) else { return nil }
         var ways = RowCardMenu.Ways(open: { onChoose(.item($0)) })
         ways.play = { onChoose(.play($0, fromBeginning: $1)) }

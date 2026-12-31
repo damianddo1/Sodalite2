@@ -2012,7 +2012,7 @@ final class PlayerHostController: AVPlayerViewController {
             let newIdx = max(0, min(count - 1, idx + offset))
             viewModel.trackDropdown = .picture(highlighted: newIdx)
         case .menu:
-            viewModel.moveInMenu(by: offset)
+            viewModel.moveInMenu(by: offset, isNewPress: true)
         case .none:
             break
         }

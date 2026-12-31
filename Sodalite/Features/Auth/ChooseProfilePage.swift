@@ -205,7 +205,8 @@ struct ChooseProfileCard: View {
     let isCurrent: Bool
     var isChosen = false
 
-    private var isLit: Bool { isFocused || isChosen }
+    @Environment(\.holdsMenu) private var holdsMenu
+    private var isLit: Bool { isFocused || isChosen || holdsMenu }
 
     var body: some View {
         VStack(spacing: 34) {

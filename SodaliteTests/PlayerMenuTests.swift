@@ -89,6 +89,30 @@ struct PlayerMenuTests {
         #expect(vm.menu?.page == .more(.info))
     }
 
+    @Test("A new press goes around, over the tabs under More, and a held one stops at the end")
+    func loops() throws {
+        let vm = try makeVM()
+        vm.openMenu(.more(.video))
+        let last = vm.menuRows.count - 1
+        vm.moveInMenu(by: -1, isNewPress: true)
+        #expect(vm.menu?.row == nil)
+        vm.moveInMenu(by: -1, isNewPress: true)
+        #expect(vm.menu?.row == last)
+        vm.moveInMenu(by: 1)
+        #expect(vm.menu?.row == last)
+        vm.moveInMenu(by: 1, isNewPress: true)
+        #expect(vm.menu == PlayerMenu(page: .more(.video), row: nil))
+        vm.openMenu(.subtitles)
+        let end = vm.menuRows.count - 1
+        vm.moveInMenu(by: -100)
+        vm.moveInMenu(by: -1)
+        #expect(vm.menu?.row == 0)
+        vm.moveInMenu(by: -1, isNewPress: true)
+        #expect(vm.menu?.row == end)
+        vm.moveInMenu(by: 1, isNewPress: true)
+        #expect(vm.menu?.row == 0)
+    }
+
     @Test("In Video, left and right change the value and never leave the tab")
     func values() throws {
         let vm = try makeVM()

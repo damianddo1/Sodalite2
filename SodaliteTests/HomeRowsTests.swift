@@ -106,29 +106,45 @@ struct HomeCardMakerTests {
 
 @MainActor
 struct RowCardMenuTests {
-    private func titles(_ json: String, _ ways: RowCardMenu.Ways) throws -> [String] {
-        func flat(_ elements: [UIMenuElement]) -> [String] {
-            elements.flatMap { ($0 as? UIMenu).map { flat($0.children) } ?? [$0.title] }
-        }
-        return flat(RowCardMenu.menu(for: try item(json), DependencyContainer(), ways: ways).children)
+    private func groups(_ json: String, _ ways: RowCardMenu.Ways) throws -> [[String]] {
+        RowCardMenu.menu(for: try item(json), DependencyContainer(), ways: ways).groups.map { $0.map(\.title) }
     }
 
     @Test func anEpisodeToContinueOffersAllThatHomeCan() throws {
         let ways = RowCardMenu.Ways(open: { _ in }, play: { _, _ in }, hideShow: { _ in }, removeHistory: { _ in })
-        #expect(try titles(started, ways) == [
-            String(localized: "detail.episode.showDetails"), String(localized: "contextMenu.goToShow"),
-            String(localized: "detail.resume"), String(localized: "contextMenu.playFromBeginning"),
-            String(localized: "contextMenu.markWatched"), String(localized: "contextMenu.favorite"),
-            String(localized: "contextMenu.removeFromContinueWatching"), String(localized: "contextMenu.hideShow"),
-            String(localized: "contextMenu.removeShowHistory"),
+        #expect(try groups(started, ways) == [
+            [
+                String(localized: "detail.episode.showDetails"), String(localized: "contextMenu.goToShow"),
+                String(localized: "detail.resume"), String(localized: "contextMenu.playFromBeginning"),
+            ],
+            [
+                String(localized: "contextMenu.markWatched"), String(localized: "contextMenu.favorite"),
+                String(localized: "contextMenu.removeFromContinueWatching"), String(localized: "contextMenu.hideShow"),
+            ],
+            [String(localized: "contextMenu.removeShowHistory")],
         ])
+        let menu = RowCardMenu.menu(for: try item(started), DependencyContainer(), ways: ways)
+        #expect(menu.items.filter(\.isDestructive).map(\.title) == [String(localized: "contextMenu.removeShowHistory")])
     }
 
     @Test func aPageThatCannotPlayLeavesThatOut() throws {
-        #expect(try titles(film, .init(open: { _ in })) == [
-            String(localized: "detail.episode.showDetails"), String(localized: "contextMenu.markWatched"),
-            String(localized: "contextMenu.favorite"),
+        #expect(try groups(film, .init(open: { _ in })) == [
+            [String(localized: "detail.episode.showDetails")],
+            [String(localized: "contextMenu.markWatched"), String(localized: "contextMenu.favorite")],
         ])
+    }
+
+    /// Beside its card, on whichever side has room, and all of it on the screen.
+    @Test func theMenuStandsBesideTheCard() {
+        let screen = CGRect(x: 0, y: 0, width: 1920, height: 1080), size = CGSize(width: 480, height: 700)
+        func frame(_ card: CGRect) -> CGRect { GlassMenuLayout.frame(size, at: .beside(card), on: screen) }
+        let left = CGRect(x: 80, y: 300, width: 220, height: 330)
+        #expect(frame(left).minX > left.maxX)
+        let right = CGRect(x: 1500, y: 700, width: 220, height: 330)
+        #expect(frame(right).maxX < right.minX)
+        for card in [left, right, CGRect(x: 60, y: -40, width: 1800, height: 200), CGRect(x: 1800, y: 1000, width: 220, height: 330)] {
+            #expect(screen.contains(frame(card)))
+        }
     }
 }
 

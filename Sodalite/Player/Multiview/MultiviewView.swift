@@ -150,6 +150,19 @@ struct MultiviewView: View {
         .stableTap(isFocused: isFocused, longPressOpensMenu: true) {
             coordinator.showFullScreen(tile.id)
         }
+        #if os(tvOS)
+        .holdMenu {
+            var changes = [GlassMenu.Item("multiview.changeChannel", "arrow.left.arrow.right") {
+                coordinator.pickerRequest = .replace(tile.id)
+            }]
+            if session.canAddTile {
+                changes.append(.init("multiview.addChannel", "plus") { coordinator.pickerRequest = .add })
+            }
+            return GlassMenu(title: tile.channel.name, groups: [
+                changes, [.init("multiview.remove", "xmark", isDestructive: true) { coordinator.remove(tile.id) }],
+            ])
+        }
+        #else
         .contextMenu {
             Button {
                 coordinator.pickerRequest = .replace(tile.id)
@@ -170,6 +183,7 @@ struct MultiviewView: View {
                 }
             }
         }
+        #endif
     }
 
     /// classicjazz on #175: the programme reads before the channel, so it leads and the channel sits under it.
@@ -265,7 +279,7 @@ private struct MultiviewChannelPicker: View {
 
             if let channels {
                 ScrollView {
-                    LazyVStack(spacing: 16) {
+                    ChoiceStack(count: channels.count, spacing: 16) {
                         ForEach(channels) { channel in
                             row(channel)
                         }
@@ -274,6 +288,7 @@ private struct MultiviewChannelPicker: View {
                     .padding(.vertical, 8)
                 }
                 .defaultFocus($focusedChannel, channels.first?.id)
+                .loopsFocus(channels.map(\.id), $focusedChannel)
             } else {
                 NexusLoader(.section)
                     .frame(maxHeight: .infinity)

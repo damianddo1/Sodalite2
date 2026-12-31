@@ -8,7 +8,7 @@ final class CardRowsController: UIViewController, UIScrollViewDelegate, UIGestur
         var select: (CardRow, RowCard) -> Void = { _, _ in }
         /// A row is about to be looked at, so what the library knows about its titles is asked for.
         var near: (CardRow) -> Void = { _ in }
-        var menu: (RowCard, CardRow) -> UIMenu? = { _, _ in nil }
+        var menu: (RowCard, CardRow) -> GlassMenu? = { _, _ in nil }
         var auth: () -> ImageAuth
         /// How far the page is scrolled, for the top bar.
         var scrolled: (CGFloat) -> Void = { _ in }
@@ -306,6 +306,8 @@ final class CardRowsController: UIViewController, UIScrollViewDelegate, UIGestur
 
     override func didUpdateFocus(in context: UIFocusUpdateContext, with coordinator: UIFocusAnimationCoordinator) {
         super.didUpdateFocus(in: context, with: coordinator)
+        // The page stands still behind a card's menu, light and all.
+        guard !menuIsOpen else { return }
         if let cell = context.nextFocusedView as? CardCell,
            let row = rows.first(where: { cell.isDescendant(of: $0) }), let index = row.cards.indexPath(for: cell)?.item {
             moved(to: (row, index))
@@ -315,6 +317,21 @@ final class CardRowsController: UIViewController, UIScrollViewDelegate, UIGestur
         // Above the first row the whole top of the page belongs on screen.
         if let next = context.nextFocusedView, next.isDescendant(of: header.view), offset > 0.5 {
             DispatchQueue.main.async { [self] in scrollToTop() }
+        }
+    }
+
+    private var menuIsOpen = false
+
+    func menu(isOpen: Bool) {
+        guard !isOpen else { return menuIsOpen = true }
+        // Once the focus is back. On another card, if a change took its own away, the page follows.
+        DispatchQueue.main.async { [self] in
+            menuIsOpen = false
+            let cell = UIFocusSystem.focusSystem(for: self)?.focusedItem as? CardCell
+            let row = cell.flatMap { cell in rows.first { cell.isDescendant(of: $0) } }
+            let index = cell.flatMap { row?.cards.indexPath(for: $0)?.item }
+            guard let row, let index else { return moved(to: nil) }
+            if memory.row != row.row.id || memory.index(in: row.row) != index { moved(to: (row, index)) }
         }
     }
 
@@ -440,7 +457,7 @@ final class CardRowsController: UIViewController, UIScrollViewDelegate, UIGestur
 // MARK: - One row
 
 /// A row's title and its cards.
-final class CardRowView: UIView, UICollectionViewDataSource, UICollectionViewDelegate {
+final class CardRowView: UIView, UICollectionViewDataSource, UICollectionViewDelegate, HoldMenuSource {
     private(set) var row: CardRow
     private var metrics: CardRowsMetrics
     private var style: CardPictures.Style
@@ -639,6 +656,7 @@ final class CardRowView: UIView, UICollectionViewDataSource, UICollectionViewDel
         if let cell = cell as? CardCell {
             cell.show(row.cards[indexPath.item], metrics: metrics, style: style)
             fill(cell)
+            cell.accessibilityCustomActions = [HoldMenus.action { [weak self, weak cell] in cell.flatMap { self?.holdMenu(for: $0) } }]
         }
         return cell
     }
@@ -652,12 +670,19 @@ final class CardRowView: UIView, UICollectionViewDataSource, UICollectionViewDel
         page?.selected(indexPath.item, in: self)
     }
 
-    func collectionView(
-        _ collectionView: UICollectionView, contextMenuConfigurationForItemsAt indexPaths: [IndexPath], point: CGPoint
-    ) -> UIContextMenuConfiguration? {
-        guard let index = indexPaths.first?.item, row.cards[index].hasMenu || row.cards[index].request != nil, let page else { return nil }
-        let row = row
-        return UIContextMenuConfiguration(actionProvider: { _ in page.actions.menu(row.cards[index], row) })
+    func holdMenu(for focused: UIView) -> HoldMenuOffer? {
+        guard let cell = focused as? CardCell, let page, let index = cards.indexPath(for: cell)?.item,
+              row.cards[index].hasMenu || row.cards[index].request != nil,
+              let menu = page.actions.menu(row.cards[index], row) else { return nil }
+        return HoldMenuOffer(menu: menu, frame: cell.superview?.convert(cell.pictureFrame, to: nil)) { [weak page, weak cell] isOpen in
+            cell?.keep(isOpen)
+            page?.menu(isOpen: isOpen)
+        }
+    }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        if window != nil { HoldMenus.shared.attach() }
     }
 
     func scrollViewDidScroll(_ scrollView: UIScrollView) { page?.rowScrolled(self) }
