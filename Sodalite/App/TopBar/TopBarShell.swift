@@ -62,7 +62,11 @@ struct TopBarShell<Content: View>: View {
             tabs: tabs, builtTabs: builtTabs, shownTab: selectedTab, pages: pages, ride: ride,
             chromeHidden: $chromeHidden, shellFocus: shellFocus, content: content
         )
-        .overlay { PageDissolveStage(dissolve: dissolve).ignoresSafeArea().accessibilityHidden(true) }
+        // No size of its own: to the focus engine a view from UIKit is something that stands in front of
+        // what it covers, and over the whole screen no press got from the bar into a page.
+        .overlay(alignment: .topLeading) {
+            PageDissolveStage(dissolve: dissolve).frame(width: 0, height: 0).accessibilityHidden(true)
+        }
         .focusSectionCompat()
         .overlay(alignment: .top) {
             TopBarEdgeFade(ride: ride, tab: selectedTab)
@@ -108,6 +112,8 @@ struct TopBarShell<Content: View>: View {
             if focusIsInBar != (newValue != nil) { focusIsInBar = newValue != nil }
             // Told only when it changes, not for every tab passed.
             if pages[selectedTab].isEntered != (newValue == nil) { pages[selectedTab].isEntered = newValue == nil }
+            // Into a page that is on its way out: on to the one the bar stands on.
+            if newValue == nil, !pages[pickedTab].isShown { enterArrivingPage() }
             // Focus selects, as it did in the system bar.
             if case .item(let tab) = newValue { pick(tab) }
             if newValue == nil, MenuReturn.takesFocusBack(sinceMenu: menuPressed.map { Date.now.timeIntervalSince($0) }) {
@@ -211,11 +217,16 @@ struct TopBarShell<Content: View>: View {
     /// a page already standing the press has moved focus by itself, and this does nothing.
     private func enterArrivingPage() {
         let tab = pickedTab
+        // The press may have gone into the page that is leaving, and focus has to come out of there.
+        let isArriving = !pages[tab].isShown
         show(tab)
         Task {
-            try? await Task.sleep(for: .milliseconds(300))
-            guard focusIsInBar, pickedTab == tab else { return }
-            handFocusToPage(tab)
+            // Asked again until the page is there to take it.
+            for attempt in 0..<6 {
+                try? await Task.sleep(for: .milliseconds(50))
+                guard focusIsInBar || (isArriving && attempt == 0), pickedTab == tab else { return }
+                handFocusToPage(tab)
+            }
         }
     }
 
