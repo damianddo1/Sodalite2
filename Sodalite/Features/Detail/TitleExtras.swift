@@ -87,11 +87,14 @@ private struct TitleExtrasLoader: ViewModifier {
 struct TitleScores: Equatable {
     var imdb: Double?
     var tomatoes: Int?
+    var letterboxd: Double?
+    var metacritic: Int?
     /// The server's own score, whose source it does not name. Only where IMDb is not known.
     var star: Double?
 
+    /// `title` is the service's full answer, which alone has the Letterboxd and Metacritic scores.
     static func resolve(
-        discovery: DiscoveryItem?, item: JellyfinItem?, external: ExternalRatings?, isWaiting: Bool,
+        discovery: DiscoveryItem?, title: DiscoveryTitle? = nil, item: JellyfinItem?, external: ExternalRatings?, isWaiting: Bool,
         showsCommunity: Bool, showsCritics: Bool
     ) -> TitleScores {
         func positive(_ value: Double?) -> Double? { value.flatMap { $0.isFinite && $0 > 0 ? $0 : nil } }
@@ -102,11 +105,27 @@ struct TitleScores: Equatable {
         if showsCommunity {
             scores.imdb = positive(discovery?.imdb?.score) ?? positive(external?.imdb)
             if scores.imdb == nil, !isWaiting { scores.star = positive(item?.communityRating) }
+            scores.letterboxd = positive(title?.letterboxd?.score).flatMap { $0 <= 5 ? $0 : nil }
         }
         if showsCritics {
             scores.tomatoes = percent(discovery?.critics) ?? percent(item?.criticRating) ?? external?.rottenTomatoes
+            scores.metacritic = percent(title?.metacritic)
         }
         return scores
+    }
+
+    /// The same line with less in it, for a page it is too long for. The last score goes first.
+    var shortened: [TitleScores] {
+        var all = [self], next = self
+        if next.metacritic != nil {
+            next.metacritic = nil
+            all.append(next)
+        }
+        if next.letterboxd != nil {
+            next.letterboxd = nil
+            all.append(next)
+        }
+        return all
     }
 }
 

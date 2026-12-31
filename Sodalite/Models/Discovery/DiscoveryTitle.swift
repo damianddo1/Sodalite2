@@ -65,10 +65,14 @@ nonisolated struct DiscoveryTitle: Decodable, Sendable {
     let tagline: String?
     let crew: [DiscoveryCredit]
     let cast: [DiscoveryCredit]
+    /// 0 to 5.
+    let letterboxd: DiscoveryItem.Score?
+    /// 0 to 100.
+    let metacritic: Double?
     /// The service could not reach its own sources, so what is missing here may exist after all.
     let partial: Bool
 
-    enum CodingKeys: String, CodingKey { case tagline, crew, cast, partial }
+    enum CodingKeys: String, CodingKey { case tagline, crew, cast, letterboxd, metacritic, partial }
 
     init(from decoder: Decoder) throws {
         item = try DiscoveryItem(from: decoder)
@@ -78,6 +82,8 @@ nonisolated struct DiscoveryTitle: Decodable, Sendable {
         self.crew = crew?.elements ?? []
         let cast: DiscoveryList<DiscoveryCredit>? = c.lenient(.cast)
         self.cast = cast?.elements ?? []
+        letterboxd = c.lenient(.letterboxd)
+        metacritic = c.lenient(.metacritic)
         partial = c.lenient(.partial) ?? false
     }
 }

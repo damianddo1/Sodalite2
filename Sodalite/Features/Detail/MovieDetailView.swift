@@ -456,7 +456,8 @@ struct MovieDetailView: View {
         let size = vm.item.effectiveMediaSource(id: sourceID)?.size.map(TechFacts.formatFileSize)
         return TitleHero(
             scores: .resolve(
-                discovery: extras.shownTitle?.item, item: vm.item, external: vm.externalRatings,
+                discovery: extras.shownTitle?.item, title: extras.shownTitle, item: vm.item,
+                external: vm.externalRatings,
                 isWaiting: !extras.hasSettled || vm.isAwaitingExternalRatings,
                 showsCommunity: prefs.showCommunityRating, showsCritics: prefs.showCriticRating
             ),

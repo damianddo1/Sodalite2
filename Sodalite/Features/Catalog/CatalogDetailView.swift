@@ -39,6 +39,12 @@ private struct CatalogDetailPage: View {
     /// Rotten Tomatoes critics score, best-effort from Seerr's ratings endpoint; nil on older server / no RT data.
     @State private var rtCriticsScore: Int?
     @State private var imdbRating: Double?
+    #if os(tvOS)
+    /// What the discovery service knows of the title, for its scores.
+    @State private var described: DiscoveryTitle?
+    /// Both have answered, so TMDB's own score may stand in for IMDb's and will not have to go again.
+    @State private var hasAllScores = false
+    #endif
     @State private var navigateToMedia: SeerrMedia?
     @State private var selectedCastMember: CastMember?
     /// TMDB collection this movie belongs to; nil for standalone movies and for every series (Sodalite#52).
@@ -159,12 +165,30 @@ private struct CatalogDetailPage: View {
         }
     }
 
+    private var scores: TitleScores {
+        let prefs = dependencies.appearancePreferences
+        var scores = TitleScores.resolve(
+            discovery: described?.item, title: described, item: nil,
+            external: ExternalRatings(tmdb: nil, imdb: imdbRating, rottenTomatoes: rtCriticsScore), isWaiting: false,
+            showsCommunity: prefs.showCommunityRating, showsCritics: prefs.showCriticRating)
+        if hasAllScores, prefs.showCommunityRating, scores.imdb == nil, let own = metadataRating, own > 0 { scores.star = own }
+        return scores
+    }
+
+    private func loadScores() async {
+        async let ratings: Void = loadRatings()
+        if let key = DiscoveryKey.make(media.mediaType == .movie ? .movie : .series, tmdbID: media.id) {
+            described = await dependencies.discoveryStore.title(key, for: appState.cacheIdentity)
+        }
+        await ratings
+        hasAllScores = true
+    }
+
     private var titleHero: some View {
         let cast = castMembers.prefix(4).map(\.name).joined(separator: ", ")
         let length = metadataRuntime.flatMap { $0 > 0 ? (Int64($0) * 60 * 10_000_000).ticksToDurationDisplay : nil }
         return TitleHero(
-            scores: TitleScores(
-                imdb: imdbRating, tomatoes: rtCriticsScore, star: imdbRating == nil ? metadataRating : nil),
+            scores: scores,
             details: genres.prefix(3).map(\.name),
             posterURL: SeerrImageURL.poster(path: posterPath, size: .w500),
             posterIcon: media.symbol,
@@ -724,7 +748,11 @@ private struct CatalogDetailPage: View {
         defer { isLoading = false }
 
         Task { await loadRecommendations() }
+        #if os(tvOS)
+        Task { await loadScores() }
+        #else
         Task { await loadRatings() }
+        #endif
 
         await request.load()
         errorMessage = request.loadError

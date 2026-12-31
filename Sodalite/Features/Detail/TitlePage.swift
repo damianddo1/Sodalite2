@@ -399,6 +399,19 @@ struct TitleDetailsLine: View {
     let details: [String]
 
     var body: some View {
+        // Never wraps or shrinks: the last scores make way.
+        ViewThatFits(in: .horizontal) {
+            ForEach(Array(scores.shortened.enumerated()), id: \.offset) { _, scores in line(scores) }
+        }
+        .font(AppType.meta)
+        .foregroundStyle(.white.opacity(0.92))
+        .lineLimit(1)
+        .shadow(color: .black.opacity(0.7), radius: 8)
+        // The line keeps its height while it is empty.
+        .frame(height: 36)
+    }
+
+    private func line(_ scores: TitleScores) -> some View {
         HStack(spacing: 30) {
             if let imdb = scores.imdb {
                 HStack(spacing: 10) {
@@ -424,16 +437,16 @@ struct TitleDetailsLine: View {
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel(Text(verbatim: "Rotten Tomatoes \(tomatoes) %"))
             }
+            if let letterboxd = scores.letterboxd {
+                Text(verbatim: "Letterboxd \(letterboxd.formatted(.number.precision(.fractionLength(1))))")
+            }
+            if let metacritic = scores.metacritic {
+                Text(verbatim: "Metacritic \(metacritic)")
+            }
             ForEach(Array(details.enumerated()), id: \.offset) { _, detail in
                 Text(verbatim: detail)
             }
         }
-        .font(AppType.meta)
-        .foregroundStyle(.white.opacity(0.92))
-        .lineLimit(1)
-        .shadow(color: .black.opacity(0.7), radius: 8)
-        // The line keeps its height while it is empty.
-        .frame(height: 36)
     }
 }
 

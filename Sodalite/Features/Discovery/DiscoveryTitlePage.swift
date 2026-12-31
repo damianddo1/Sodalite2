@@ -99,7 +99,7 @@ private struct DiscoveryTitleBody: View {
         let prefs = dependencies.appearancePreferences
         return TitleHero(
             scores: .resolve(
-                discovery: item, item: nil, external: nil, isWaiting: false,
+                discovery: item, title: extras.shownTitle, item: nil, external: nil, isWaiting: false,
                 showsCommunity: prefs.showCommunityRating, showsCritics: prefs.showCriticRating
             ),
             details: Array(item.genres.prefix(3)),

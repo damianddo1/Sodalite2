@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 import Testing
 @testable import Sodalite
 
@@ -147,6 +148,47 @@ struct TitlePageDataTests {
         #expect(resolve(nil, nil) == TitleScores())
         #expect(resolve(known, external, on: false) == TitleScores())
     }
+
+    @Test("Letterboxd follows the community switch and Metacritic the critics', and a missing one is left out")
+    func moreScores() throws {
+        func title(_ extra: String) throws -> DiscoveryTitle {
+            try decode(#"{"key":"movie:1","type":"movie","title":"A","imdb":{"score":8.1},"critics":70\#(extra)}"#)
+        }
+        func resolve(_ title: DiscoveryTitle, community: Bool = true, critics: Bool = true) -> TitleScores {
+            .resolve(discovery: title.item, title: title, item: nil, external: nil, isWaiting: false,
+                     showsCommunity: community, showsCritics: critics)
+        }
+        let all = try title(#","letterboxd":{"score":4.1,"votes":9},"metacritic":74"#)
+        #expect(resolve(all) == TitleScores(imdb: 8.1, tomatoes: 70, letterboxd: 4.1, metacritic: 74))
+        #expect(resolve(all, community: false) == TitleScores(tomatoes: 70, metacritic: 74))
+        #expect(resolve(all, critics: false) == TitleScores(imdb: 8.1, letterboxd: 4.1))
+        let none = TitleScores(imdb: 8.1, tomatoes: 70)
+        for extra in ["", #","letterboxd":null,"metacritic":null"#, #","letterboxd":{"score":null},"metacritic":"soon""#,
+                      #","letterboxd":{"score":0},"metacritic":140"#, #","letterboxd":{"score":41}"#] {
+            #expect(resolve(try title(extra)) == none, "\(extra)")
+        }
+    }
+
+    @Test("a line that is too long loses Metacritic first, then Letterboxd, and nothing else")
+    func shortened() {
+        let all = TitleScores(imdb: 8.1, tomatoes: 70, letterboxd: 4.1, metacritic: 74)
+        #expect(all.shortened == [
+            all, TitleScores(imdb: 8.1, tomatoes: 70, letterboxd: 4.1), TitleScores(imdb: 8.1, tomatoes: 70)])
+        #expect(TitleScores(imdb: 8.1).shortened == [TitleScores(imdb: 8.1)])
+    }
+
+    #if os(tvOS)
+    @Test("the line drops scores instead of running past the page")
+    @MainActor func fits() {
+        let scores = TitleScores(imdb: 8.1, tomatoes: 70, letterboxd: 4.1, metacritic: 74)
+        func width(in room: CGFloat) -> CGFloat {
+            UIHostingController(rootView: TitleDetailsLine(scores: scores, details: ["4K"]))
+                .sizeThatFits(in: CGSize(width: room, height: 100)).width
+        }
+        let all = width(in: 1820), some = width(in: all - 1), few = width(in: some - 1)
+        #expect(all <= 1820 && some < all - 100 && few < some - 100 && few > 150)
+    }
+    #endif
 
     // MARK: Facts and credit lines
 

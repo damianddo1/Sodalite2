@@ -758,7 +758,8 @@ struct SeriesDetailView: View {
             : vm.item.childCount.flatMap { $0 > 0 ? String(localized: "detail.seasonCount \($0)") : nil }
         return TitleHero(
             scores: .resolve(
-                discovery: extras.shownTitle?.item, item: vm.item, external: vm.externalRatings,
+                discovery: extras.shownTitle?.item, title: extras.shownTitle, item: vm.item,
+                external: vm.externalRatings,
                 isWaiting: !extras.hasSettled || vm.isAwaitingExternalRatings,
                 showsCommunity: prefs.showCommunityRating, showsCritics: prefs.showCriticRating
             ),
