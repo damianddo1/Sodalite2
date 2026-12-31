@@ -213,7 +213,7 @@ final class CardCell: UICollectionViewCell {
 
         showsAll(isShowAll)
         if !hasPicture { showGround() }
-        setLifted(isFocused, animated: false)
+        setLifted(isFocused || isHeld, animated: false)
 
         accessibilityLabel = isShowAll
             ? String(localized: "home.showAll")
@@ -335,11 +335,21 @@ final class CardCell: UICollectionViewCell {
     override func prepareForReuse() {
         super.prepareForReuse()
         dropPicture()
+        isHeld = false
         light = .neutral
         ring?.line.tintColor = ringColor
     }
 
     // MARK: - Focus
+
+    /// In a grid the card's place has the focus, and the card shows it.
+    var isHeld = false
+
+    func hold(_ held: Bool) {
+        guard held != isHeld else { return }
+        isHeld = held
+        setLifted(held, animated: true)
+    }
 
     override func didUpdateFocus(in context: UIFocusUpdateContext, with coordinator: UIFocusAnimationCoordinator) {
         super.didUpdateFocus(in: context, with: coordinator)

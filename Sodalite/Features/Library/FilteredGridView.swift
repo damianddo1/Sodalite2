@@ -69,7 +69,8 @@ struct FilteredGridView: View {
     @State private var resolver: AlphabetJumpResolver?
     @State private var railBaseQuery: ItemQuery?
     @State private var jumpTask: Task<Void, Never>?
-    @State private var gridLetter: String?
+    /// Changes with almost every step in the grid, so only the strip reads it.
+    @State private var gridLetter = GridLetter()
     @State private var rejectedLetter: (letter: String, attempt: Int)?
     #if os(tvOS)
     /// A committed jump's title, which the grid takes the focus to.
@@ -119,6 +120,7 @@ struct FilteredGridView: View {
     #if os(tvOS)
     /// The selected poster's glow, drawn behind the grid.
     @State private var stage = ArtworkStage()
+    @Environment(\.appearanceTheme) private var theme
     @Environment(\.shellBarScroll) private var shellBarScroll
     @Environment(\.shellLeadingSlot) private var shellLeadingSlot
     #endif
@@ -308,12 +310,12 @@ struct FilteredGridView: View {
                         .scrollTargetLayout()
                         .onScrollTargetVisibilityChange(idType: Int.self) { ids in
                             guard let top = ids.min(), let item = store.item(at: top) else { return }
-                            gridLetter = AlphabetIndex.letter(for: item.sortName ?? item.name)
+                            gridLetter.value = AlphabetIndex.letter(for: item.sortName ?? item.name)
                         }
                         .onScrollTargetVisibilityChange(idType: String.self) { ids in
                             let visible = Set(ids)
                             guard let item = items.first(where: { visible.contains($0.originKey) }) else { return }
-                            gridLetter = AlphabetIndex.letter(for: item.sortName ?? item.name)
+                            gridLetter.value = AlphabetIndex.letter(for: item.sortName ?? item.name)
                         }
                         #endif
                         .modifier(GridBadgeEnrichment(
@@ -354,9 +356,7 @@ struct FilteredGridView: View {
         }
         // On the grid only, so a detail page pushed from here does not inherit it.
         .environment(\.playMediaItem, PlayMediaItemAction { item, fromBeginning in
-            selectedPlays = true
-            selectedPlaysFromBeginning = fromBeginning
-            selectedItem = item
+            play(item, fromBeginning: fromBeginning)
         })
         .overlay {
             if let userID = sessionUserID {
@@ -450,7 +450,7 @@ struct FilteredGridView: View {
             store.reset()
             storeKey = nil
             jumpTask?.cancel()
-            gridLetter = nil
+            gridLetter.value = nil
             rejectedLetter = nil
             heldLanding = nil
         }
@@ -461,11 +461,11 @@ struct FilteredGridView: View {
         }
         .onChange(of: focusedSlot) { _, slot in
             guard let slot, let item = store.item(at: slot) else { return }
-            gridLetter = AlphabetIndex.letter(for: item.sortName ?? item.name)
+            gridLetter.value = AlphabetIndex.letter(for: item.sortName ?? item.name)
         }
         .onChange(of: focusedItemID) { _, key in
             guard let key, let item = items.first(where: { $0.originKey == key }) else { return }
-            gridLetter = AlphabetIndex.letter(for: item.sortName ?? item.name)
+            gridLetter.value = AlphabetIndex.letter(for: item.sortName ?? item.name)
         }
         .onChange(of: store.firstPage) { _, state in
             guard usesSparseGrid else { return }
@@ -598,34 +598,48 @@ struct FilteredGridView: View {
     #if os(tvOS)
     private func titleGrid(style: MediaCardStyle) -> some View {
         let positions = usesSparseGrid ? store.visibleIndices : []
-        let size = metrics.size(for: style)
-        let scale = dependencies.appearancePreferences.cardScale
+        let base = metrics.size(for: style), scale = dependencies.appearancePreferences.cardScale
+        let size = CGSize(width: base.width * scale, height: base.height * scale)
+        let hasCaption = !MediaCard.captionsInside(style)
+        let maker = RowCardMaker(dependencies: dependencies, userID: appState.activeUser?.id)
+        let policy = dependencies.spoilerPolicy(userID: appState.activeUser?.id)
+        let title = { (position: Int) in usesSparseGrid ? store.item(at: positions[position]) : items[position] }
         return PosterGrid(
             count: usesSparseGrid ? positions.count : items.count,
             columns: max(1, GridScrollGeometry.columns(
                 width: gridGeometry.gridWidth, minimum: columnMinimum, spacing: columnSpacing)),
-            columnSpacing: columnSpacing, rowSpacing: metrics.gridSpacing,
-            cellHeight: gridGeometry.cellHeight, cardWidth: size.width * scale, pictureHeight: size.height * scale,
-            request: focusRequest,
-            item: { usesSparseGrid ? store.item(at: positions[$0]) : items[$0] },
+            columnSpacing: columnSpacing, rowSpacing: metrics.gridSpacing, cardSize: size,
+            look: CardPictures.Style(posterWidth: metrics.posterSize.width, scale: scale, theme: theme),
+            stage: stage, request: focusRequest,
+            card: { position in
+                guard let item = title(position) else { return nil }
+                var card = maker.poster(
+                    item, id: item.originKey, picture: gridImageURL(for: item, style: style), policy: policy, style: style)
+                card.size = size
+                card.hasMenu = true
+                return card
+            },
             onDrawn: { drawn($0, positions: positions) },
             onFocus: { position in
                 focusedPosition = position
                 showLetter()
             },
-            onSelect: open
-        ) { item, isFocused, isPassing in
-            if let item, !isPassing {
-                MediaCard(item: item, imageURL: gridImageURL(for: item, style: style), style: style, isFocused: isFocused)
-            } else {
-                PlaceholderCard(style: style, isFocused: isFocused, title: item?.name)
-            }
-        }
-        // One card, never shown, says how tall they all are.
-        .background(alignment: .topLeading) {
-            PlaceholderCard(style: style, isFocused: false)
-                .hidden()
-                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { gridGeometry.cellHeight = $0 }
+            onSelect: { if let item = title($0) { open(item) } },
+            menu: { _, card in
+                card.item.map { RowCardMenu.menu(for: $0, dependencies, ways: .init(open: open, play: play)) }
+            },
+            play: { card in
+                guard let item = card.item, PlayMediaItemAction.plays(item) else { return nil }
+                return {
+                    // Background music keeps the button it already had.
+                    let music = dependencies.musicPlaybackCoordinator
+                    if music.currentItem != nil { music.togglePlayPause() } else { play(item, fromBeginning: false) }
+                }
+            },
+            hasCaption: hasCaption
+        )
+        .onChange(of: PosterGrid.cellHeight(size, hasCaption: hasCaption), initial: true) { _, height in
+            gridGeometry.cellHeight = height
         }
     }
 
@@ -633,11 +647,11 @@ struct FilteredGridView: View {
     private func showLetter() {
         guard let position = focusedPosition else { return }
         if let item = item(atPosition: position) {
-            gridLetter = AlphabetIndex.letter(for: item.sortName ?? item.name)
+            gridLetter.value = AlphabetIndex.letter(for: item.sortName ?? item.name)
         } else if let letterSlots, store.visibleIndices.indices.contains(position),
                   let letter = AlphabetIndex.letter(
                     atSlot: store.visibleIndices[position], in: letterSlots, descending: sort.descending) {
-            gridLetter = letter
+            gridLetter.value = letter
         }
     }
 
@@ -731,9 +745,9 @@ struct FilteredGridView: View {
     #endif
 
     private var rail: some View {
-        AlphabetRail(
+        GridRail(
+            letter: gridLetter,
             letters: AlphabetIndex.railLetters(descending: sort.descending),
-            highlighted: gridLetter,
             inUse: knownLetters,
             rejected: rejectedLetter,
             onLetter: { jump(to: $0, commit: false) },
@@ -804,7 +818,7 @@ struct FilteredGridView: View {
                 rejectedLetter = (letter, (rejectedLetter?.attempt ?? 0) + 1)
                 return
             }
-            gridLetter = letter
+            gridLetter.value = letter
             if let rowTop = gridGeometry.rowTop(forPosition: position) {
                 scrollPosition.scrollTo(y: max(0, rowTop - Self.jumpTopMargin))
             }
@@ -829,7 +843,7 @@ struct FilteredGridView: View {
         }
         guard let slot = store.visibleIndex(atOrAfter: raw) else { return }
         store.prioritize(slot: slot)
-        gridLetter = letter
+        gridLetter.value = letter
         if let position = store.visibleIndices.firstIndex(of: slot),
            let rowTop = gridGeometry.rowTop(forPosition: position) {
             // The vertical axis alone, so the grid never slides sideways (see GridScrollGeometry).
@@ -921,6 +935,12 @@ struct FilteredGridView: View {
 
     private var gridIsEmpty: Bool {
         usesSparseGrid ? store.visibleIndices.isEmpty : items.isEmpty
+    }
+
+    private func play(_ item: JellyfinItem, fromBeginning: Bool) {
+        selectedPlays = true
+        selectedPlaysFromBeginning = fromBeginning
+        selectedItem = item
     }
 
     private func open(_ item: JellyfinItem) {
@@ -1367,6 +1387,31 @@ struct GridCardButtonStyle: ButtonStyle {
 
 /// Picks the badge-enrichment form: a sparse grid keys on the store's revision and copies its items
 /// only when the task runs, a plain grid keeps the item ids (BRW-209).
+@MainActor @Observable
+private final class GridLetter {
+    /// Told the same letter again, the strip would be drawn again.
+    var value: String? {
+        get { current }
+        set { if newValue != current { current = newValue } }
+    }
+    private var current: String?
+}
+
+private struct GridRail: View {
+    let letter: GridLetter
+    let letters: [String]
+    let inUse: Set<String>?
+    let rejected: (letter: String, attempt: Int)?
+    let onLetter: (String) -> Void
+    let onCommit: (String) -> Void
+
+    var body: some View {
+        AlphabetRail(
+            letters: letters, highlighted: letter.value, inUse: inUse, rejected: rejected,
+            onLetter: onLetter, onCommit: onCommit)
+    }
+}
+
 private struct GridBadgeEnrichment: ViewModifier {
     let sparse: Bool
     let revision: Int
