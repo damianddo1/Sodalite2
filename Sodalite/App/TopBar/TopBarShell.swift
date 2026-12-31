@@ -38,6 +38,7 @@ struct TopBarShell<Content: View>: View {
     @State private var ride = ShellBarRide()
     /// What each page is told. Not observed here, so telling a page something redraws only that page.
     @State private var pages = ShellPages()
+    @State private var dissolve = PageDissolve()
     /// The tab the droplet stands on. The page trails it: every tab passed used to build and cross-fade
     /// its whole page, which is what made quick clicks along the bar stutter.
     @State private var barTab: ShellTab?
@@ -61,6 +62,7 @@ struct TopBarShell<Content: View>: View {
             tabs: tabs, builtTabs: builtTabs, shownTab: selectedTab, pages: pages, ride: ride,
             chromeHidden: $chromeHidden, shellFocus: shellFocus, content: content
         )
+        .overlay { PageDissolveStage(dissolve: dissolve).ignoresSafeArea().accessibilityHidden(true) }
         .focusSectionCompat()
         .overlay(alignment: .top) {
             TopBarEdgeFade(ride: ride, tab: selectedTab)
@@ -147,6 +149,7 @@ struct TopBarShell<Content: View>: View {
 
     private func show(_ tab: ShellTab) {
         pageTask?.cancel()
+        if !pages[tab].isShown { dissolve.begin() }
         builtTabs.insert(tab)
         pages.show(tab)
         pages[tab].isEntered = !focusIsInBar
@@ -186,6 +189,7 @@ struct TopBarShell<Content: View>: View {
                 tabs: tabs, selectedTab: pickedTab, barIsFocused: focusIsInBar, tabIsFocused: tabIsFocused, ride: ride,
                 focus: $focus, onClick: handFocusToPage
             )
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { dissolve.bar = $0 }
             TopBarCorner(barIsFocused: focusIsInBar, reach: reach, focus: $focus)
             .frame(maxWidth: .infinity, alignment: .trailing)
             .padding(.trailing, TopBarMetrics.cornerInset)
@@ -244,11 +248,11 @@ private struct TopBarPages<Content: View>: View {
                     .onPreferenceChange(ShellChromeHiddenKey.self) { hidden in
                         if chromeHidden[tab] != hidden { chromeHidden[tab] = hidden }
                     }
-                    // A kept page stays mounted but leaves the screen and the focus engine. It only
-                    // fades: a page that slides works out the place of every card on it again, every frame.
+                    // A kept page stays mounted but leaves the screen and the focus engine. It does so
+                    // at once, see `PageDissolve`.
                     .opacity(isShown ? 1 : 0)
-                    .animation(isShown ? TopBarMetrics.pageFadeIn : TopBarMetrics.pageFadeOut, value: isShown)
-                    .transition(.opacity.animation(TopBarMetrics.pageFadeIn))
+                    .animation(nil, value: isShown)
+                    .transition(.identity)
                     .allowsHitTesting(isShown)
                     .accessibilityHidden(!isShown)
                     // The shell opens on the content, as it did under the system bar.
