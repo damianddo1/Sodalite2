@@ -159,7 +159,7 @@ struct PhonePickPage: View {
                     Text(verbatim: tile.title)
                         .phoneText(.control)
                         .fontWeight(.semibold)
-                        .lineLimit(2)
+                        .lineLimit(2).minimumScaleFactor(0.6)
                         .multilineTextAlignment(.leading)
                         .shadow(color: .black.opacity(0.6), radius: 4, y: 1)
                         .padding(.horizontal, 11)

@@ -25,7 +25,7 @@ struct PhoneCardRow: View, Equatable {
             Text(verbatim: row.title)
                 .phoneText(.rowTitle)
                 .foregroundStyle(.white)
-                .lineLimit(1)
+                .lineLimit(1).minimumScaleFactor(0.7)
                 .padding(.leading, metrics.margin)
                 .padding(.trailing, metrics.margin + rail)
                 .padding(.top, 22)
