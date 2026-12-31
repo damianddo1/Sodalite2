@@ -148,13 +148,13 @@ struct HomeRowsControllerTests {
             rows: [CardRow(id: "a", title: "A", cards: cards)], metrics: .home(scale: 1, shellPaysLeading: false),
             style: CardPictures.Style(posterWidth: 220, scale: 1, theme: .default))
         page.view.layoutIfNeeded()
-        let scroll = try #require(page.view.subviews.compactMap { $0 as? UIScrollView }.first)
+        let scroll = try #require(page.view.subviews.compactMap { $0 as? FocusPage }.first)
         let row = try #require(scroll.subviews.first?.subviews.compactMap { $0 as? CardRowView }.first)
         #expect(row.frame.minY == CGFloat(728))
         // Its words are on the picture, so nothing is kept free under it.
         #expect(row.cards.frame.height == CGFloat(315))
-        scroll.contentOffset.y = -157 - 250
-        #expect(scroll.contentOffset.y == -157)
+        scroll.contentOffset.y = -250
+        #expect(scroll.contentOffset.y == 0)
     }
 }
 #endif
