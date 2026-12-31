@@ -15,7 +15,7 @@ enum WatchStatusFilter: String, CaseIterable, Hashable {
         }
     }
 
-    var localizedTitle: LocalizedStringKey {
+    var localizedTitle: LocalizedStringResource {
         switch self {
         case .all: "library.filter.all"
         case .unwatched: "library.filter.unwatched"

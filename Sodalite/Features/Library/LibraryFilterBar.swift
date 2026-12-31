@@ -2,8 +2,8 @@
 import SwiftUI
 
 /// The one slim glass bar above a grid (DESIGN.md, "Library"): type, genre, year, length, sort and how
-/// many titles there are. Every control opens the system's own small glass menu beside it, which marks
-/// the current choice and hands the focus back to the bar.
+/// many titles there are. Every control opens a small menu under it, which marks the current choice
+/// and hands the focus back to the bar.
 struct LibraryFilterBar: View {
     /// What the grid holds with nothing picked.
     let baseType: BrowseTab?
@@ -73,28 +73,33 @@ struct LibraryFilterBar: View {
 
     // MARK: - Menus
 
-    private func menu(_ title: Text, isSet: Bool, @ViewBuilder content: () -> some View) -> some View {
-        Menu(content: content) {
+    /// `name` heads the open menu.
+    private func menu(_ title: Text, _ name: String.LocalizationValue, isSet: Bool, items: @escaping () -> [GlassMenu.Item]) -> some View {
+        BarMenu(isSet: isSet) { GlassMenu(title: String(localized: name), groups: [items()]) } label: {
             HStack(spacing: 10) {
                 title
                 Image(systemName: "chevron.down").font(.system(size: 17, weight: .semibold)).opacity(0.6)
             }
         }
-        .menuOrder(.fixed)
-        .buttonStyle(GlassBarButtonStyle(isSet: isSet))
+    }
+
+    /// One choice out of `values`. Nil values are written as `all`.
+    private func choices<Value: Equatable>(
+        _ values: [(String, Value)], current: Value?, choose: @escaping (Value) -> Void
+    ) -> [GlassMenu.Item] {
+        values.map { title, value in
+            GlassMenu.Item(title, icon: .none, isChecked: value == current) { choose(value) }
+        }
     }
 
     private var typeMenu: some View {
-        menu(type == .library ? Text("library.bar.type") : Text(verbatim: type.title), isSet: type != .library) {
-            Picker(selection: Binding(
-                get: { type },
-                set: { selection.choose($0 == baseType ? nil : $0) }
-            )) {
-                Text("library.bar.allTypes").tag(BrowseTab.library)
-                Text(verbatim: BrowseTab.movies.title).tag(BrowseTab.movies)
-                Text(verbatim: BrowseTab.shows.title).tag(BrowseTab.shows)
-            } label: { EmptyView() }
-                .pickerStyle(.inline)
+        menu(
+            type == .library ? Text("library.bar.type") : Text(verbatim: type.title), "library.bar.type", isSet: type != .library
+        ) {
+            choices([
+                (String(localized: "library.bar.allTypes"), BrowseTab.library), (BrowseTab.movies.title, .movies),
+                (BrowseTab.shows.title, .shows),
+            ], current: type) { selection.choose($0 == baseType ? nil : $0) }
         }
     }
 
@@ -107,15 +112,12 @@ struct LibraryFilterBar: View {
         }
         // What is picked is always listed, also before the lists have arrived.
         let genres = facets?.genres ?? picked
-        return menu(title, isSet: !picked.isEmpty) {
-            Picker(selection: Binding(
-                get: { picked.count == 1 ? genres.first { $0.caseInsensitiveCompare(picked[0]) == .orderedSame } : nil },
-                set: { selection.genres = $0.map { [$0] } ?? [] }
-            )) {
-                Text("library.bar.allGenres").tag(String?.none)
-                ForEach(genres, id: \.self) { Text(verbatim: $0).tag(String?.some($0)) }
-            } label: { EmptyView() }
-                .pickerStyle(.inline)
+        return menu(title, "library.bar.genre", isSet: !picked.isEmpty) {
+            choices(
+                [(String(localized: "library.bar.allGenres"), String?.none)] + genres.map { ($0, .some($0)) },
+                current: picked.isEmpty ? .some(nil) : picked.count > 1 ? nil
+                    : genres.first { $0.caseInsensitiveCompare(picked[0]) == .orderedSame }.map { .some($0) }
+            ) { selection.genres = $0.map { [$0] } ?? [] }
         }
     }
 
@@ -128,15 +130,11 @@ struct LibraryFilterBar: View {
             Text("library.bar.year")
         }
         let decades = LibraryFilterSelection.decades(in: (facets?.years ?? []) + Array(selection.years))
-        return menu(title, isSet: !selection.years.isEmpty) {
-            Picker(selection: Binding(
-                get: { selection.decade },
-                set: { selection.years = $0.map(LibraryFilterSelection.years(ofDecade:)) ?? [] }
-            )) {
-                Text("library.bar.anyYear").tag(Int?.none)
-                ForEach(decades, id: \.self) { Text(verbatim: Self.decadeTitle($0)).tag(Int?.some($0)) }
-            } label: { EmptyView() }
-                .pickerStyle(.inline)
+        return menu(title, "library.bar.year", isSet: !selection.years.isEmpty) {
+            choices(
+                [(String(localized: "library.bar.anyYear"), Int?.none)] + decades.map { (Self.decadeTitle($0), .some($0)) },
+                current: selection.years.isEmpty ? .some(nil) : selection.decade.map { .some($0) }
+            ) { selection.years = $0.map(LibraryFilterSelection.years(ofDecade:)) ?? [] }
         }
     }
 
@@ -145,12 +143,15 @@ struct LibraryFilterBar: View {
     }
 
     private var lengthMenu: some View {
-        menu(selection.length.map { Text(verbatim: $0.title) } ?? Text("library.bar.length"), isSet: selection.length != nil) {
-            Picker(selection: $selection.length) {
-                Text("library.bar.anyLength").tag(LibraryLength?.none)
-                ForEach(LibraryLength.allCases, id: \.self) { Text(verbatim: $0.title).tag(LibraryLength?.some($0)) }
-            } label: { EmptyView() }
-                .pickerStyle(.inline)
+        menu(
+            selection.length.map { Text(verbatim: $0.title) } ?? Text("library.bar.length"), "library.bar.length",
+            isSet: selection.length != nil
+        ) {
+            choices(
+                [(String(localized: "library.bar.anyLength"), LibraryLength?.none)]
+                    + LibraryLength.allCases.map { ($0.title, .some($0)) },
+                current: .some(selection.length)
+            ) { selection.length = $0 }
         }
     }
 
@@ -161,16 +162,12 @@ struct LibraryFilterBar: View {
         case 1: Text(verbatim: Self.shortened(picked[0]))
         default: Text(verbatim: "\(Self.shortened(picked[0])) +\(picked.count - 1)")
         }
-        let choices = studios + picked.filter { !studios.contains($0) }
-        return menu(title, isSet: !picked.isEmpty) {
-            Picker(selection: Binding(
-                get: { picked.count == 1 ? picked[0] : nil },
-                set: { selection.studios = $0.map { [$0] } ?? [] }
-            )) {
-                Text("library.bar.allStudios").tag(String?.none)
-                ForEach(choices, id: \.self) { Text(verbatim: $0).tag(String?.some($0)) }
-            } label: { EmptyView() }
-                .pickerStyle(.inline)
+        let names = studios + picked.filter { !studios.contains($0) }
+        return menu(title, "library.bar.studio", isSet: !picked.isEmpty) {
+            choices(
+                [(String(localized: "library.bar.allStudios"), String?.none)] + names.map { ($0, .some($0)) },
+                current: picked.isEmpty ? .some(nil) : picked.count > 1 ? nil : .some(picked[0])
+            ) { selection.studios = $0.map { [$0] } ?? [] }
         }
     }
 
@@ -181,42 +178,35 @@ struct LibraryFilterBar: View {
 
     private var favoritesMenu: some View {
         let isSet = selection.states.contains(.favorites)
-        return menu(Text("library.filter.favorites"), isSet: isSet) {
-            Picker(selection: Binding(
-                get: { isSet },
-                set: { if $0 { selection.states.insert(.favorites) } else { selection.states.remove(.favorites) } }
-            )) {
-                Text("library.bar.allTitles").tag(false)
-                Text("library.bar.favoritesOnly").tag(true)
-            } label: { EmptyView() }
-                .pickerStyle(.inline)
+        return menu(Text("library.filter.favorites"), "library.filter.favorites", isSet: isSet) {
+            choices([
+                (String(localized: "library.bar.allTitles"), false), (String(localized: "library.bar.favoritesOnly"), true),
+            ], current: isSet) {
+                if $0 { selection.states.insert(.favorites) } else { selection.states.remove(.favorites) }
+            }
         }
     }
 
     private func watchMenu(_ watch: Binding<WatchStatusFilter>) -> some View {
         let isSet = watch.wrappedValue != .all
-        return menu(isSet ? Text(watch.wrappedValue.localizedTitle) : Text("library.bar.watched"), isSet: isSet) {
-            Picker(selection: watch) {
-                ForEach(WatchStatusFilter.allCases, id: \.self) { Text($0.localizedTitle).tag($0) }
-            } label: { EmptyView() }
-                .pickerStyle(.inline)
+        return menu(
+            isSet ? Text(watch.wrappedValue.localizedTitle) : Text("library.bar.watched"), "library.bar.watched", isSet: isSet
+        ) {
+            choices(WatchStatusFilter.allCases.map { (String(localized: $0.localizedTitle), $0) }, current: watch.wrappedValue) {
+                watch.wrappedValue = $0
+            }
         }
     }
 
     /// Picking the current order again turns it round, as it did in the sheet this replaces.
     private func sortMenu(_ sort: LibrarySort) -> some View {
-        menu(Text("library.bar.sort \(Self.sortTitle(sort.key))"), isSet: false) {
-            ForEach([LibrarySortKey.title, .dateAdded, .releaseDate, .rating, .runtime], id: \.self) { key in
-                Button { onSort(sort.toggled(to: key)) } label: {
-                    if key == sort.key {
-                        Label {
-                            Text(verbatim: Self.sortTitle(key))
-                            Text(verbatim: key.localizedDirection(descending: sort.descending))
-                        } icon: { Image(systemName: "checkmark") }
-                    } else {
-                        Text(verbatim: Self.sortTitle(key))
-                    }
-                }
+        menu(Text("library.bar.sort \(Self.sortTitle(sort.key))"), "library.sort.title", isSet: false) {
+            [LibrarySortKey.title, .dateAdded, .releaseDate, .rating, .runtime].map { key in
+                let title = Self.sortTitle(key), isCurrent = key == sort.key
+                return GlassMenu.Item(
+                    isCurrent ? "\(title) · \(key.localizedDirection(descending: sort.descending))" : title, icon: .none,
+                    isChecked: isCurrent
+                ) { onSort(sort.toggled(to: key)) }
             }
         }
     }
@@ -233,15 +223,33 @@ struct LibraryFilterBar: View {
 
     /// What the library could already do and the bar has no word of its own for.
     private var moreMenu: some View {
-        Menu {
-            Button(action: onShuffle) { Label("action.shuffle", systemImage: "shuffle") }
-            Button(action: onMore) { Label("library.bar.moreFilters", systemImage: "line.3.horizontal.decrease") }
+        BarMenu(isSet: false) {
+            GlassMenu(title: String(localized: "library.bar.more"), groups: [[
+                .init("action.shuffle", "shuffle", run: onShuffle),
+                .init("library.bar.moreFilters", "line.3.horizontal.decrease", run: onMore),
+            ]])
         } label: {
             Image(systemName: "ellipsis").font(.system(size: 24, weight: .semibold)).frame(height: 32)
         }
-        .menuOrder(.fixed)
-        .buttonStyle(GlassBarButtonStyle())
         .accessibilityLabel(Text("library.bar.more"))
+    }
+}
+
+/// A control of the bar that opens a menu under itself, and stays lit while it is open.
+private struct BarMenu<Label: View>: View {
+    let isSet: Bool
+    let menu: () -> GlassMenu
+    @ViewBuilder let label: Label
+
+    @State private var isOpen = false
+
+    var body: some View {
+        Button {
+            guard let place = HoldMenus.shared.focusedFrame else { return }
+            isOpen = menu().open(at: .under(place)) { isOpen = false }
+        } label: { label }
+            .buttonStyle(GlassBarButtonStyle(isSet: isSet))
+            .environment(\.holdsMenu, isOpen)
     }
 }
 
@@ -250,7 +258,9 @@ struct LibraryFilterBar: View {
 struct GlassBarButtonStyle: ButtonStyle {
     var isSet = false
 
-    @Environment(\.isFocused) private var isFocused
+    @Environment(\.isFocused) private var hasFocus
+    @Environment(\.holdsMenu) private var holdsMenu
+    private var isFocused: Bool { hasFocus || holdsMenu }
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label

@@ -8,6 +8,8 @@ struct GlassMenu {
         enum Icon {
             case symbol(String)
             case picture(AnyView)
+            /// A list of plain choices, whose words start at the edge.
+            case none
         }
 
         let title: String
@@ -37,6 +39,8 @@ struct GlassMenu {
         case below(CGRect)
         /// Standing on it, centred.
         case above(CGRect)
+        /// Hanging from it, left edges in line, and never over it: a long list scrolls.
+        case under(CGRect)
     }
 
     var title: String
@@ -67,7 +71,7 @@ nonisolated enum GlassMenuLayout {
 
     static func frame(_ size: CGSize, at place: GlassMenu.Place, on screen: CGRect) -> CGRect {
         let room = screen.insetBy(dx: margin.width, dy: margin.height)
-        let size = CGSize(width: min(size.width, room.width), height: min(size.height, room.height))
+        var size = CGSize(width: min(size.width, room.width), height: min(size.height, room.height))
         var origin: CGPoint
         switch place {
         case .beside(let card):
@@ -79,6 +83,9 @@ nonisolated enum GlassMenuLayout {
             origin = CGPoint(x: anchor.maxX - size.width, y: anchor.maxY + 24)
         case .above(let anchor):
             origin = CGPoint(x: anchor.midX - size.width / 2, y: anchor.minY - 18 - size.height)
+        case .under(let anchor):
+            size.height = min(size.height, max(room.maxY - anchor.maxY - 18, 200))
+            origin = CGPoint(x: anchor.minX, y: anchor.maxY + 18)
         }
         origin.x = min(max(origin.x, room.minX), room.maxX - size.width)
         origin.y = min(max(origin.y, room.minY), room.maxY - size.height)
@@ -227,9 +234,12 @@ final class GlassMenuController: UIViewController {
               let next = MenuLoop.target(
                 of: wanted, by: step, count: rows.count, sinceMove: RemotePresses.shared.sinceMove)
         else { return }
-        wanted = next
-        setNeedsFocusUpdate()
-        updateFocusIfNeeded()
+        RemotePresses.shared.afterEngine { [weak self] in
+            guard let self, !isLeaving else { return }
+            wanted = next
+            setNeedsFocusUpdate()
+            updateFocusIfNeeded()
+        }
     }
 
     // MARK: - Leaving
@@ -314,6 +324,7 @@ private final class GlassMenuRow: UIView {
         case .picture(let picture):
             icon = UIHostingConfiguration { picture }.margins(.all, 0).makeContentView()
             icon.backgroundColor = .clear
+        case .none: icon = UIView()
         }
         super.init(frame: .zero)
         ground.backgroundColor = UIColor(white: 1, alpha: 0.95)
@@ -345,17 +356,24 @@ private final class GlassMenuRow: UIView {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError() }
 
-    private var iconWidth: CGFloat { if case .picture = item.icon { Self.pictureSide } else { Self.iconSide } }
+    private var iconWidth: CGFloat {
+        switch item.icon {
+        case .picture: Self.pictureSide
+        case .symbol: Self.iconSide
+        case .none: 0
+        }
+    }
+    private var iconGap: CGFloat { iconWidth == 0 ? 0 : 18 }
 
     var fittingWidth: CGFloat {
-        2 * Self.side + iconWidth + 18 + label.intrinsicContentSize.width.rounded(.up) + (item.isChecked ? 50 : 8)
+        2 * Self.side + iconWidth + iconGap + label.intrinsicContentSize.width.rounded(.up) + (item.isChecked ? 50 : 8)
     }
 
     override func layoutSubviews() {
         super.layoutSubviews()
         ground.frame = bounds
         icon.frame = CGRect(x: Self.side, y: (bounds.height - iconWidth) / 2, width: iconWidth, height: iconWidth)
-        let x = icon.frame.maxX + 18, end = bounds.width - Self.side - (item.isChecked ? 46 : 0)
+        let x = icon.frame.maxX + iconGap, end = bounds.width - Self.side - (item.isChecked ? 46 : 0)
         label.frame = CGRect(x: x, y: 0, width: max(0, end - x), height: bounds.height)
         check.frame = CGRect(x: bounds.width - Self.side - 32, y: 0, width: 32, height: bounds.height)
     }

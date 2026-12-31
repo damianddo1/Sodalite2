@@ -92,7 +92,9 @@ final class HoldMenus: NSObject, UIGestureRecognizerDelegate {
         return focused?.offer()
     }
 
-    private var focusedFrame: CGRect? {
+    /// In the window.
+    var focusedFrame: CGRect? {
+        attach()
         guard let window, let item = focusedItem else { return nil }
         if let view = item as? UIView { return view.convert(view.bounds, to: nil) }
         guard let space = item.parentFocusEnvironment?.focusItemContainer?.coordinateSpace else { return nil }

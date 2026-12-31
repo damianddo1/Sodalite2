@@ -44,6 +44,13 @@ final class RemotePresses {
 
     var sinceMove: TimeInterval { Date.now.timeIntervalSince(lastMove) }
 
+    /// Runs `jump` once the focus engine has had this press and led it nowhere. Moved any sooner, the
+    /// focus would be taken one step on from where the jump put it.
+    func afterEngine(_ jump: @escaping () -> Void) {
+        let before = lastMove
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.03) { [self] in if lastMove == before { jump() } }
+    }
+
     /// The one added last is asked first: it is the list on top.
     func add(_ id: UUID, _ listener: Listener) {
         attach()
@@ -92,7 +99,7 @@ private struct LoopsFocus<ID: Hashable>: ViewModifier {
             guard let step = type.step(along: axis), step > 0 || !onlyForward, let focus, let index = ids.firstIndex(of: focus) else { return false }
             if let next = MenuLoop.target(
                 of: index, by: step, count: ids.count, sinceMove: RemotePresses.shared.sinceMove
-            ) { self.focus = ids[next] }
+            ) { RemotePresses.shared.afterEngine { self.focus = ids[next] } }
             return true
         }))
     }
