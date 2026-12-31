@@ -58,15 +58,19 @@ struct MovieDetailView: View {
     @State private var castEntryAimed = false
     /// Gates the isLoading crossfade so it stays inert during the cover's present transition. The viewModel is built lazily in onAppear, so isLoading flips several times (nil->false->true->false) WHILE the fullScreenCover is dissolving in; animating those flips interpolates the content's not-yet-laid-out frame (origin top-left) and reads as an ugly fly-in. Enabled ~0.35s after appear so the later, deliberate slow-server spinner->content fade still animates.
     @State private var didSettleIn = false
-    #if os(tvOS)
+    #if !os(macOS)
     /// Ratings, credits and similar titles from the discovery service, on top of a page that is
     /// complete without them.
     @State private var extras = TitleExtras()
+    @State private var navigateToDiscovery: DiscoveryEntry?
+    #endif
+    #if os(tvOS)
     @State private var isDeep = false
     /// Play has had the focus once.
     @State private var hasOpened = false
     @State private var light = ArtworkLight.neutral
-    @State private var navigateToDiscovery: DiscoveryEntry?
+    #elseif os(iOS)
+    @State private var phoneLight = PhoneTitleLight()
     #endif
 
     let item: JellyfinItem
@@ -120,6 +124,9 @@ struct MovieDetailView: View {
         ZStack {
             // Solid black under the loading state (contentView paints its own backdrop), see SeriesDetailView.
             Color.black.ignoresSafeArea()
+            #if os(iOS)
+            if PhoneLayout.isOn { phoneGround }
+            #endif
 
             if let vm = viewModel, !vm.isLoading {
                 contentView(vm: vm)
@@ -139,7 +146,7 @@ struct MovieDetailView: View {
         .animation(didSettleIn ? .easeInOut(duration: 0.25) : nil, value: viewModel?.isLoading)
         // iPhone portrait respects the safe area so detail content is not clipped under the status
         // bar; the backdrop keeps its own .ignoresSafeArea() to stay full-bleed. tvOS/iPad full-bleed.
-        .ignoresSafeArea(when: !isPhonePortrait)
+        .ignoresSafeArea(when: !isPhonePortrait && !PhoneLayout.isOn)
         .hidesToolbarBackground()
         .downloadRungDialog(target: $downloadTarget)
         .onChange(of: showPlayer) { _, isShowing in
@@ -312,7 +319,7 @@ struct MovieDetailView: View {
             CatalogDetailView(media: media)
                 .detailCoverPush()
         }
-        #if os(tvOS)
+        #if !os(macOS)
         .navigationDestination(item: $navigateToDiscovery) { entry in
             DiscoveryDestination(entry: entry)
                 .detailCoverPush()
@@ -425,9 +432,188 @@ struct MovieDetailView: View {
     private func contentView(vm: DetailViewModel) -> some View {
         #if os(tvOS)
         titlePage(vm: vm)
+        #elseif os(iOS)
+        if PhoneLayout.isOn { phonePage(vm: vm) } else { standardPage(vm: vm) }
         #else
         standardPage(vm: vm)
         #endif
+    }
+
+    #if os(iOS)
+    // MARK: - iPhone page
+
+    private var phoneGround: some View {
+        let shown = viewModel?.item ?? item, images = dependencies.jellyfinImageService
+        return PhoneTitleGround(
+            state: phoneLight,
+            pictures: [images.backdropURL(for: shown, maxWidth: 960), images.backdropURL(for: shown, maxWidth: ImageWidth.fullBleed)]
+                .compactMap { $0 },
+            poster: images.posterURL(for: shown))
+    }
+
+    private func phonePage(vm: DetailViewModel) -> some View {
+        let groups = credits(vm: vm)
+        return PhoneTitlePage(state: phoneLight) { space in
+            phoneHero(vm: vm, groups: groups, space: space)
+        } rows: { space in
+            if !groups.isEmpty {
+                PhoneCastRow(groups: groups, light: phoneLight.light, space: space) { handlePersonTap(CastMember($0)) }
+            }
+            if vm.hasTrailersOrExtras {
+                PhoneExtrasRow(
+                    localTrailers: vm.localTrailers, youTubeTrailers: vm.remoteTrailers, extras: vm.specialFeatures,
+                    backdrop: vm.backdropURL(for: vm.item, maxWidth: 960), space: space,
+                    play: { extraItem = $0; showExtra = true }, playYouTube: { youTubeTrailer = $0 })
+            }
+            if let similar = extras.shownSimilar {
+                PhoneShelfRow(shelf: similar, space: space) { navigateToDiscovery = $0 }
+            } else {
+                if !vm.similarItems.isEmpty {
+                    PhoneLibraryRow(id: "similar", title: Text("detail.similar"), items: vm.similarItems, space: space) {
+                        navigateToItem = $0
+                    }
+                }
+                if !vm.catalogSimilar.isEmpty {
+                    PhoneSeerrRow(id: "catalog", title: Text("search.section.catalog"), items: vm.catalogSimilar, space: space) {
+                        navigateToSeerrRequest = $0
+                    }
+                }
+            }
+        }
+        .loadsTitleExtras(
+            extras, key: DiscoveryKey.make(for: vm.item), isDeep: phoneLight.isPastTitle, isInPeople: false)
+        .onReceive(NotificationCenter.default.publisher(for: .artworkDidChange)) { note in
+            guard note.object as? String == vm.item.id else { return }
+            Task { await vm.refreshArtwork() }
+        }
+    }
+
+    private func phoneHero(vm: DetailViewModel, groups: [CreditGroup], space: PhonePageSpace) -> some View {
+        let sourceID = versionSelection.preferredSourceID(for: vm.item)
+        let size = vm.item.effectiveMediaSource(id: sourceID)?.size.map(TechFacts.formatFileSize)
+        let left = resumeRemaining(vm: vm)
+        return PhoneTitleHero(
+            space: space,
+            poster: vm.posterURL(for: vm.item),
+            symbol: vm.item.type == .movie ? "film" : "play.rectangle",
+            logo: PhoneTitleLogo.url(for: vm.item, dependencies),
+            name: dependencies.spoilerPolicy(userID: appState.activeUser?.id).displayName(of: vm.item),
+            facts: TitleFacts.line(for: vm.item, discovery: extras.shownTitle?.item),
+            eyebrow: vm.item.type == .episode ? vm.item.seriesName.map { episodeSubtitle(vm: vm, seriesName: $0) } : nil,
+            scores: pageScores(vm: vm),
+            details: formatBadgePills(vm: vm) + [size].compactMap { $0 },
+            story: vm.item.overview ?? extras.shownTitle?.item.overview,
+            isStoryHidden: isSynopsisVeiled(vm: vm),
+            reveal: { SpoilerReveal.reveal(vm.item, dependencies: dependencies, appState: appState) },
+            credits: TitleCreditLine.lines(for: groups)
+        ) {
+            PhoneButtonBar(
+                main: PhoneMainButton(
+                    title: Text(playButtonTitle(vm: vm)), symbol: "play.fill", detail: left, shortDetail: left,
+                    progress: playProgressFraction(vm: vm), action: { requestPlay(fromBeginning: false) }),
+                icons: phoneIcons(vm: vm), space: space
+            ) { phoneMore(vm: vm) }
+        }
+    }
+
+    private func phoneIcons(vm: DetailViewModel) -> [PhoneIcon] {
+        var icons: [PhoneIcon] = []
+        if vm.item.type != .episode {
+            let title = appState.cacheIdentity.flatMap { WatchlistTitle(vm.item, serverID: $0.serverID) }
+            icons += [PhoneIcon.watchlist(title, dependencies)].compactMap { $0 }
+            icons.append(.favorite(vm.isFavorite) { Task { await vm.toggleFavorite() } })
+        }
+        icons.append(.watched(vm.isPlayed) { Task { await vm.togglePlayed() } })
+        if let source = versionSelection.resolvedSource(for: vm.item), TrackPickSelection.isOffered(for: source) {
+            icons.append(.tracks { trackChoice = TrackPickerChoice(item: vm.item, source: source, selection: trackPick) })
+        }
+        return icons
+    }
+
+    @ViewBuilder
+    private func phoneMore(vm: DetailViewModel) -> some View {
+        Section {
+            if hasProgress(vm: vm) {
+                Button("contextMenu.playFromBeginning", systemImage: "arrow.counterclockwise") { requestPlay(fromBeginning: true) }
+            }
+            if dependencies.downloadStore.completedItem(vm.item.id) != nil {
+                Button("downloads.action.streamFromServer", systemImage: "network") {
+                    streamFromServer = true
+                    requestPlay(fromBeginning: false)
+                }
+            }
+            if vm.hasTrailer { Button("detail.trailer", systemImage: "play.rectangle") { playTrailer(vm: vm) } }
+            if vm.item.type == .episode, let seriesID = vm.item.seriesId {
+                Button("detail.showSeries", systemImage: "tv") {
+                    navigateToSeries = JellyfinItem(seriesStub: seriesID, name: vm.item.seriesName ?? "")
+                }
+            }
+        }
+        Section {
+            if VersionSelection.isOffered(for: vm.item) || !twins.isEmpty {
+                Button { chooseVersion(vm: vm) } label: {
+                    Label {
+                        Text("detail.version.button")
+                        if let name = versionButtonSubtitle(vm: vm) { Text(verbatim: name) }
+                    } icon: { Image(systemName: "film.stack") }
+                }
+            }
+            Button("detail.fileInfo", systemImage: "info.circle") { isPresentingMoreDetails = true }
+            PhoneDownloadItems(
+                item: vm.item, sourceID: versionSelection.preferredSourceID(for: vm.item), target: $downloadTarget)
+            if vm.item.type == .movie { PhoneTraktItem(item: vm.item) }
+        }
+        PhoneAdminItems(
+            artwork: vm.item, canDelete: canDelete(vm.item) && vm.item.type != .episode,
+            delete: { isPresentingDeleteSheet = true })
+    }
+    #endif
+
+    #if !os(macOS)
+    private func pageScores(vm: DetailViewModel) -> TitleScores {
+        let prefs = dependencies.appearancePreferences
+        return .resolve(
+            discovery: extras.shownTitle?.item, title: extras.shownTitle, item: vm.item,
+            external: vm.externalRatings,
+            isWaiting: !extras.hasSettled || vm.isAwaitingExternalRatings,
+            showsCommunity: prefs.showCommunityRating, showsCritics: prefs.showCriticRating
+        )
+    }
+
+    private func credits(vm: DetailViewModel) -> [CreditGroup] {
+        TitleCredits.groups(
+            crew: extras.shownTitle?.crew ?? [], cast: extras.shownTitle?.cast ?? [], people: vm.item.people ?? [], isSeries: false
+        ) { person in
+            dependencies.jellyfinImageService.personImageURL(
+                personID: person.id, tag: person.primaryImageTag, maxWidth: TitleCredits.photoWidth, serverID: vm.item.serverID
+            )
+        }
+    }
+    #endif
+
+    private func playTrailer(vm: DetailViewModel) {
+        #if !os(tvOS)
+        if let remote = vm.remoteTrailer {
+            youTubeTrailer = remote
+            return
+        }
+        #endif
+        Task {
+            if let trailer = await vm.loadTrailer() {
+                extraItem = trailer
+                showExtra = true
+            }
+        }
+    }
+
+    private func chooseVersion(vm: DetailViewModel) {
+        versionChoice = VersionPickerChoice(
+            item: vm.item,
+            sources: vm.item.selectableMediaSources,
+            selectedID: versionSelection.resolvedSource(for: vm.item)?.id,
+            serverName: session.server?.name,
+            twins: twins
+        )
     }
 
     #if os(tvOS)
@@ -451,16 +637,10 @@ struct MovieDetailView: View {
     }
 
     private func titleHero(vm: DetailViewModel, groups: [CreditGroup]) -> some View {
-        let prefs = dependencies.appearancePreferences
         let sourceID = versionSelection.preferredSourceID(for: vm.item)
         let size = vm.item.effectiveMediaSource(id: sourceID)?.size.map(TechFacts.formatFileSize)
         return TitleHero(
-            scores: .resolve(
-                discovery: extras.shownTitle?.item, title: extras.shownTitle, item: vm.item,
-                external: vm.externalRatings,
-                isWaiting: !extras.hasSettled || vm.isAwaitingExternalRatings,
-                showsCommunity: prefs.showCommunityRating, showsCritics: prefs.showCriticRating
-            ),
+            scores: pageScores(vm: vm),
             details: formatBadgePills(vm: vm) + [size].compactMap { $0 },
             posterURL: vm.posterURL(for: vm.item),
             posterIcon: vm.item.type == .movie ? "film" : "play.rectangle",
@@ -505,17 +685,6 @@ struct MovieDetailView: View {
                 .onFocusMoveUp(active: isFirst) { playButtonFocused = true }
         } else {
             jellyfinSimilarRows(vm: vm, isFirst: isFirst)
-        }
-    }
-
-    private func credits(vm: DetailViewModel) -> [CreditGroup] {
-        TitleCredits.groups(
-            crew: extras.shownTitle?.crew ?? [], cast: extras.shownTitle?.cast ?? [], people: vm.item.people ?? [], isSeries: false
-        ) { person in
-            dependencies.jellyfinImageService.personImageURL(
-                personID: person.id, tag: person.primaryImageTag,
-                maxWidth: Int(CreditCardSize.photo.width * 2), serverID: vm.item.serverID
-            )
         }
     }
     #endif
@@ -898,21 +1067,12 @@ struct MovieDetailView: View {
             // (Sodalite#139). Its label is the part of the version's name the others do not share,
             // since the shared start is what a truncation keeps (Sodalite#172).
             if VersionSelection.isOffered(for: vm.item) || !twins.isEmpty {
-                let sources = vm.item.selectableMediaSources
                 GlassActionButton(
                     title: "detail.version.button",
                     systemImage: "film.stack",
                     subtitle: versionButtonSubtitle(vm: vm),
                     alwaysShowsLabel: VersionSelection.labelStaysOpen,
-                    action: {
-                        versionChoice = VersionPickerChoice(
-                            item: vm.item,
-                            sources: sources,
-                            selectedID: versionSelection.resolvedSource(for: vm.item)?.id,
-                            serverName: session.server?.name,
-                            twins: twins
-                        )
-                    }
+                    action: { chooseVersion(vm: vm) }
                 )
                 .focused($focusedAction, equals: .version)
             }
@@ -947,20 +1107,7 @@ struct MovieDetailView: View {
                 GlassActionButton(
                     title: "detail.trailer",
                     systemImage: "play.rectangle",
-                    action: {
-                        #if !os(tvOS)
-                        if let remote = vm.remoteTrailer {
-                            youTubeTrailer = remote
-                            return
-                        }
-                        #endif
-                        Task {
-                            if let trailer = await vm.loadTrailer() {
-                                extraItem = trailer
-                                showExtra = true
-                            }
-                        }
-                    }
+                    action: { playTrailer(vm: vm) }
                 )
                 .focused($focusedAction, equals: .trailer)
             }

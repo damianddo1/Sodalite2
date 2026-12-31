@@ -12,12 +12,25 @@ struct PhoneGround: View {
     let state: PhoneHomeLight
 
     var body: some View {
+        PhonePicturedGround(
+            art: state.art, light: state.light, height: state.metrics.art, isDimmed: state.lit != nil || !state.isAtBanner)
+    }
+}
+
+/// The ground of Home and of every title's page.
+struct PhonePicturedGround: View {
+    let art: PhoneHomeLight.Art?
+    let light: ArtworkLight
+    let height: CGFloat
+    let isDimmed: Bool
+
+    var body: some View {
         GeometryReader { geometry in
-            let height = min(state.metrics.art, geometry.size.height)
+            let height = min(height, geometry.size.height)
             ZStack(alignment: .top) {
                 Color.Theme.phoneGround
                 ZStack {
-                    if let art = state.art {
+                    if let art {
                         PhoneArt(image: art.image)
                             .id(art.url)
                             .transition(.opacity)
@@ -29,8 +42,8 @@ struct PhoneGround: View {
                 .animation(.easeInOut(duration: 0.5), value: isDimmed)
                 shades.frame(height: height)
                 ZStack {
-                    PhonePools(light: state.light)
-                        .id("\(state.light)")
+                    PhonePools(light: light)
+                        .id("\(light)")
                         .transition(.opacity)
                 }
             }
@@ -39,8 +52,6 @@ struct PhoneGround: View {
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
-
-    private var isDimmed: Bool { state.lit != nil || !state.isAtBanner }
 
     private var shades: some View {
         let ground = Color.Theme.phoneGround

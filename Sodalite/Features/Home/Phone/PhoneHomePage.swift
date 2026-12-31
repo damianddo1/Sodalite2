@@ -76,7 +76,7 @@ struct PhoneHomePage: View, Equatable {
                 }
             }
             .overlay(alignment: .top) {
-                PhoneTopShade(state: state, height: metrics.shape == .short || metrics.shape == .openWide ? 44 : 104)
+                PhoneTopShade(isShown: state.hasLeftTop, metrics: metrics)
             }
         }
         .background { PhoneGround(state: state) }
@@ -156,20 +156,23 @@ private struct PhoneHomeRows: View {
 }
 
 /// Holds the clock and the picture off bright cards once the page is scrolled.
-private struct PhoneTopShade: View {
-    let state: PhoneHomeLight
-    let height: CGFloat
+struct PhoneTopShade: View {
+    let isShown: Bool
+    let metrics: PhoneMetrics
+    /// Where lines of text pass under the clock.
+    var isStrong = false
 
     var body: some View {
         let ground = Color.Theme.phoneGround
         LinearGradient(
             stops: [
-                .init(color: ground.opacity(0.86), location: 0), .init(color: ground.opacity(0.5), location: 0.48),
+                .init(color: ground.opacity(isStrong ? 0.96 : 0.86), location: 0),
+                .init(color: ground.opacity(isStrong ? 0.88 : 0.5), location: 0.48),
                 .init(color: ground.opacity(0), location: 1),
             ], startPoint: .top, endPoint: .bottom)
-            .frame(height: height)
-            .opacity(state.hasLeftTop ? 1 : 0)
-            .animation(.easeInOut(duration: 0.3), value: state.hasLeftTop)
+            .frame(height: metrics.shape == .short || metrics.shape == .openWide ? 44 : 104)
+            .opacity(isShown ? 1 : 0)
+            .animation(.easeInOut(duration: 0.3), value: isShown)
             .ignoresSafeArea()
             .allowsHitTesting(false)
             .accessibilityHidden(true)

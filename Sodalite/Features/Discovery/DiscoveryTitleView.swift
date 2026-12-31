@@ -14,6 +14,8 @@ struct DiscoveryTitleView: View {
     var body: some View {
         #if os(tvOS)
         DiscoveryTitlePage(entry: entry)
+        #elseif os(iOS)
+        if PhoneLayout.isOn { PhoneDiscoveryPage(entry: entry) } else { simplePage }
         #else
         simplePage
         #endif

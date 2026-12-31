@@ -45,13 +45,17 @@ struct CollectionDetailView: View {
     var body: some View {
         Group {
             if let vm = viewModel {
+                #if os(iOS)
+                if PhoneLayout.isOn { phonePage(vm: vm) } else { contentView(vm: vm) }
+                #else
                 contentView(vm: vm)
+                #endif
             } else {
                 NexusLoader(.page)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        .ignoresSafeArea(when: !isPhonePortrait)
+        .ignoresSafeArea(when: !isPhonePortrait && !PhoneLayout.isOn)
         .hidesToolbarBackground()
         .overlay {
             if let userID = sessionUserID {
@@ -123,6 +127,32 @@ struct CollectionDetailView: View {
                 }
             }
         }
+    }
+
+    #if os(iOS)
+    private func phonePage(vm: DetailViewModel) -> some View {
+        PhoneCollectionPage(
+            vm: vm, filter: $memberFilter, play: { play(vm: vm) }, shuffle: { shuffle(vm: vm) }, open: { selectedItem = $0 })
+    }
+    #endif
+
+    private func play(vm: DetailViewModel) {
+        let queue = playableItems(vm: vm)
+        let start = CollectionPlaybackQueue.startIndex(playedFlags: queue.map { vm.isPlayed($0) })
+        guard queue.indices.contains(start) else { return }
+        playItem = queue[start]
+        playQueue = Array(queue[start...])
+        playFromBeginning = false
+        showPlayer = true
+    }
+
+    private func shuffle(vm: DetailViewModel) {
+        let queue = playableItems(vm: vm).shuffled()
+        guard let first = queue.first else { return }
+        playItem = first
+        playQueue = queue
+        playFromBeginning = true
+        showPlayer = true
     }
 
     private func contentView(vm: DetailViewModel) -> some View {
@@ -224,13 +254,7 @@ struct CollectionDetailView: View {
             subtitle: queue.indices.contains(start)
                 ? dependencies.spoilerPolicy(userID: appState.activeUser?.id).displayName(of: queue[start])
                 : nil,
-            action: {
-                guard queue.indices.contains(start) else { return }
-                playItem = queue[start]
-                playQueue = Array(queue[start...])
-                playFromBeginning = false
-                showPlayer = true
-            }
+            action: { play(vm: vm) }
         )
         .focused($playButtonFocused)
     }
@@ -246,14 +270,7 @@ struct CollectionDetailView: View {
         GlassActionButton(
             title: "action.shuffle",
             systemImage: "shuffle",
-            action: {
-                let queue = playableItems(vm: vm).shuffled()
-                guard let first = queue.first else { return }
-                playItem = first
-                playQueue = queue
-                playFromBeginning = true
-                showPlayer = true
-            }
+            action: { shuffle(vm: vm) }
         )
 
         GlassActionButton(

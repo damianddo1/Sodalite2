@@ -186,6 +186,9 @@ struct PhoneLogo: View {
     let url: URL?
     let name: String
     let size: CGFloat
+    /// The name's own size and lines, where they differ from the logo's.
+    var nameSize: CGFloat?
+    var lines = 3
     @State private var failed = false
 
     var body: some View {
@@ -198,8 +201,8 @@ struct PhoneLogo: View {
                 .shadow(color: .black.opacity(0.45), radius: 8, y: 1)
         } placeholder: {
             Text(verbatim: name)
-                .phoneText(.hero(size))
-                .lineLimit(3)
+                .phoneText(.hero(nameSize ?? size))
+                .lineLimit(lines)
                 .minimumScaleFactor(0.6)
                 .fixedSize(horizontal: false, vertical: true)
                 .shadow(color: .black.opacity(0.6), radius: 4.5, y: 1)

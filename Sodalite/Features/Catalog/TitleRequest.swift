@@ -309,3 +309,18 @@ final class TitleRequest {
         return match.map(LibraryLookup.found) ?? .unresolved
     }
 }
+
+extension TitleRequest {
+    /// The line over the story: what stands in the way, or nil.
+    func notice(_ appState: AppState) -> String? {
+        guard appState.isSeerrConnected else { return String(localized: "request.needsSeerr") }
+        if let error = actionError ?? (hasLoaded ? nil : loadError) { return error }
+        switch state {
+        case .failed: return String(localized: "request.failed")
+        case .inLibrary: return RequestState.inLibrary.title
+        case .request where appState.activeSeerrUser?.canRequest(title.key.type) == false:
+            return String(localized: "request.error.notAllowed")
+        default: return nil
+        }
+    }
+}

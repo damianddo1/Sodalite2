@@ -61,7 +61,7 @@ struct PhonePressStyle: ButtonStyle {
     }
 }
 
-private struct PhoneCardMenu: ViewModifier {
+struct PhoneCardMenu: ViewModifier {
     let isOffered: Bool
     let corner: CGFloat
     let menu: () -> GlassMenu?
@@ -268,7 +268,7 @@ private struct PhoneCardFace: View {
     }
 }
 
-private struct PhoneMark: View {
+struct PhoneMark: View {
     let text: String
 
     var body: some View {
@@ -283,7 +283,7 @@ private struct PhoneMark: View {
 }
 
 /// The part of a title that was watched, in white that ends in the title's own color.
-private struct PhoneProgress: View {
+struct PhoneProgress: View {
     let progress: RowCard.Progress
     let pictures: [URL]
     @State private var tone: Color = .white

@@ -98,3 +98,17 @@ enum RequestState: Equatable {
         }
     }
 }
+
+extension RequestState {
+    /// What stands beside a season on the panel. Nothing for one that can simply be asked for.
+    static func word(forSeason status: SeerrMediaStatus?) -> String? {
+        switch status {
+        case nil, .unknown, .deleted: nil
+        case .available: String(localized: "request.season.inLibrary")
+        case .partiallyAvailable: String(localized: "request.season.partly")
+        case .pending: waiting.title
+        case .processing: requested.title
+        case .failed: failed.title
+        }
+    }
+}

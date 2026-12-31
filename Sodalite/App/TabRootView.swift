@@ -626,8 +626,8 @@ struct TabRootView: View {
         // the cover it replaced did. Owned here at the tab root, like the tvOS shells own theirs, rather
         // than by the pushed page: a hide a page applies to itself outlives the page (Sodalite#141),
         // and this one is recomputed from the stack that exists. .visible rather than .automatic,
-        // which is what a stranded hide survives in.
-        .toolbar(hSizeClass == .compact && pushStacks.stack(for: tab).isPushed ? .hidden : .visible, for: .tabBar)
+        // which is what a stranded hide survives in. The iPhone's own pages keep the bar beside them.
+        .toolbar(hSizeClass == .compact && !PhoneLayout.isOn && pushStacks.stack(for: tab).isPushed ? .hidden : .visible, for: .tabBar)
         #endif
         #if !os(tvOS)
         .background {

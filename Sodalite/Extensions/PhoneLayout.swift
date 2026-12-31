@@ -89,6 +89,18 @@ nonisolated struct PhoneMetrics: Equatable, Sendable {
         }
     }
 
+    /// The same measurements for a grid: as many cards side by side as come closest to their drawn size, just
+    /// large or small enough to fill the width.
+    func filling(_ width: CGFloat, isWide: Bool) -> (metrics: PhoneMetrics, columns: Int) {
+        let drawn = isWide ? wide : poster
+        let columns = max(1, Int(((width + spacing) / (drawn.width + spacing)).rounded()))
+        let side = max(1, ((width - spacing * CGFloat(columns - 1)) / CGFloat(columns)).rounded(.down))
+        let card = CGSize(width: side, height: (side * drawn.height / drawn.width).rounded())
+        var metrics = self
+        if isWide { metrics.wide = card } else { metrics.poster = card }
+        return (metrics, columns)
+    }
+
     static let wideCorner: CGFloat = 13
     static let posterCorner: CGFloat = 12
     /// Nothing that can be touched is smaller.

@@ -84990,6 +84990,18 @@
         }
       }
     },
+    "detail.fileInfo" : {
+      "comment" : "Entry of the More menu: what the file is, and the story in full",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "File Info"
+          }
+        }
+      }
+    },
     "detail.markUnwatched" : {
       "comment" : "Mark as unwatched action",
       "extractionState" : "manual",
@@ -85958,6 +85970,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "將整部影集標記為已觀看？"
+          }
+        }
+      }
+    },
+    "detail.more" : {
+      "comment" : "The button behind which a title page on iPhone keeps everything else",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "More"
           }
         }
       }
@@ -90173,6 +90197,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "顯示劇透"
+          }
+        }
+      }
+    },
+    "detail.spoilers" : {
+      "comment" : "Entry of the More menu on a show's page: how much of its unseen episodes is shown",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spoilers"
           }
         }
       }

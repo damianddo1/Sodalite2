@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import SwiftUI
 import Testing
 @testable import Sodalite
 
@@ -30,6 +31,15 @@ struct PhoneMetricsTests {
         let small = PhoneMetrics(size: CGSize(width: 375, height: 667))
         #expect(small.margin + small.wide.width + small.spacing < 375)
         #expect(small.hero < 667 * 0.7)
+    }
+
+    @Test("a grid of posters fills the width with whole cards", arguments: [
+        (CGSize(width: 440, height: 956), 3), (CGSize(width: 393, height: 852), 3), (CGSize(width: 375, height: 812), 3),
+    ])
+    func grid(size: CGSize, columns: Int) {
+        let width = size.width - 40, (metrics, count) = PhoneMetrics(size: size).filling(width, isWide: false)
+        let used = metrics.poster.width * CGFloat(count) + metrics.spacing * CGFloat(count - 1)
+        #expect(count == columns && used <= width && width - used < CGFloat(count))
     }
 
     @Test("open wide, the banner's words end before the fold")
@@ -138,5 +148,90 @@ struct PhoneMarksTests {
         #expect(marks.mark(of: item) == .init(isPlayed: true, isFavorite: true))
         try await Task.sleep(for: .milliseconds(200))
         #expect(marks.mark(of: item) == .init(isFavorite: true))
+    }
+}
+
+@Suite("iPhone title pages")
+struct PhoneTitleLayoutTests {
+    private let closed = CGSize(width: 466, height: 678), wide = CGSize(width: 951, height: 669)
+    private let tall = CGSize(width: 669, height: 951), large = CGSize(width: 440, height: 956)
+
+    @Test("the poster and the words beside it have the drawn sizes")
+    func hero() {
+        let onLarge = PhoneHeroMetrics(size: large, margin: 20, title: "Short")
+        #expect(onLarge.top == 232 && onLarge.poster == CGSize(width: 150, height: 225) && !onLarge.isOpen)
+        let onClosed = PhoneHeroMetrics(size: closed, margin: 20, title: "Short")
+        #expect(onClosed.top == 196 && onClosed.poster == CGSize(width: 104, height: 156))
+        let onWide = PhoneHeroMetrics(size: wide, margin: 30, title: "Short")
+        #expect(onWide.isOpen && onWide.poster == CGSize(width: 366, height: 549))
+        #expect(PhoneHeroMetrics(size: tall, margin: 30, title: "Short").poster == CGSize(width: 234, height: 351))
+    }
+
+    @Test("a very long title is set smaller, in every shape")
+    func longTitle() {
+        let long = String(repeating: "Long ", count: 12)
+        for size in [closed, wide, tall, large] {
+            #expect(PhoneHeroMetrics(size: size, margin: 20, title: long).name
+                < PhoneHeroMetrics(size: size, margin: 20, title: "Short").name)
+        }
+    }
+
+    @Test("open wide, nothing but the picture stands on the fold")
+    func fold() {
+        let half = wide.width / 2
+        let title = PhoneHeroMetrics(size: wide, margin: 30, title: "Short"), person = PhonePersonMetrics(size: wide, margin: 30)
+        #expect(30 + title.poster.width < half - 8 && title.words > half + 8)
+        #expect(30 + person.photo.width < half - 8 && person.words > half + 8)
+        #expect(PhoneSheetMetrics(size: wide).edges.leading > half + 8)
+    }
+
+    @Test("a person's photo is clear of the Back button where that is on the left")
+    func person() {
+        #expect(PhonePersonMetrics(size: tall, margin: 30).top >= 72)
+        #expect(PhonePersonMetrics(size: large, margin: 20).photo == CGSize(width: 166, height: 249))
+    }
+
+    @Test("the request sheet's buttons and edges")
+    func sheet() {
+        #expect(PhoneSheetMetrics(size: closed).button == 41 && PhoneSheetMetrics(size: large).button == 50)
+        #expect(PhoneSheetMetrics(size: tall).edges.leading == 85 && PhoneSheetMetrics(size: large).edges.leading == 8)
+    }
+}
+
+@Suite("iPhone page that is opened, closed or turned")
+struct PhonePageAnchorTests {
+    private let before: [String: CGFloat] = ["seasons": 600, "cast": 1000, "similar": 1500]
+    private let after: [String: CGFloat] = ["seasons": 640, "cast": 960, "similar": 1300]
+
+    @Test("at the top there is nothing to hold on to")
+    func top() {
+        #expect(PhonePageAnchor.section(at: 0, in: before) == nil)
+        #expect(PhonePageAnchor.section(at: 500, in: [:]) == nil)
+    }
+
+    @Test("the row under the top of the screen stays there")
+    func row() throws {
+        let resting = try #require(PhonePageAnchor.section(at: 1100, in: before))
+        #expect(resting.id == "cast" && resting.distance == 100)
+        #expect(PhonePageAnchor.offset(of: resting, in: after) == 1060)
+    }
+
+    @Test("with the title still in view, the first row keeps its distance")
+    func partly() throws {
+        let resting = try #require(PhonePageAnchor.section(at: 200, in: before))
+        #expect(resting.id == "seasons" && resting.distance == -400)
+        #expect(PhonePageAnchor.offset(of: resting, in: after) == 240)
+    }
+
+    @Test("a row's title comes back below the Back button")
+    func bar() throws {
+        let resting = try #require(PhonePageAnchor.section(at: 1000, in: before))
+        #expect(PhonePageAnchor.offset(of: resting, in: after, bar: 60) == 900)
+    }
+
+    @Test("never above the page, and nothing for a row that is gone")
+    func bounds() {
+        #expect(PhonePageAnchor.offset(of: ("seasons", -900), in: after) == 0)
+        #expect(PhonePageAnchor.offset(of: ("gone", 0), in: after) == nil)
     }
 }

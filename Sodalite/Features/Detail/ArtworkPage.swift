@@ -1,4 +1,4 @@
-#if os(tvOS)
+#if !os(macOS)
 import SwiftUI
 
 /// Where Change Artwork is offered, and the way to it.
@@ -6,6 +6,9 @@ import SwiftUI
 enum ArtworkDesk {
     /// Movies and shows of the library, for whom the server lets change them: administrators.
     static func isOffered(for item: JellyfinItem, _ dependencies: DependencyContainer) -> Bool {
+        #if os(iOS)
+        guard PhoneLayout.isOn else { return false }
+        #endif
         guard item.type == .movie || item.type == .series, !item.id.isEmpty,
               let session = dependencies.sessionRegistry.resolve(serverID: item.serverID) else { return false }
         let user = session.isActive ? dependencies.appState?.activeUser : session.user
@@ -22,6 +25,7 @@ enum ArtworkDesk {
         let session = dependencies.sessionRegistry.session(for: item)
         let model = ArtworkModel(
             itemID: item.id, service: ArtworkService(session: session, userID: session.userID, itemID: item.id))
+        #if os(tvOS)
         let theme = dependencies.appearancePreferences.resolvedTheme
         weak var shown: UIViewController?
         let host = UIHostingController(rootView: ArtworkPage(item: item, model: model) {
@@ -37,8 +41,24 @@ enum ArtworkDesk {
         host.modalTransitionStyle = .crossDissolve
         shown = host
         RequestDesk.present(host)
+        #else
+        // A page of its own, so closing it lands exactly where it was opened, also from a hold menu.
+        weak var shown: UIViewController?
+        let host = UIHostingController(rootView: PhoneArtworkPage(item: item, model: model) {
+            shown?.dismiss(animated: true, completion: closed)
+        }
+            .environment(\.appState, appState)
+            .environment(\.dependencies, dependencies)
+            .preferredColorScheme(.dark))
+        host.view.backgroundColor = UIColor(Color.Theme.phoneGround)
+        host.modalPresentationStyle = .fullScreen
+        shown = host
+        RequestDesk.present(host)
+        #endif
     }
 }
+
+#if os(tvOS)
 
 /// The pictures of a title, one kind at a time: what is there now, then what the server's sources offer.
 struct ArtworkPage: View {
@@ -217,7 +237,7 @@ struct ArtworkPage: View {
 
     private var note: some View {
         HStack(spacing: 22) {
-            if let text = noteText {
+            if let text = model.noteText {
                 Text(text)
                 if model.canUndo {
                     Label("artwork.undo", systemImage: "playpause.fill").foregroundStyle(.white.opacity(0.7))
@@ -230,15 +250,19 @@ struct ArtworkPage: View {
         .padding(.vertical, 18)
         .background { Capsule().fill(Color(red: 0.13, green: 0.13, blue: 0.16).opacity(0.97)) }
         .overlay { Capsule().strokeBorder(.white.opacity(0.14), lineWidth: 1) }
-        .opacity(noteText == nil ? 0 : 1)
+        .opacity(model.noteText == nil ? 0 : 1)
         .animation(.easeOut(duration: 0.25), value: model.note)
         .onChange(of: model.note) { _, _ in
-            if let noteText { UIAccessibility.post(notification: .announcement, argument: String(localized: noteText)) }
+            if let text = model.noteText { UIAccessibility.post(notification: .announcement, argument: String(localized: text)) }
         }
     }
+}
+#endif
 
-    private var noteText: LocalizedStringResource? {
-        switch model.note {
+extension ArtworkModel {
+    /// What happened last, in words.
+    var noteText: LocalizedStringResource? {
+        switch note {
         case .changed(let kind): "artwork.changed \(String(localized: kind.title))"
         case .undone(let kind): "artwork.undone \(String(localized: kind.title))"
         case .notAllowed: "artwork.notAllowed"
@@ -259,6 +283,7 @@ extension ArtworkKind {
     }
 }
 
+#if os(tvOS)
 private struct ArtworkTabStyle: ButtonStyle {
     let isSelected: Bool
     @Environment(\.isFocused) private var isFocused
@@ -342,4 +367,5 @@ private struct ArtworkChoiceTile: View {
             ofSize: CGSize(width: width, height: width * image.size.height / image.size.width)) ?? image
     }
 }
+#endif
 #endif
