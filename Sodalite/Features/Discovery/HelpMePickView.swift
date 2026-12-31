@@ -40,11 +40,7 @@ struct HelpMePickView: View {
     private var total: Int { suggestions?.total ?? 0 }
     private var store: DiscoveryStore { dependencies.discoveryStore }
 
-    /// Discover's mood tiles. Without them that question is not asked.
-    private var moods: DiscoveryRow? {
-        store.screenPage(.discover, for: appState.cacheIdentity)?.rows
-            .compactMap(\.row).first { $0.tiles.contains { $0.rowId != nil } }
-    }
+    private var moods: DiscoveryRow? { PickAnswers.moods(on: store.screenPage(.discover, for: appState.cacheIdentity)) }
 
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -193,19 +189,10 @@ struct HelpMePickView: View {
         question("pick.time.title") {
             VStack(alignment: .leading, spacing: 34) {
                 choiceBar("library.bar.length", PickAnswers.Length.allCases, picked: answers.length) {
-                    switch $0 {
-                    case .short: "pick.length.short"
-                    case .medium: "pick.length.medium"
-                    case .long: "pick.length.long"
-                    }
+                    $0.title
                 } onPick: { answers.length = $0 }
                 choiceBar("pick.era", PickAnswers.Era.allCases, picked: answers.era) {
-                    switch $0 {
-                    case .old: "pick.era.old"
-                    case .eightiesNineties: "pick.era.80s90s"
-                    case .twoThousands: "pick.era.2000s"
-                    case .recent: "pick.era.recent"
-                    }
+                    $0.title
                 } onPick: { answers.era = $0 }
                 Button { show(page: 0) } label: { Label("pick.show", systemImage: "sparkles") }
                     .buttonStyle(TitleBarButtonStyle(isPrimary: true))
@@ -316,7 +303,7 @@ struct HelpMePickView: View {
                 .rowTitleStyle()
                 .lineLimit(1)
                 .padding(.top, 22)
-            Text(verbatim: facts(pick.item))
+            Text(verbatim: pick.item.pickFacts(separator: "  ·  "))
                 .cardSubtitleStyle()
                 .foregroundStyle(.white.opacity(0.65))
                 .lineLimit(1)
@@ -341,14 +328,6 @@ struct HelpMePickView: View {
         .focusSection()
     }
 
-    private func facts(_ item: DiscoveryItem) -> String {
-        [item.year.map(String.init), item.runtimeMinutes.map(Self.runtime), item.genres.first]
-            .compactMap(\.self).joined(separator: "  ·  ")
-    }
-
-    private static func runtime(_ minutes: Int) -> String {
-        Duration.seconds(minutes * 60).formatted(.units(allowed: [.hours, .minutes], width: .narrow))
-    }
 }
 
 /// The way into it, on Discover, Movies and Shows.

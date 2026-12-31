@@ -192,9 +192,7 @@ private struct PhoneCardFace: View {
 
     private var person: some View {
         VStack(spacing: 0) {
-            PhonePicture(card: card, size: size)
-                .frame(width: size.width, height: size.height)
-                .clipShape(Circle())
+            picture(PhoneMetrics.posterCorner)
             Text(verbatim: card.title).phoneText(.cardTitle).padding(.top, 8)
             Text(verbatim: card.subtitle.isEmpty ? " " : card.subtitle)
                 .phoneText(.cardDetail).foregroundStyle(.white.opacity(0.68))

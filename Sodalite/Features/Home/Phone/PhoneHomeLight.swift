@@ -212,7 +212,7 @@ extension PhoneMetrics {
     func size(of card: RowCard) -> CGSize {
         switch card.kind {
         case .wide, .tile, .library, .provider: return wide
-        case .person: return CGSize(width: poster.width, height: poster.width)
+        case .person: return poster
         case .poster, .ranked, .showAll:
             guard let own = card.size, own.height > 0 else { return poster }
             let ratio = own.width / own.height

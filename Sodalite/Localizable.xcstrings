@@ -151001,6 +151001,83 @@
         }
       }
     },
+    "pick.phone.detail" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Answer what you like and leave the rest."
+          }
+        }
+      }
+    },
+    "pick.phone.era" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "From When?"
+          }
+        }
+      }
+    },
+    "pick.phone.fewer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Try taking one answer away."
+          }
+        }
+      }
+    },
+    "pick.phone.length" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "How Long?"
+          }
+        }
+      }
+    },
+    "pick.phone.moods" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "One or two"
+          }
+        }
+      }
+    },
+    "pick.phone.one" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "One for You"
+          }
+        }
+      }
+    },
+    "pick.phone.two" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Two for You"
+          }
+        }
+      }
+    },
     "pick.results.title" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -180592,6 +180669,39 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "開始輸入以搜尋"
+          }
+        }
+      }
+    },
+    "search.phone.nothing %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No Results for “%@”"
+          }
+        }
+      }
+    },
+    "search.phone.nothing.hint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Check the spelling, or try an actor, a genre or a mood."
+          }
+        }
+      }
+    },
+    "search.phone.placeholder" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Movies, Shows and People"
           }
         }
       }

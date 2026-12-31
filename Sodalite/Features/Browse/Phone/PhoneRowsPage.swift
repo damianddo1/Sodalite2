@@ -37,11 +37,46 @@ extension PhoneBrowseMetrics {
     }
 }
 
+/// What a page of rows shows and does.
+@MainActor
+struct PhoneRowSet {
+    let rows: [CardRow]
+    /// Moves on when what the library knows about the cards has to be asked for again.
+    let revision: AnyHashable
+    let select: (CardRow, RowCard) -> Void
+    let lookUp: (CardRow) -> Void
+    let menu: (RowCard, CardRow) -> GlassMenu?
+}
+
+struct PhoneRowsSource {
+    /// Another one is another page.
+    let id: AnyHashable?
+    /// Asked for where the rows are drawn, so what they are read from draws them again and nothing else.
+    let rows: @MainActor (DependencyContainer, AppState) -> PhoneRowSet
+}
+
+extension PhoneRowsPage {
+    init(
+        source: CardRowsContents.Source, look: AnyHashable, isInFront: Bool, shared: PhoneSharedPlace? = nil,
+        status: AnyView?, scrolled: @escaping () -> Void = {}, onChoose: @escaping (CardRowsContents.Choice) -> Void,
+        @ViewBuilder top: @escaping (PhonePageSpace, PhoneBrowseMetrics) -> Top
+    ) {
+        let rows = PhoneRowsSource(id: source.id) { dependencies, appState in
+            let contents = CardRowsContents(
+                source: source, dependencies: dependencies, appState: appState, onChoose: onChoose)
+            return PhoneRowSet(
+                rows: contents.rows, revision: contents.pageID, select: contents.select, lookUp: contents.lookUp, menu: contents.menu)
+        }
+        self.init(
+            source: rows, look: look, isInFront: isInFront, shared: shared, status: status, scrolled: scrolled, top: top)
+    }
+}
+
 /// A page of rows on the iPhone: a top of its own, then cards over a ground in the color of the row in the middle.
 ///
 /// Equal while it shows the same: opening a title must not work every card out again.
 struct PhoneRowsPage<Top: View>: View, Equatable {
-    let source: CardRowsContents.Source
+    let source: PhoneRowsSource
     /// What `top` and `status` depend on.
     let look: AnyHashable
     let isInFront: Bool
@@ -49,13 +84,15 @@ struct PhoneRowsPage<Top: View>: View, Equatable {
     var shared: PhoneSharedPlace?
     /// In the rows' place while there are none.
     let status: AnyView?
+    /// The page begins at its top again when this changes.
+    var restart: AnyHashable?
     var scrolled: () -> Void = {}
-    let onChoose: (CardRowsContents.Choice) -> Void
     @ViewBuilder let top: (PhonePageSpace, PhoneBrowseMetrics) -> Top
 
     nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
         MainActor.assumeIsolated {
             lhs.source.id == rhs.source.id && lhs.look == rhs.look && lhs.isInFront == rhs.isInFront
+                && lhs.restart == rhs.restart
         }
     }
 
@@ -69,56 +106,64 @@ struct PhoneRowsPage<Top: View>: View, Equatable {
     var body: some View {
         GeometryReader { geometry in
             let space = PhonePageSpace(geometry), metrics = space.metrics
-            ScrollViewReader { proxy in
-                ScrollView(.vertical, showsIndicators: false) {
-                    VStack(alignment: .leading, spacing: 0) {
-                        top(space, PhoneBrowseMetrics(space))
-                            .padding(.leading, metrics.margin)
-                            .padding(.trailing, metrics.margin + space.rail)
-                        if let status {
-                            status.frame(maxWidth: .infinity, minHeight: max(240, space.size.height * 0.5))
-                                .padding(.trailing, space.rail)
-                        } else {
-                            PhoneSourceRows(source: source, state: state, space: space, onChoose: onChoose)
+            // A tab's first page is made before it has a size, and a scroll view laid out then stays empty.
+            if geometry.size.width > 0 {
+                ScrollViewReader { proxy in
+                    ScrollView(.vertical, showsIndicators: false) {
+                        VStack(alignment: .leading, spacing: 0) {
+                            top(space, PhoneBrowseMetrics(space))
+                                .padding(.leading, metrics.margin)
+                                .padding(.trailing, metrics.margin + space.rail)
+                            if let status {
+                                status.frame(maxWidth: .infinity, minHeight: max(240, space.size.height * 0.5))
+                                    .padding(.trailing, space.rail)
+                            } else {
+                                PhoneSourceRows(source: source, state: state, space: space)
+                            }
                         }
+                        .frame(width: space.size.width, alignment: .leading)
+                        .padding(.bottom, metrics.bottom + space.insets.bottom)
+                        .background(alignment: .topLeading) { PhoneGlowLayer(state: state) }
+                        .coordinateSpace(.named(PhoneHomePage.space))
                     }
-                    .frame(width: space.size.width, alignment: .leading)
-                    .padding(.bottom, metrics.bottom + space.insets.bottom)
-                    .background(alignment: .topLeading) { PhoneGlowLayer(state: state) }
-                    .coordinateSpace(.named(PhoneHomePage.space))
+                    .scrollPosition($position)
+                    // The page draws its own shade, without the system's blur.
+                    .scrollEdgeEffectHidden(true, for: .top)
+                    .ignoresSafeArea()
+                    .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: {
+                        state.scroll(to: $1)
+                    }
+                    .onScrollPhaseChange { old, phase in
+                        if phase == .interacting { mover?.cancel() }
+                        guard phase == .idle, old != .idle else { return }
+                        if state.hasLeftTop { scrolled() }
+                    }
+                    .onChange(of: space.size, initial: true) { old, new in
+                        let place = state.place
+                        state.metrics = metrics
+                        state.screen = new
+                        // Opened, closed or turned: the row that was in the middle stays there.
+                        guard old != new, old.width > 0, let place else { return }
+                        go(to: PhonePagePlace(row: place.row, top: place.top * new.height / max(old.height, 1)), proxy)
+                    }
+                    .onChange(of: isInFront, initial: true) { _, isInFront in
+                        guard isInFront, let shared else { return }
+                        defer { shared.last = state }
+                        guard let last = shared.last, last !== state else { return }
+                        if let place = last.place { go(to: place, proxy) } else { position.scrollTo(edge: .top) }
+                    }
+                    .onChange(of: restart) { _, _ in
+                        guard state.hasLeftTop else { return }
+                        mover?.cancel()
+                        position.scrollTo(edge: .top)
+                    }
+                    .onChange(of: tab?.toTop) { _, _ in
+                        guard isInFront else { return }
+                        withAnimation(.easeInOut(duration: 0.45)) { position.scrollTo(edge: .top) }
+                    }
                 }
-                .scrollPosition($position)
-                // The page draws its own shade, without the system's blur.
-                .scrollEdgeEffectHidden(true, for: .top)
-                .ignoresSafeArea()
-                .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: {
-                    state.scroll(to: $1)
-                }
-                .onScrollPhaseChange { old, phase in
-                    if phase == .interacting { mover?.cancel() }
-                    guard phase == .idle, old != .idle else { return }
-                    if state.hasLeftTop { scrolled() }
-                }
-                .onChange(of: space.size, initial: true) { old, new in
-                    let place = state.place
-                    state.metrics = metrics
-                    state.screen = new
-                    // Opened, closed or turned: the row that was in the middle stays there.
-                    guard old != new, let place else { return }
-                    go(to: PhonePagePlace(row: place.row, top: place.top * new.height / max(old.height, 1)), proxy)
-                }
-                .onChange(of: isInFront, initial: true) { _, isInFront in
-                    guard isInFront, let shared else { return }
-                    defer { shared.last = state }
-                    guard let last = shared.last, last !== state else { return }
-                    if let place = last.place { go(to: place, proxy) } else { position.scrollTo(edge: .top) }
-                }
-                .onChange(of: tab?.toTop) { _, _ in
-                    guard isInFront else { return }
-                    withAnimation(.easeInOut(duration: 0.45)) { position.scrollTo(edge: .top) }
-                }
+                .overlay(alignment: .top) { PhoneTopShade(isShown: state.hasLeftTop, metrics: metrics) }
             }
-            .overlay(alignment: .top) { PhoneTopShade(isShown: state.hasLeftTop, metrics: metrics) }
         }
         .background { if status == nil { PhoneGround(state: state) } else { PhoneLoadingGround() } }
         .foregroundStyle(.white)
@@ -150,19 +195,18 @@ struct PhoneRowsPage<Top: View>: View, Equatable {
 
 /// A view of its own, so that the light never works the rows out again.
 private struct PhoneSourceRows: View {
-    let source: CardRowsContents.Source
+    let source: PhoneRowsSource
     let state: PhoneHomeLight
     let space: PhonePageSpace
-    let onChoose: (CardRowsContents.Choice) -> Void
 
     @Environment(\.appState) private var appState
     @Environment(\.dependencies) private var dependencies
 
     var body: some View {
-        let contents = CardRowsContents(source: source, dependencies: dependencies, appState: appState, onChoose: onChoose)
+        let contents = source.rows(dependencies, appState)
         let rows = contents.rows.filter { !$0.cards.isEmpty }
         let revision = AnyHashable([
-            AnyHashable(dependencies.discoveryStore.libraryRevision), AnyHashable(contents.pageID),
+            AnyHashable(dependencies.discoveryStore.libraryRevision), contents.revision,
         ])
         LazyVStack(alignment: .leading, spacing: 0) {
             ForEach(rows) { row in
@@ -176,7 +220,7 @@ private struct PhoneSourceRows: View {
         .onChange(of: rows.map(\.id)) { _, ids in state.keep(only: Set(ids)) }
     }
 
-    private func menu(_ card: RowCard, _ row: CardRow, _ contents: CardRowsContents) -> GlassMenu? {
+    private func menu(_ card: RowCard, _ row: CardRow, _ contents: PhoneRowSet) -> GlassMenu? {
         if let title = card.request {
             return RequestMenu.menu(for: title, dependencies) { contents.select(row, card) }
         }

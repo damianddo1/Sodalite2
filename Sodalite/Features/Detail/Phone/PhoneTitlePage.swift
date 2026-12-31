@@ -99,11 +99,13 @@ struct PhonePageSpace: Equatable {
     /// What the clock and the bar take on the right of a folding phone.
     var rail: CGFloat { insets.trailing }
 
-    init(_ geometry: GeometryProxy) {
-        insets = geometry.safeAreaInsets
+    init(_ geometry: GeometryProxy) { self.init(inside: geometry.size, insets: geometry.safeAreaInsets) }
+
+    init(inside: CGSize, insets: EdgeInsets) {
+        self.insets = insets
         size = CGSize(
-            width: geometry.size.width + insets.leading + insets.trailing,
-            height: geometry.size.height + insets.top + insets.bottom)
+            width: inside.width + insets.leading + insets.trailing,
+            height: inside.height + insets.top + insets.bottom)
         metrics = PhoneMetrics(size: size).clear(of: insets)
     }
 }

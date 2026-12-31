@@ -37,6 +37,7 @@ struct SearchMergeTests {
 
     @Test("the title that was typed comes first, with accents, case and signs left aside", arguments: [
         ("amelie", "Amélie"), ("wall e", "WALL·E"), ("SPIDER-MAN", "Spider-Man"),
+        ("spiderman", "Spider-Man"), ("walle", "WALL·E"),
     ])
     func exactFirst(query: String, title: String) throws {
         let merged = SearchMerge.library(
