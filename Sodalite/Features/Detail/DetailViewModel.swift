@@ -87,7 +87,7 @@ final class DetailViewModel {
         !localTrailers.isEmpty || !remoteTrailers.isEmpty || !specialFeatures.isEmpty
     }
 
-    /// Season the tab bar currently has selected; the season synopsis box reads its overview.
+    /// Season the tab bar currently has selected.
     var selectedSeason: JellyfinItem? {
         selectedSeasonID.flatMap { id in seasons.first(where: { $0.id == id }) }
     }
@@ -405,6 +405,11 @@ final class DetailViewModel {
     }
 
     /// Re-fetch seasons after a deletion. Unlike loadSeasons(), skips next-up/initial-episode selection: keeps the surviving selected season (else first remaining). Drops the whole episode cache (deleted seasons leave stale entries).
+    /// A picture was changed. The title comes with other tags now, or with a logo it did not have.
+    func refreshArtwork() async {
+        if let detail = try? await itemService.getItemDetail(userID: userID, itemID: item.id), detail.id == item.id { item = detail }
+    }
+
     func refreshSeasons() async {
         guard item.type == .series else { return }
 

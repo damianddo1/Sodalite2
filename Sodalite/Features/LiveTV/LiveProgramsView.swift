@@ -52,7 +52,7 @@ struct LiveProgramsView: View {
     var body: some View {
         Group {
             if model.rows.isEmpty && model.isLoading {
-                ProgressView()
+                NexusLoader(.page)
             } else if model.rows.isEmpty, let err = model.loadError {
                 ContentUnavailableView(
                     "livetv.loadFailed.title",

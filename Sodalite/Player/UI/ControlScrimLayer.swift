@@ -10,12 +10,14 @@ import UIKit
 /// render server and does not care what the main thread is doing.
 struct ControlScrimLayer: UIViewRepresentable {
     let visible: Bool
+    /// The film and episode bar has its title at the bottom, so nothing darkens the top.
+    var isBottomOnly = false
 
     static let fadeInDuration: CFTimeInterval = 0.5
     static let fadeOutDuration: CFTimeInterval = 0.5
 
     func makeUIView(context: Context) -> ControlScrimView {
-        ControlScrimView()
+        ControlScrimView(isBottomOnly: isBottomOnly)
     }
 
     func updateUIView(_ view: ControlScrimView, context: Context) {
@@ -27,14 +29,17 @@ final class ControlScrimView: UIView {
     private let bottom = CAGradientLayer()
     private let top = CAGradientLayer()
     private var visible: Bool?
+    private let isBottomOnly: Bool
 
-    override init(frame: CGRect) {
-        super.init(frame: frame)
+    init(isBottomOnly: Bool) {
+        self.isBottomOnly = isBottomOnly
+        super.init(frame: .zero)
         isUserInteractionEnabled = false
         isAccessibilityElement = false
-        Self.apply(PlayerOverlayView.controlScrimStops, to: bottom)
-        Self.apply(PlayerOverlayView.titleScrimStops, to: top)
+        Self.apply(isBottomOnly ? PlayerOverlayView.barScrimStops : PlayerOverlayView.controlScrimStops, to: bottom)
         layer.addSublayer(bottom)
+        guard !isBottomOnly else { return }
+        Self.apply(PlayerOverlayView.titleScrimStops, to: top)
         layer.addSublayer(top)
     }
 
@@ -46,7 +51,8 @@ final class ControlScrimView: UIView {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         let height = bounds.height
-        let bottomHeight = PlayerOverlayView.controlScrimHeight(playerHeight: height)
+        let bottomHeight = isBottomOnly ? height * PlayerOverlayView.barScrimShare
+            : PlayerOverlayView.controlScrimHeight(playerHeight: height)
         bottom.frame = CGRect(x: 0, y: height - bottomHeight, width: bounds.width, height: bottomHeight)
         top.frame = CGRect(x: 0, y: 0, width: bounds.width,
                            height: PlayerOverlayView.titleScrimHeight(playerHeight: height))
@@ -61,7 +67,11 @@ final class ControlScrimView: UIView {
         let current = layer.presentation()?.opacity ?? layer.opacity
         layer.removeAnimation(forKey: "fade")
         layer.opacity = target
-        guard !isFirst, current != target else { return }
+        if newValue { isHidden = false }
+        guard !isFirst, current != target else {
+            isHidden = !newValue
+            return
+        }
 
         // A reversal mid-fade keeps the same rate instead of restarting the full length.
         let full = newValue ? ControlScrimLayer.fadeInDuration : ControlScrimLayer.fadeOutDuration
@@ -70,7 +80,16 @@ final class ControlScrimView: UIView {
         fade.toValue = target
         fade.duration = full * CFTimeInterval(abs(target - current))
         fade.timingFunction = CAMediaTimingFunction(name: .linear)
+        // Faded out it leaves the screen altogether: a clear layer over the video still costs.
+        CATransaction.begin()
+        CATransaction.setCompletionBlock { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, self.visible == false else { return }
+                self.isHidden = true
+            }
+        }
         layer.add(fade, forKey: "fade")
+        CATransaction.commit()
     }
 
     private static func apply(_ stops: [Gradient.Stop], to gradient: CAGradientLayer) {

@@ -11,23 +11,37 @@ import Foundation
 /// The whole URL including the query is logged on purpose: `Fields=` / `IncludeItemTypes=` is
 /// usually the answer to the question the failure raises, and credentials are stripped on the way
 /// into `LogTap` by `LogRedaction`.
+///
+/// What someone searched for is the exception: it is theirs, and never the answer.
 enum HTTPDiagnostics {
+    private static let searchParameters: Set<String> = ["searchterm", "q", "query"]
+
+    private static func shown(_ url: URL) -> String {
+        guard var parts = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              let items = parts.percentEncodedQueryItems,
+              items.contains(where: { searchParameters.contains($0.name.lowercased()) })
+        else { return url.absoluteString }
+        parts.percentEncodedQueryItems = items.map {
+            searchParameters.contains($0.name.lowercased()) ? URLQueryItem(name: $0.name, value: "hidden") : $0
+        }
+        return parts.string ?? url.path
+    }
 
     /// Server answered, with a status the client rejects.
     static func status(method: String, url: URL, statusCode: Int, body: Data?) -> String {
         let message = APIError.extractErrorMessage(from: body).map { ": \($0)" } ?? ""
-        return "[http] \(method) \(url.absoluteString) -> \(statusCode)\(message)"
+        return "[http] \(method) \(shown(url)) -> \(statusCode)\(message)"
     }
 
     /// Never got an answer (timeout, unreachable host, TLS). Cancellation is not a failure and is
     /// not logged: the home fan-out cancels routinely and would bury everything else.
     static func transport(method: String, url: URL, error: Error) -> String {
-        "[http] \(method) \(url.absoluteString) -> transport: \(describe(error))"
+        "[http] \(method) \(shown(url)) -> transport: \(describe(error))"
     }
 
     /// Answered 2xx, and the body did not fit the type the caller asked for.
     static func decode(method: String, url: URL, type: Any.Type, error: Error) -> String {
-        "[http] \(method) \(url.absoluteString) -> decode \(type): \(describe(error))"
+        "[http] \(method) \(shown(url)) -> decode \(type): \(describe(error))"
     }
 
     /// Stable text for the error.

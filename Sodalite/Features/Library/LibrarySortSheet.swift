@@ -37,6 +37,7 @@ struct LibrarySortSheet: View {
         .background(.thinMaterial)
         #endif
         .onAppear { focusedKey = selection.key }
+        .loopsFocus(LibrarySortKey.allCases, $focusedKey)
         #if os(iOS)
         .presentationDetents([.medium, .large])
         #endif

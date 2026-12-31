@@ -64,10 +64,14 @@ final class DependencyContainer {
     let liveDirectStreamMemory: LiveDirectStreamMemory
     let spoilerRevealMemory: SpoilerRevealMemory
     let spoilerSeriesRules: SpoilerSeriesRules
-    let storeKitService: StoreKitServiceProtocol
     /// Sodalite#79. One store for the whole app so a title enriched in a Home row is already known
     /// when the same title shows up in a grid.
     let posterBadgeStore: PosterBadgeStore
+    /// The rows the discovery service on the home server builds, for Home and Discover.
+    let discoveryStore: DiscoveryStore
+    let watchlist: WatchlistStore
+    /// What was asked for in this session, so that every card and button says so at once.
+    let requestStore = RequestStore()
     /// The active profile's Trakt connection. Lazy because it needs the finished container as its
     /// session store.
     @ObservationIgnored @MainActor lazy var trakt: TraktService = {
@@ -191,7 +195,7 @@ final class DependencyContainer {
 
     /// Attach + start cloud sync. Idempotent.
     func attachCloudSync() {
-        guard cloudSync == nil else { return }
+        guard CloudSyncService.isEntitledForCloudKit, cloudSync == nil else { return }
         let service = CloudSyncService(dependencies: self)
         cloudSync = service
         service.start()
@@ -259,7 +263,6 @@ final class DependencyContainer {
         self.liveDirectStreamMemory = LiveDirectStreamMemory(keychain: keychainService)
         self.spoilerRevealMemory = SpoilerRevealMemory(store: defaults)
         self.spoilerSeriesRules = SpoilerSeriesRules(store: defaults)
-        self.storeKitService = StoreKitService()
         let libraryService = self.jellyfinLibraryService
         self.posterBadgeStore = PosterBadgeStore(
             route: { [weak sessionRegistry] serverID in
@@ -269,6 +272,40 @@ final class DependencyContainer {
             },
             isEnabled: { profileSettings.current.appearance.showPosterBadges }
         )
+        let discoveryJellyfin = self.jellyfinClient
+        let discoveryKeychain = keychainService
+        self.discoveryStore = DiscoveryStore(
+            defaults: defaults,
+            connect: { identity in
+                // The same wait every Jellyfin request takes: no sign-in leaves before the address in
+                // use has proved to be this server's.
+                let address = try await discoveryJellyfin.admittedBaseURL()
+                guard discoveryJellyfin.verifiedAccessToken != nil,
+                      let serverID = try? discoveryKeychain.loadString(for: KeychainKeys.activeServerID),
+                      serverID == identity.serverID,
+                      let userID = try? discoveryKeychain.loadString(for: KeychainKeys.userID(serverID: serverID)),
+                      userID == identity.userID
+                else { throw CancellationError() }
+                return DiscoveryStore.Connection(
+                    jellyfin: address, authorization: discoveryJellyfin.verifiedAuthHeader)
+            },
+            library: { identity, ids in
+                try? await libraryService.getItems(
+                    userID: identity.userID,
+                    query: ItemQuery(
+                        ids: ids, includeItemTypes: [.movie, .series], limit: ids.count,
+                        fields: JellyfinEndpoint.homeRowFields
+                    )
+                ).items
+            }
+        )
+        let discovery = discoveryStore
+        self.watchlist = WatchlistStore(service: discovery) { text in
+            #if os(tvOS)
+            RequestDesk.say(verbatim: text)
+            #endif
+        }
+        discovery.addressChanged = { [weak watchlist] in watchlist?.addressChanged(serverID: $0) }
         // Static=true, so the probe always opens the original file and never a transcode.
         let playbackService = self.jellyfinPlaybackService
         self.hdr10PlusProbeStore = HDR10PlusProbeStore(
@@ -914,6 +951,9 @@ final class DependencyContainer {
         serverActivation.forget(serverID: serverID)
         // Every profile on the box, not just the active one: the whole server is going.
         FilterCache.shared.evict(serverID: serverID)
+        discoveryStore.forgetServer(serverID)
+        watchlist.forgetServer(serverID)
+        RecentSearches.forgetServer(serverID)
         profileSettings.forgetProfiles(onServer: serverID)
 
         let servers = listKnownServers().filter { $0.id != serverID }
@@ -1048,6 +1088,10 @@ final class DependencyContainer {
         // And the entry PIN: the composite id is stable, so a profile signed in again would
         // otherwise come back holding a PIN nobody set for it.
         clearOwnPIN(for: ProfileRef(serverID: serverID, userID: id))
+        // And the rows saved for it, which say what this person may see and has watched.
+        watchlist.forget(CacheIdentity(serverID: serverID, userID: id))
+        discoveryStore.forget(CacheIdentity(serverID: serverID, userID: id))
+        RecentSearches.forget(ProfileKey(serverID: serverID, userID: id))
     }
 
     /// The default-server pin. Rides the server record (Sodalite#45), so both the newly pinned server

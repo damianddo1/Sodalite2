@@ -71,7 +71,7 @@ struct LogExportPanel: View {
                     hasExpired = true
                 }
         } else {
-            ProgressView()
+            NexusLoader(.section)
                 .frame(height: LogExportPanelContent.codeSide)
         }
     }

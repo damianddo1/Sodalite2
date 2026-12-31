@@ -61,8 +61,7 @@ struct LiveTVTabView: View {
     }
 
     private var tint: Color {
-        dependencies.appearancePreferences.effectiveTint(
-            isSupporter: dependencies.storeKitService.isSupporter)
+        dependencies.appearancePreferences.effectiveTint
     }
 
     private var sources: [LiveTVSource] {
@@ -117,7 +116,7 @@ struct LiveTVTabView: View {
                             onGridFocused: releaseChromeFocus
                         )
                     } else {
-                        ProgressView()
+                        NexusLoader(.page)
                     }
                     #elseif os(macOS)
                     // Same list the phone gets, for the same kind of reason: the guide canvas is a
@@ -130,7 +129,7 @@ struct LiveTVTabView: View {
                                         },
                                         isActive: section == .guide)
                     } else {
-                        ProgressView()
+                        NexusLoader(.page)
                     }
                     #else
                     if let guideModel {
@@ -147,7 +146,7 @@ struct LiveTVTabView: View {
                             onGridFocused: releaseChromeFocus
                         )
                     } else {
-                        ProgressView()
+                        NexusLoader(.page)
                     }
                     #endif
                 }

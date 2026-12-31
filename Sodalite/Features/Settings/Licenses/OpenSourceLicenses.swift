@@ -115,6 +115,27 @@ enum OpenSourceLicenses {
             notice: "combine-schedulers, swift-concurrency-extras, xctest-dynamic-overlay. Copyright (c) Point-Free, Inc.",
             textResource: "LicenseText-MIT"
         ),
+        OpenSourceComponent(
+            name: "Inter",
+            licenseName: "OFL-1.1",
+            url: "https://github.com/rsms/inter",
+            notice: "Copyright 2020 The Inter Project Authors (https://github.com/rsms/inter)",
+            textResource: "LicenseText-Inter"
+        ),
+        OpenSourceComponent(
+            name: "Sora",
+            licenseName: "OFL-1.1",
+            url: "https://github.com/sora-xor/sora-font",
+            notice: "Copyright 2019 The Sora Project Authors (https://github.com/sora-xor/sora-font)",
+            textResource: "LicenseText-Sora"
+        ),
+        OpenSourceComponent(
+            name: "Seerr logo",
+            licenseName: "MIT",
+            url: "https://github.com/seerr-team/seerr",
+            notice: "Copyright (c) 2020 sct. The logo stands for the Seerr service it opens; the white version is drawn from the same outlines.",
+            textResource: "LicenseText-Seerr"
+        ),
     ]
 
     static func text(for component: OpenSourceComponent) -> String? {

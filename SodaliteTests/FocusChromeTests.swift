@@ -26,7 +26,11 @@ struct FocusChromeTests {
         // `strokeBorder` strokes inward from the path. The ring is padded out by `outset`, so a
         // stroke of the same width spans exactly that gap and its inner edge meets the content.
         // Changing one without the other leaves either a gap or a stroke lying on the artwork.
+        #if os(tvOS)
+        #expect(MediaFocusRing<RoundedRectangle>.outset == 2)
+        #else
         #expect(MediaFocusRing<RoundedRectangle>.outset == 4)
+        #endif
     }
 
     @Test("the on-panel stroke keeps its own width, and it is not the ring's")
@@ -42,7 +46,11 @@ struct FocusChromeTests {
 
     @Test("every artwork surface rounds at one radius")
     func artworkCorner() {
+        #if os(tvOS)
+        #expect(ArtworkCorner.radius == 16)
+        #else
         #expect(ArtworkCorner.radius == 12)
+        #endif
     }
 
     /// Why there is one value and not two. The library tile and the Continue Watching still are the

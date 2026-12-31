@@ -18,14 +18,9 @@ struct BackgroundPickerView: View {
     @Environment(\.appearanceTheme) private var theme
     @Environment(\.dependencies) private var dependencies
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
-    @State private var showSupport = false
 
     private var preferences: AppearancePreferences {
         dependencies.appearancePreferences
-    }
-
-    private var isSupporter: Bool {
-        dependencies.storeKitService.isSupporter
     }
 
     private var columns: [GridItem] {
@@ -61,9 +56,10 @@ struct BackgroundPickerView: View {
                 ) {
                     ForEach(BackgroundStyle.allCases) { style in
                         FocusableCard(
-                            action: { select(style) },
+                            action: { preferences.backgroundStyle = style },
                             highlightsOnPress: true,
-                            exposesButtonSemantics: true
+                            exposesButtonSemantics: true,
+                            castsLiveShadow: true
                         ) { focused in
                             BackgroundStyleTile(
                                 style: style,
@@ -79,33 +75,6 @@ struct BackgroundPickerView: View {
             .screenContentInset()
         }
         .hidesNavigationBarChrome()
-        .navigationDestination(isPresented: $showSupport) {
-            SupportDevelopmentView()
-                .hidesShellTabBar()
-                .themedNavigationDestination()
-        }
-    }
-
-    private func select(_ style: BackgroundStyle) {
-        if style.tier == .supporter && !isSupporter {
-            requestSupportAccess()
-        } else {
-            preferences.backgroundStyle = style
-        }
-    }
-
-    private func requestSupportAccess() {
-        guard dependencies.parentalGateRequiredForSessionAction() else {
-            showSupport = true
-            return
-        }
-
-        Task {
-            guard await dependencies.parentalGate.challenge(
-                reason: .openParentalSettings
-            ) else { return }
-            showSupport = true
-        }
     }
 }
 
@@ -120,7 +89,7 @@ private struct BackgroundStyleTile: View {
         VStack(alignment: .leading, spacing: 12) {
             AppBackgroundView(
                 theme: ResolvedAppearanceTheme(accent: accent, background: style),
-                mode: focused && style.tier == .supporter ? .preview : .static
+                mode: focused && style.isAnimated ? .preview : .static
             )
             .aspectRatio(
                 BackgroundPickerLayout.previewAspectRatio,
@@ -139,26 +108,10 @@ private struct BackgroundStyleTile: View {
 
                 Spacer(minLength: 0)
 
-                HStack(spacing: 10) {
-                    if style.tier == .supporter {
-                        Image(systemName: "crown.fill")
-                            .foregroundStyle(.secondary)
-                            .accessibilityHidden(true)
-                    } else {
-                        Text(String(
-                            localized: "appearance.free",
-                            defaultValue: "Free"
-                        ))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    }
-
-                    Spacer()
-
-                    if selected {
-                        Image(systemName: "checkmark")
-                            .foregroundStyle(.tint)
-                    }
+                if selected {
+                    Image(systemName: "checkmark")
+                        .foregroundStyle(.tint)
+                        .frame(maxWidth: .infinity, alignment: .trailing)
                 }
             }
             .frame(
@@ -181,21 +134,6 @@ private struct BackgroundStyleTile: View {
     }
 
     private var accessibilityValue: String {
-        let selectedLabel = String(
-            localized: "appearance.selected",
-            defaultValue: "Selected"
-        )
-        let supporterLabel = String(
-            localized: "settings.appearance.locked.title",
-            defaultValue: "Part of the Supporter Pack"
-        )
-        let freeLabel = String(
-            localized: "appearance.free",
-            defaultValue: "Free"
-        )
-        let tierLabel = style.tier == .supporter ? supporterLabel : freeLabel
-        return [selected ? selectedLabel : nil, tierLabel]
-            .compactMap { $0 }
-            .joined(separator: ", ")
+        selected ? String(localized: "appearance.selected", defaultValue: "Selected") : ""
     }
 }

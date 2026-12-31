@@ -733,7 +733,7 @@ struct StatsOverlayView: View {
         return "\(bps / 1000) Kbps"
     }
 
-    private static func formatFileSize(_ bytes: Int64) -> String {
+    static func formatFileSize(_ bytes: Int64) -> String {
         let gb = Double(bytes) / 1_073_741_824
         if gb >= 1 { return String(format: "%.1f GB", gb) }
         return String(format: "%.0f MB", Double(bytes) / 1_048_576)

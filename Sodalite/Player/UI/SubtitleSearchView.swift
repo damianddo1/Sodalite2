@@ -98,7 +98,7 @@ struct SubtitleSearchView: View {
     private var content: some View {
         switch viewModel.subtitleSearchState {
         case .idle, .loading:
-            centered { ProgressView() }
+            centered { NexusLoader(.section) }
         case .empty:
             centered {
                 VStack(spacing: 8) {
@@ -141,7 +141,7 @@ struct SubtitleSearchView: View {
         case .downloading:
             centered {
                 VStack(spacing: 16) {
-                    ProgressView()
+                    NexusLoader(.section)
                     Text("player.subtitle.search.downloading").foregroundStyle(.secondary)
                 }
             }

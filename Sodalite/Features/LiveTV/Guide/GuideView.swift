@@ -131,7 +131,7 @@ struct GuideView: View {
             } else {
                 // Still fetching. isLoadingChannels is not the test: it stays false while the
                 // guide-info request runs ahead of the first channel page.
-                ProgressView()
+                NexusLoader(.page)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         } else {

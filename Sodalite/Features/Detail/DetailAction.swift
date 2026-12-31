@@ -14,11 +14,16 @@ import Foundation
 /// out of the engine with `.disabled` while focus is not in the row, and this is how the page knows.
 enum DetailAction: Hashable {
     case play
+    /// On a page with nothing to play, so the remote's Back has something to leave from.
+    case back
+    /// The story above the buttons, which opens in full.
+    case story
     case version
     case tracks
     case shuffle
     case replay
     case trailer
+    case watchlist
     case favorite
     case watched
     case rating
@@ -27,5 +32,16 @@ enum DetailAction: Hashable {
     case goToShow
     case request
     case moreDetails
+    case artwork
     case delete
+
+    /// Apple TV keeps the row to what is pressed often. The story above it opens in full by itself, an
+    /// episode is opened from its own card, and the card's menu rates it.
+    static var showsExtrasOnTitles: Bool {
+        #if os(tvOS)
+        false
+        #else
+        true
+        #endif
+    }
 }

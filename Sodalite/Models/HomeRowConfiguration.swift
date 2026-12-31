@@ -3,6 +3,8 @@ import SwiftUI
 enum HomeRowType: String, Codable, Sendable, CaseIterable, Identifiable {
     // Declaration order = default display order for fresh installs / Reset (defaultConfig uses allCases.enumerated()); existing users keep their saved order.
     case continueWatching
+    /// The viewer's own list at the discovery service (Apple TV). Renders nothing while it is empty.
+    case watchlist
     case nextUp
     /// Announced episodes of the shows the profile is caught up on (Sodalite#198). Off by default:
     /// it needs a metadata plugin that lists unaired episodes, or Seerr.
@@ -40,7 +42,7 @@ enum HomeRowType: String, Codable, Sendable, CaseIterable, Identifiable {
         // saves the rest a trip through Customize Home (mikepaggi, Sodalite#73).
         case .continueWatching, .nextUp, .myMedia, .favorites, .favoriteEpisodes, .latestMovies,
              .latestShows, .discoverProviders, .genres, .collections, .playlists,
-             .traktWatchlist, .traktLists:
+             .traktWatchlist, .traktLists, .watchlist:
             true
         default:
             false
@@ -81,7 +83,7 @@ enum HomeRowType: String, Codable, Sendable, CaseIterable, Identifiable {
     /// Built from the Trakt snapshot by `TraktHomeRows`, never by the Jellyfin fan-out.
     var isTraktRow: Bool { self == .traktWatchlist || self == .traktLists }
 
-    var localizedTitle: LocalizedStringKey {
+    var localizedTitle: LocalizedStringResource {
         switch self {
         case .continueWatching: "home.continueWatching"
         case .nextUp: "home.nextUp"
@@ -103,6 +105,7 @@ enum HomeRowType: String, Codable, Sendable, CaseIterable, Identifiable {
         case .discoverProviders: "home.discoverProviders"
         case .traktWatchlist: "home.traktWatchlist"
         case .traktLists: "home.traktLists"
+        case .watchlist: "watchlist.title"
         case .myMedia: "home.myMedia"
         case .libraryLatest: "home.latestMovies"
         }
@@ -130,6 +133,7 @@ enum HomeRowType: String, Codable, Sendable, CaseIterable, Identifiable {
         case .discoverProviders: "tv.badge.wifi"
         case .traktWatchlist: "bookmark"
         case .traktLists: "list.bullet.rectangle"
+        case .watchlist: "bookmark"
         case .myMedia: "rectangle.grid.2x2"
         case .libraryLatest: "film"
         }
@@ -256,6 +260,7 @@ extension HomeRowConfig {
         }
 
         // Append rows for libraries not yet represented, disabled by default (opt-in via Customize).
+        result = addingWatchlist(to: result)
         var nextOrder = (result.map(\.sortOrder).max() ?? -1) + 1
         // Track appended ids: duplicate library ids would yield colliding composite ids and break SwiftUI Identifiable/ForEach.
         var knownIDs = Set(result.compactMap { $0.type == .libraryLatest ? $0.libraryID : nil })
@@ -302,6 +307,19 @@ extension HomeRowConfig {
            result.contains(where: { $0.type == .libraryLatest && $0.collectionType == "boxsets" }) {
             return applyingSplitDefault(result, only: ["boxsets"])
         }
+        return result
+    }
+
+    /// A saved layout from before there was a Watchlist gets it directly after Recently Added, or after
+    /// Continue Watching where that row is off. The other rows keep their order.
+    static func addingWatchlist(to configs: [HomeRowConfig]) -> [HomeRowConfig] {
+        guard !configs.contains(where: { $0.type == .watchlist }) else { return configs }
+        let anchor = configs.first { $0.type == .recentlyAdded && $0.isEnabled }
+            ?? configs.first { $0.type == .continueWatching }
+        let place = (anchor?.sortOrder ?? -1) + 1
+        var result = configs
+        for index in result.indices where result[index].sortOrder >= place { result[index].sortOrder += 1 }
+        result.append(HomeRowConfig(type: .watchlist, isEnabled: HomeRowType.watchlist.defaultEnabled, sortOrder: place))
         return result
     }
 

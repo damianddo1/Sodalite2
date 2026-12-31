@@ -16,5 +16,5 @@ struct SodaliteShortcutsProvider: AppShortcutsProvider {
         )
     }
 
-    static let shortcutTileColor: ShortcutTileColor = .teal
+    static let shortcutTileColor: ShortcutTileColor = .orange
 }

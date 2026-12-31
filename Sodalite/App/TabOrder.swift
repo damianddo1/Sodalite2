@@ -12,8 +12,13 @@ enum TabOrder {
         switch tab {
         case .app(let app): key(for: app)
         case .library(let pin): "library:\(pin.originKey)"
+        case .browse(let browse): "browse:\(browse.rawValue)"
+        case .discover: "discover"
         }
     }
+
+    /// The Apple TV bar's own tabs, which are not `AppTab`s.
+    static let barTabKeys = Set((BrowseTab.allCases.map(ShellTab.browse) + [.discover]).compactMap { key(for: $0) })
 
     static func key(for tab: AppTab) -> String? {
         switch tab {

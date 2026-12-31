@@ -55,6 +55,13 @@ nonisolated enum ImageWidth {
     /// 2:3 image in a 16:9 slot is scaled by the slot's WIDTH.
     static let wideCard = 960
 
+    /// Continue Watching and Next Up at their Medium (460pt) and Large (540pt) size on Apple TV, with
+    /// room for the lift of the selected card. Small draws what `wideCard` covers. These two rows do
+    /// move with a setting: one ceiling for all three would keep a third more in memory for a size
+    /// most viewers never pick.
+    static let wideCardMedium = 1024
+    static let wideCardLarge = 1280
+
     /// The music cover where it is the subject: Now Playing (440pt on tvOS), the album header, and
     /// the artwork handed to `MPNowPlayingInfoCenter`. Now Playing's blurred background asks for this
     /// too, so the screen pulls one image instead of two; at a blur radius of 80 the source

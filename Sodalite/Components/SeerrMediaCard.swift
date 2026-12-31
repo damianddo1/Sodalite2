@@ -23,10 +23,12 @@ struct SeerrMediaCard: View {
         .frame(width: cardWidth)
     }
 
+    private var imageURL: URL? {
+        posterURL ?? SeerrImageURL.poster(path: media.posterPath, size: .covering(ImageWidth.card))
+    }
+
     private var posterImage: some View {
-        AsyncCachedImage(
-            url: posterURL ?? SeerrImageURL.poster(path: media.posterPath, size: .covering(ImageWidth.card))
-        ) { image in
+        AsyncCachedImage(url: imageURL) { image in
             image
                 .resizable()
                 .aspectRatio(contentMode: .fill)
@@ -34,7 +36,7 @@ struct SeerrMediaCard: View {
             ZStack {
                 Rectangle()
                     .fill(Color.Theme.surface)
-                Image(systemName: iconForType)
+                Image(systemName: media.symbol)
                     .font(.system(size: 40))
                     .foregroundStyle(.tertiary)
             }
@@ -46,7 +48,7 @@ struct SeerrMediaCard: View {
         // covers the neighbour drawn before it (discussion #98).
         .contentShape(RoundedRectangle(cornerRadius: ArtworkCorner.radius))
         .overlay(alignment: .topTrailing) {
-            if let status = media.mediaInfo?.displayStatus, status != .unknown {
+            if let status = RequestTitle(media).flatMap(dependencies.requestStore.status(of:)), status != .unknown {
                 SeerrStatusBadge(status: status, compact: true)
                     .padding(8)
             }
@@ -57,24 +59,28 @@ struct SeerrMediaCard: View {
                 isFocused: isFocused
             )
         )
+        .artworkLight(ArtworkSource(imageURL), isFocused: isFocused)
     }
 
     private var itemInfo: some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(media.displayTitle)
-                .font(.caption)
+                .cardTitleStyle()
                 .lineLimit(1)
 
             if let year = media.displayYear {
                 Text(year)
-                    .font(.caption2)
+                    .cardSubtitleStyle()
                     .foregroundStyle(.secondary)
             }
         }
     }
+}
 
-    private var iconForType: String {
-        switch media.mediaType {
+extension SeerrMedia {
+    /// In the poster's place where it has none.
+    var symbol: String {
+        switch mediaType {
         case .movie: "film"
         case .tv: "tv"
         case .person, .unknown: "person"

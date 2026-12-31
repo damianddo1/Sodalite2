@@ -4,6 +4,8 @@ import SwiftUI
 struct PlaceholderCard: View {
     let style: MediaCardStyle
     let isFocused: Bool
+    /// Known already, for a card that is only being flown past.
+    var title: String?
 
     @Environment(\.dependencies) private var dependencies
     @Environment(\.horizontalSizeClass) private var hSizeClass
@@ -20,9 +22,11 @@ struct PlaceholderCard: View {
                 .fill(Color.Theme.surface)
                 .frame(width: size.width, height: size.height)
                 .overlay(MediaFocusRing(cornerRadius: ArtworkCorner.radius, isFocused: isFocused))
-            VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: " ").font(.caption)
-                Text(verbatim: " ").font(.caption2)
+            if !MediaCard.captionsInside(style) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(verbatim: title ?? " ").font(.caption).lineLimit(1)
+                    Text(verbatim: " ").font(.caption2)
+                }
             }
         }
         .frame(width: size.width)

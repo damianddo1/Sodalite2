@@ -63,7 +63,7 @@ private struct MacAboutView: View {
                 .frame(width: 128, height: 128)
                 .accessibilityHidden(true)
 
-            Text(verbatim: "Sodalite")
+            Text(verbatim: "Nexus")
                 .font(.system(size: 30, weight: .bold, design: .rounded))
                 .padding(.top, 8)
 
@@ -96,7 +96,7 @@ private struct MacAboutView: View {
                 .padding(.vertical, 18)
 
             VStack(spacing: 6) {
-                Text(verbatim: "© 2026 Vincent Herbst · GPL-3.0")
+                Text(verbatim: "Based on Sodalite · © 2026 Vincent Herbst · GPL-3.0")
                 // Required by TMDB's API terms wherever their data or imagery is displayed.
                 Text("settings.about.tmdbAttribution")
             }

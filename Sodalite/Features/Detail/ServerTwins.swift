@@ -72,7 +72,9 @@ enum ServerTwins {
                 group.addTask {
                     let detail = await Deadline.race(deadline) { () -> JellyfinItem? in
                         var hit: JellyfinItem?
-                        for term in terms where hit == nil {
+                        for term in terms {
+                            // Pattern match, not `hit == nil`: Xcode 26 picks the main-actor Equatable for that.
+                            if case .some = hit { break }
                             hit = try? await source.itemService.findByProviderIDs(
                                 userID: source.userID, tmdbID: tmdb, tvdbID: tvdb, imdbID: imdb,
                                 includeItemTypes: [type], searchTerm: term

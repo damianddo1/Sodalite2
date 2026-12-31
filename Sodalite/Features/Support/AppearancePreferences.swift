@@ -2,7 +2,7 @@ import Foundation
 import Observation
 import SwiftUI
 
-/// Supporter-gated cosmetics preserve stored values across refund and repurchase.
+/// What a profile chose for how the app looks. Every accent and background is open to everyone.
 @Observable
 @MainActor
 final class AppearancePreferences {
@@ -27,6 +27,47 @@ final class AppearancePreferences {
                 String(localized: "settings.appearance.cwImage.backdrop", defaultValue: "Backdrop")
             case .thumb:
                 String(localized: "settings.appearance.cwImage.thumb", defaultValue: "Thumb")
+            }
+        }
+    }
+
+    // MARK: - Continue Watching size
+
+    /// How wide the Continue Watching and Next Up cards are on Apple TV. A size of its own, so the
+    /// larger-cards switch leaves these two rows alone.
+    enum ContinueWatchingSize: String, CaseIterable, Identifiable, Sendable {
+        case small
+        case medium
+        case large
+
+        var id: String { rawValue }
+
+        var cardSize: CGSize {
+            switch self {
+            case .small: LayoutMetrics.tv.landscapeSize
+            case .medium: CGSize(width: 460, height: 259)
+            case .large: CGSize(width: 540, height: 304)
+            }
+        }
+
+        /// Pixels to ask the server for: two per point, and the lift of the selected card on top.
+        var imageWidth: Int {
+            switch self {
+            case .small: ImageWidth.wideCard
+            case .medium: ImageWidth.wideCardMedium
+            case .large: ImageWidth.wideCardLarge
+            }
+        }
+
+        /// Literal keys/defaults so `String(localized:defaultValue:)` compile-time-literal requirement holds.
+        var title: String {
+            switch self {
+            case .small:
+                String(localized: "settings.playback.subtitle.size.small", defaultValue: "Small")
+            case .medium:
+                String(localized: "settings.playback.subtitle.size.medium", defaultValue: "Medium")
+            case .large:
+                String(localized: "settings.playback.subtitle.size.large", defaultValue: "Large")
             }
         }
     }
@@ -80,9 +121,12 @@ final class AppearancePreferences {
 
     private enum Keys {
         static let accentChoice = "appearance.accentChoice"
+        /// Set once System Blue has been read as the old default and turned into Nexus Orange here.
+        static let nexusOrangeAdopted = "appearance.nexusOrangeAdopted"
         static let backgroundStyle = "appearance.backgroundStyle"
         static let showContentLogos = "appearance.showContentLogos"
         static let continueWatchingImage = "appearance.continueWatchingImage"
+        static let continueWatchingSize = "appearance.continueWatchingSize"
         static let uprightArtwork = "appearance.uprightArtwork"
         static let largeCards = "appearance.largeCards"
         static let nowPlayingUsesSeriesPoster = "appearance.nowPlayingUsesSeriesPoster"
@@ -125,6 +169,10 @@ final class AppearancePreferences {
 
     var continueWatchingImage: ContinueWatchingImage {
         didSet { store.set(continueWatchingImage.rawValue, forKey: Keys.continueWatchingImage) }
+    }
+
+    var continueWatchingSize: ContinueWatchingSize {
+        didSet { store.set(continueWatchingSize.rawValue, forKey: Keys.continueWatchingSize) }
     }
 
     var uprightArtwork: UprightArtwork {
@@ -278,7 +326,33 @@ final class AppearancePreferences {
     /// over the keyspace rather than stored, because it is not a setting this build can change.
     var hiddenTabsFromNewerBuilds: [String] {
         get { (store.array(forKey: Keys.hiddenTabsFromNewerBuilds) as? [String]) ?? [] }
-        set { store.set(newValue.isEmpty ? nil : newValue.sorted(), forKey: Keys.hiddenTabsFromNewerBuilds) }
+        set {
+            withMutation(keyPath: \.hiddenBarTabs) {
+                store.set(newValue.isEmpty ? nil : newValue.sorted(), forKey: Keys.hiddenTabsFromNewerBuilds)
+            }
+        }
+    }
+
+    /// The bar's own tabs (Library, Movies, Shows, Discover) that are switched off, by `TabOrder`
+    /// key. They are not `AppTab`s, so they live among the names that set does not know: the store
+    /// and the synced record already carry those unchanged.
+    var hiddenBarTabs: Set<String> {
+        access(keyPath: \.hiddenBarTabs)
+        return Set(hiddenTabsFromNewerBuilds).intersection(TabOrder.barTabKeys)
+    }
+
+    func setHiddenBarTabs(_ keys: Set<String>) {
+        guard keys != hiddenBarTabs else { return }
+        hiddenTabsFromNewerBuilds = hiddenTabsFromNewerBuilds.filter { !TabOrder.barTabKeys.contains($0) }
+            + keys.intersection(TabOrder.barTabKeys)
+    }
+
+    func isShellTabHidden(_ tab: ShellTab) -> Bool {
+        switch tab {
+        case .app(let app): isTabHidden(app)
+        case .browse, .discover: TabOrder.key(for: tab).map(hiddenBarTabs.contains) ?? false
+        case .library: false
+        }
     }
 
     /// The synced form: every hidden tab this build knows, plus the ones only a newer build knows.
@@ -318,14 +392,16 @@ final class AppearancePreferences {
     init(keyspace store: PreferenceKeyspace, device: DevicePreferences) {
         self.store = store
         self.device = device
-        let rawAccent = store.string(forKey: Keys.accentChoice) ?? AccentPreset.systemBlue.rawValue
-        self.accentChoice = AccentPreset(rawValue: rawAccent) ?? .systemBlue
+        Self.adoptNexusOrangeOnce(in: store)
+        self.accentChoice = store.string(forKey: Keys.accentChoice).flatMap(AccentPreset.init(rawValue:)) ?? .nexusOrange
         let rawBackground = store.string(forKey: Keys.backgroundStyle)
         self.backgroundStyle = rawBackground.flatMap(BackgroundStyle.init(rawValue:))
             ?? .graphiteGlass
         self.showContentLogos = store.object(forKey: Keys.showContentLogos) as? Bool ?? true
         self.continueWatchingImage = store.string(forKey: Keys.continueWatchingImage)
             .flatMap(ContinueWatchingImage.init(rawValue:)) ?? .still
+        self.continueWatchingSize = store.string(forKey: Keys.continueWatchingSize)
+            .flatMap(ContinueWatchingSize.init(rawValue:)) ?? .medium
         self.uprightArtwork = store.string(forKey: Keys.uprightArtwork)
             .flatMap(UprightArtwork.init(rawValue:)) ?? .backdrop
         self.largeCards = store.object(forKey: Keys.largeCards) as? Bool ?? false
@@ -360,6 +436,16 @@ final class AppearancePreferences {
         }
     }
 
+    /// System Blue was the default before Nexus Orange, so a stored one may never have been a choice.
+    /// It is turned once per profile; whoever picks blue again after that keeps it. Written past
+    /// `onWrite`: it is not an edit by the viewer.
+    private static func adoptNexusOrangeOnce(in store: PreferenceKeyspace) {
+        guard store.object(forKey: Keys.nexusOrangeAdopted) == nil else { return }
+        store.defaults.set(true, forKey: store.fullKey(Keys.nexusOrangeAdopted))
+        guard store.string(forKey: Keys.accentChoice) == AccentPreset.systemBlue.rawValue else { return }
+        store.defaults.set(AccentPreset.nexusOrange.rawValue, forKey: store.fullKey(Keys.accentChoice))
+    }
+
     /// `scope` nil is the unprefixed legacy space. Without a `device`, one is built over the same
     /// defaults, which is what a test or the factory-defaults scratch set wants.
     convenience init(store defaults: UserDefaults = .standard, scope: String? = nil, device: DevicePreferences? = nil) {
@@ -369,22 +455,9 @@ final class AppearancePreferences {
         )
     }
 
-    func resolvedTheme(isSupporter: Bool) -> ResolvedAppearanceTheme {
-        AppearanceThemeResolver.resolve(
-            storedAccent: accentChoice,
-            storedBackground: backgroundStyle,
-            isSupporter: isSupporter
-        )
+    var resolvedTheme: ResolvedAppearanceTheme {
+        ResolvedAppearanceTheme(accent: accentChoice, background: backgroundStyle)
     }
 
-    func effectiveAccent(isSupporter: Bool) -> AccentChoice {
-        resolvedTheme(isSupporter: isSupporter).accent
-    }
-
-    /// Never nil: it is the resolved theme's own control colour, and the resolver always lands on a
-    /// theme. It used to be Optional, and every consumer's `?? .accentColor` branch stood for a case
-    /// that cannot happen while naming the one colour that must not be drawn.
-    func effectiveTint(isSupporter: Bool) -> Color {
-        resolvedTheme(isSupporter: isSupporter).palette.control.color
-    }
+    var effectiveTint: Color { resolvedTheme.palette.control.color }
 }

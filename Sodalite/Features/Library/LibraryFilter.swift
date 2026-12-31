@@ -230,11 +230,15 @@ struct LibraryFilterSelection: Hashable, Sendable {
     var audioLanguages: Set<String> = []
     var subtitleLanguages: Set<String> = []
     var seriesStatus: Set<LibrarySeriesStatusFilter> = []
+    /// Movies or shows only; nil leaves the grid what it is.
+    var type: BrowseTab?
+    /// Films only, so it narrows a mixed grid to them.
+    var length: LibraryLength?
 
     var isEmpty: Bool { activeCount == 0 }
 
     var activeCount: Int {
-        states.count + features.count + videoTypes.count + genres.count + officialRatings.count
+        (type == nil ? 0 : 1) + (length == nil ? 0 : 1) + states.count + features.count + videoTypes.count + genres.count + officialRatings.count
             + tags.count + years.count + studios.count + audioLanguages.count
             + subtitleLanguages.count + seriesStatus.count
     }
@@ -278,6 +282,35 @@ struct LibraryFilterSelection: Hashable, Sendable {
         videoTypes.insert(videoType)
     }
 
+    /// `query` with only the type and length choices in it, which is what the other lists are read for.
+    func typed(_ query: ItemQuery) -> ItemQuery {
+        var typed = query
+        if let type { typed.includeItemTypes = type.itemTypes }
+        if length != nil { typed.includeItemTypes = [.movie] }
+        return typed
+    }
+
+    /// Picks a type. A length says nothing about a show, so it goes when shows are picked.
+    mutating func choose(_ type: BrowseTab?) {
+        self.type = type
+        if type == .shows { length = nil }
+    }
+
+    /// The ten years from `start`.
+    static func years(ofDecade start: Int) -> Set<Int> { Set(start..<(start + 10)) }
+
+    /// The decade picked, when exactly one whole decade is.
+    var decade: Int? {
+        guard years.count == 10, let first = years.min(), first % 10 == 0, years == Self.years(ofDecade: first)
+        else { return nil }
+        return first
+    }
+
+    /// Every decade something is from, newest first.
+    static func decades(in years: [Int]) -> [Int] {
+        Array(Set(years.filter { $0 > 0 }.map { $0 / 10 * 10 })).sorted(by: >)
+    }
+
     /// The menu's `Filters` values, which join whatever the grid already sends there.
     var jellyfinFilters: [String] {
         LibraryStateFilter.allCases.filter(states.contains).map(\.jellyfinFilter)
@@ -291,7 +324,7 @@ struct LibraryFilterSelection: Hashable, Sendable {
     /// works where the grid does not constrain that axis itself: `Genres` names OR with a genre
     /// tile's own genre, and `Studios` names replace a studio tile's.
     func applied(to query: ItemQuery, facets: ServerFacets?) -> ItemQuery? {
-        var narrowed = query
+        var narrowed = typed(query)
         let filters = (query.filters ?? []) + jellyfinFilters.filter { !(query.filters ?? []).contains($0) }
         narrowed.filters = filters.isEmpty ? nil : filters
 

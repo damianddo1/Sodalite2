@@ -28,7 +28,13 @@ final class CatalogViewModel {
     /// Provider tiles whose page-1 is known-empty (nothing in the region). Computed once per load (cache + live resolve) to avoid ~41 sync FilterCache disk reads per body render.
     private(set) var hiddenNetworkIDs: Set<Int> = []
     private(set) var hiddenStudioIDs: Set<Int> = []
+    /// Without the tiles whose first page is known to be empty. Worked out once per load: reading
+    /// FilterCache for them was about 41 disk reads on every render.
+    var visibleNetworks: [CatalogProvider] { CatalogProviders.networks.filter { !hiddenNetworkIDs.contains($0.id) } }
+    var visibleStudios: [CatalogProvider] { CatalogProviders.studios.filter { !hiddenStudioIDs.contains($0.id) } }
     var myRequests: [SeerrRequest] = []
+    /// Told what is removed here, so the title's cards and page say so too.
+    @ObservationIgnored var requestStore: RequestStore?
     var isLoadingMoreRequests: Bool = false
     private var myRequestsTotal: Int = 0
     private var myRequestsSkip: Int = 0
@@ -63,6 +69,9 @@ final class CatalogViewModel {
     var requestTVDetails: [Int: SeerrTVDetail] = [:]
 
     var isLoadingDiscover = false
+    /// The page is built before anyone opens it; Seerr is only asked once somebody does.
+    private(set) var hasAskedForDiscover = false
+    var isWaitingForDiscover: Bool { trending.items.isEmpty && (isLoadingDiscover || !hasAskedForDiscover) }
     var isLoadingRequests = false
     var errorMessage: String?
     /// The admin queue's own load failure. It used to land in `errorMessage`, which this view never
@@ -118,8 +127,17 @@ final class CatalogViewModel {
         return SeerrImageURL.poster(path: path, size: .w342)
     }
 
+    func openDiscover() {
+        guard !hasAskedForDiscover else { return }
+        // At once, or the rows without titles would show until the task gets its turn.
+        hasAskedForDiscover = true
+        isLoadingDiscover = true
+        Task { await loadDiscover() }
+    }
+
     func loadDiscover() async {
         // First-page bulk load of every row in parallel; later pages via loadMore(row:) on demand.
+        hasAskedForDiscover = true
         isLoadingDiscover = true
         errorMessage = nil
         defer { isLoadingDiscover = false }
@@ -169,31 +187,18 @@ final class CatalogViewModel {
         let region = Locale.current.region?.identifier ?? "US"
 
         // Seed hide sets from cache so tiles known-empty from a prior session disappear on first render before the live resolve lands.
-        var hiddenNetworks: Set<Int> = []
-        for provider in CatalogProviders.networks {
-            let key: String
-            if let id = provider.tmdbWatchProviderID {
-                key = FilterCacheKey.Catalog.streamingService(watchProviderID: id, region: region)
-            } else {
-                key = FilterCacheKey.Catalog.tvNetwork(id: provider.id)
+        if let identity = cacheIdentity {
+            // Some forty files, and the page is fading in meanwhile.
+            let networks = CatalogProviders.networks.map { provider in
+                (provider.id, provider.tmdbWatchProviderID.map {
+                    FilterCacheKey.Catalog.streamingService(watchProviderID: $0, region: region)
+                } ?? FilterCacheKey.Catalog.tvNetwork(id: provider.id))
             }
-            if let identity = cacheIdentity,
-               let cached = FilterCache.shared.catalogPage(filterKey: key, identity: identity),
-               cached.items.isEmpty {
-                hiddenNetworks.insert(provider.id)
-            }
+            let studios = CatalogProviders.studios.map { ($0.id, FilterCacheKey.Catalog.movieStudio(id: $0.id)) }
+            (hiddenNetworkIDs, hiddenStudioIDs) = await Task.detached {
+                (Self.knownEmpty(networks, identity: identity), Self.knownEmpty(studios, identity: identity))
+            }.value
         }
-        hiddenNetworkIDs = hiddenNetworks
-        var hiddenStudios: Set<Int> = []
-        for provider in CatalogProviders.studios {
-            let key = FilterCacheKey.Catalog.movieStudio(id: provider.id)
-            if let identity = cacheIdentity,
-               let cached = FilterCache.shared.catalogPage(filterKey: key, identity: identity),
-               cached.items.isEmpty {
-                hiddenStudios.insert(provider.id)
-            }
-        }
-        hiddenStudioIDs = hiddenStudios
 
         let results = await withTaskGroup(
             of: ProviderResolveResult.self,
@@ -302,6 +307,10 @@ final class CatalogViewModel {
         }
     }
 
+    private nonisolated static func knownEmpty(_ keys: [(Int, String)], identity: CacheIdentity) -> Set<Int> {
+        Set(keys.filter { FilterCache.shared.catalogPage(filterKey: $0.1, identity: identity)?.items.isEmpty == true }.map(\.0))
+    }
+
     private struct ProviderResolveResult: Sendable {
         let kind: ProviderKind
         let displayID: Int
@@ -373,6 +382,7 @@ final class CatalogViewModel {
                 sort: .added
             )
             myRequests = result.results
+            requestStore?.noteMine(result.results.filter(\.isOpen).compactMap(\.titleKey))
             myRequestsTotal = result.pageInfo.results
             myRequestsSkip = result.results.count
             // Background enrichment; list renders immediately with placeholders, swaps to real metadata as fetches return.
@@ -604,6 +614,7 @@ final class CatalogViewModel {
         allRequests.removeAll { $0.id == request.id }
         do {
             try await requestService.deleteRequest(requestID: request.id)
+            if let key = request.titleKey { requestStore?.removed(key) }
             lastAdminRequestOutcome = .deleted
             await refreshAllRequestsCounts()
         } catch let error as APIError where error.isUnauthorized {

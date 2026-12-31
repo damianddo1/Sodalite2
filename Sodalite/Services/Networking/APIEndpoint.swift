@@ -5,6 +5,8 @@ protocol APIEndpoint: Sendable {
     var method: HTTPMethod { get }
     var queryItems: [URLQueryItem]? { get }
     var body: (any Encodable & Sendable)? { get }
+    /// Sent as it is, in place of `body`.
+    var rawBody: (data: Data, type: String)? { get }
     var requiresAuth: Bool { get }
     /// Non-nil = already-percent-encoded path used verbatim, bypassing `appendingPathComponent` which double-encodes `%` (e.g. subtitle id containing `/`). Must start with "/" and exclude the base URL path prefix.
     var percentEncodedPath: String? { get }
@@ -16,6 +18,7 @@ extension APIEndpoint {
     var queryItems: [URLQueryItem]? { nil }
     var percentEncodedPath: String? { nil }
     var body: (any Encodable & Sendable)? { nil }
+    var rawBody: (data: Data, type: String)? { nil }
     var requiresAuth: Bool { true }
     var timeoutInterval: TimeInterval? { nil }
 }

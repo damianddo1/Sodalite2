@@ -140,7 +140,7 @@ struct TraktSettingsView: View {
             #endif
 
             HStack(spacing: 12) {
-                ProgressView()
+                NexusLoader(.inline)
                 Text("trakt.code.waiting")
                     .font(.callout)
                     .foregroundStyle(.secondary)
@@ -267,7 +267,7 @@ struct TraktSettingsView: View {
         VStack(spacing: 6) {
             if trakt.isSyncing {
                 HStack(spacing: 10) {
-                    ProgressView()
+                    NexusLoader(.inline)
                     Text("trakt.sync.running")
                 }
             } else if let last = session.cursors.lastSyncAt {

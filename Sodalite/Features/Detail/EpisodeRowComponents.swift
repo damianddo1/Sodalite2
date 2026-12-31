@@ -14,6 +14,16 @@ struct SeasonTab: View {
     private var isFocused: Bool { focusedID.wrappedValue == id }
 
     var body: some View {
+        #if os(tvOS)
+        Button(action: action) { Text(name) }
+            .buttonStyle(SeasonCapsuleStyle(isSelected: isSelected))
+            .focused(focusedID, equals: id)
+        #else
+        plate
+        #endif
+    }
+
+    private var plate: some View {
         Button { action() } label: {
             Text(name)
                 .font(.subheadline)
@@ -52,14 +62,40 @@ struct SeasonTab: View {
 // MARK: - Button Styles
 
 struct EpisodeCardButtonStyle: ButtonStyle {
-    @Environment(\.isFocused) private var isFocused
+    @Environment(\.isFocused) private var hasFocus
+    @Environment(\.holdsMenu) private var holdsMenu
+    private var isFocused: Bool { hasFocus || holdsMenu }
 
     func makeBody(configuration: Configuration) -> some View {
         // Stroke drawn inside EpisodeLandscapeCard so it hugs the thumbnail only, not the caption below.
         configuration.label
-            .focusResponse(.card, isFocused: isFocused)
+            .ringedCardLift(isFocused: isFocused)
     }
 }
+
+#if os(tvOS)
+/// A season on Apple TV, in the look of the bar at the top: the one that is open in faint glass, the
+/// selected one in white.
+struct SeasonCapsuleStyle: ButtonStyle {
+    let isSelected: Bool
+    @Environment(\.isFocused) private var hasFocus
+    @Environment(\.holdsMenu) private var holdsMenu
+    private var isFocused: Bool { hasFocus || holdsMenu }
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(isSelected ? AppType.tabSelected : AppType.tab)
+            .lineLimit(1)
+            .foregroundStyle(isFocused ? Color(red: 0.043, green: 0.043, blue: 0.059) : .white.opacity(isSelected ? 1 : 0.68))
+            .padding(.horizontal, 28)
+            .frame(height: 56)
+            .background(Capsule().fill(.white.opacity(isFocused ? 1 : isSelected ? 0.18 : 0)))
+            // Entering the bar can pass through a neighbour for a moment; the delay keeps that dark.
+            .animation(isFocused ? .easeIn(duration: 0.12).delay(0.05) : .easeOut(duration: 0.1), value: isFocused)
+            .focusResponse(.chip, isFocused: isFocused)
+    }
+}
+#endif
 
 struct SeasonTabButtonStyle: ButtonStyle {
     @Environment(\.isFocused) private var isFocused
@@ -159,6 +195,8 @@ struct EpisodeLandscapeCard: View {
 
     /// Passed explicitly (focusedEpisodeID == episode.id): @Environment(\.isFocused) in a Button label is unreliable on tvOS.
     var isFocused: Bool = false
+    @Environment(\.holdsMenu) private var holdsMenu
+    private var isLit: Bool { isFocused || holdsMenu }
 
     /// Passed explicitly so the badge live-updates from the VM override map (the immutable episode.userData wouldn't change in-session).
     var isPlayed: Bool = false
@@ -174,6 +212,11 @@ struct EpisodeLandscapeCard: View {
     @Environment(\.dependencies) private var dependencies
     @Environment(\.appState) private var appState
     @Environment(\.horizontalSizeClass) private var hSizeClass
+    #if os(tvOS)
+    private static let corner = ArtworkCorner.radius
+    #else
+    private static let corner: CGFloat = 12
+    #endif
     private var spoilerPolicy: SpoilerPolicy {
         dependencies.spoilerPolicy(userID: appState.activeUser?.id)
     }
@@ -210,13 +253,16 @@ struct EpisodeLandscapeCard: View {
                 // eats the focus stroke. Progress bar and badges stay sharp, they are the user's
                 // own state rather than content.
                 .spoilerVeil(for: episode, style: .image)
-                .clipShape(RoundedRectangle(cornerRadius: 12))
+                .clipShape(RoundedRectangle(cornerRadius: Self.corner))
+                #if os(tvOS)
+                .overlay(MediaFocusRing(cornerRadius: Self.corner, isFocused: isLit))
+                #endif
                 .overlay(
                     // Outer stroke (MediaCard pattern): no inner bite, leaves the progress bar fully visible.
-                    RoundedRectangle(cornerRadius: 12 + strokeWidth)
+                    RoundedRectangle(cornerRadius: Self.corner + strokeWidth)
                         .strokeBorder(strokeStyle, lineWidth: strokeWidth)
                         .padding(-strokeWidth)
-                        .animation(.easeInOut(duration: 0.2), value: isFocused)
+                        .animation(.easeInOut(duration: 0.2), value: isLit)
                 )
 
                 if let fraction = resumeFraction {
@@ -234,6 +280,7 @@ struct EpisodeLandscapeCard: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
             }
             .frame(width: artworkSize.width, height: artworkSize.height)
+            .artworkLight(ArtworkSource(imageURL), isFocused: isLit)
             // The ring's room, inside the card rather than outside it.
             .padding(EpisodeCardStroke.ringMargin)
 
@@ -244,18 +291,18 @@ struct EpisodeLandscapeCard: View {
                                                                        episode: episode.indexNumber)
                     if !token.isEmpty {
                         Text(verbatim: token)
-                            .font(.caption)
+                            .cardTitleStyle()
                             .foregroundStyle(.tint)
                             .fontWeight(.semibold)
                     }
                     // A veiled name next to its own number token says nothing, so it draws nothing.
                     if let title = spoilerPolicy.visibleTitle(of: episode) {
                         Text(title)
-                            .font(.caption)
+                            .cardTitleStyle()
                             .lineLimit(1)
                     } else if token.isEmpty {
                         Text(spoilerPolicy.displayName(of: episode))
-                            .font(.caption)
+                            .cardTitleStyle()
                             .lineLimit(1)
                     }
                 }
@@ -265,7 +312,7 @@ struct EpisodeLandscapeCard: View {
                     // artwork is the time left, this line is the episode's length, and the badge
                     // drops out where the locale's label does not fit beside the track.
                     Text(runtime.ticksToDurationDisplay)
-                        .font(.caption2)
+                        .cardSubtitleStyle()
                         .foregroundStyle(.tertiary)
                 }
             }
@@ -290,14 +337,19 @@ struct EpisodeLandscapeCard: View {
     }
 
     private var stroke: EpisodeCardStroke {
-        .role(isFocused: isFocused, isPlayTarget: isPlayTarget)
+        .role(isFocused: isLit, isPlayTarget: isPlayTarget)
     }
 
     /// Focus takes the semantic media role, the play target a green that is neither of the two accent
     /// roles on this row (the tint on the episode token, the focus role on the ring next door).
     private var strokeStyle: AnyShapeStyle {
         switch stroke {
+        // On Apple TV the thin ring and the glow say it, as on every other card.
+        #if os(tvOS)
+        case .focused: return AnyShapeStyle(Color.clear)
+        #else
         case .focused: return AnyShapeStyle(appearanceTheme.palette.focus.color)
+        #endif
         case .playTarget: return AnyShapeStyle(Color.Theme.success.opacity(0.8))
         case .none: return AnyShapeStyle(Color.clear)
         }

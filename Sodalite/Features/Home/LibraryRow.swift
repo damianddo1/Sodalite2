@@ -2,7 +2,7 @@ import SwiftUI
 
 /// "My Media" row: one tile per video library, opening it in the shared FilteredGridView.
 struct LibraryRow: View {
-    let titleKey: LocalizedStringKey
+    let titleKey: LocalizedStringResource
     /// A heading the user typed, shown as is instead of `titleKey`.
     var verbatimTitle: String? = nil
     let libraries: [JellyfinLibrary]
@@ -17,8 +17,7 @@ struct LibraryRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             (verbatimTitle.map { Text(verbatim: $0) } ?? Text(titleKey))
-                .font(.title3)
-                .fontWeight(.semibold)
+                .rowTitleStyle()
                 .padding(.leading, metrics.rowLeading(shellPaysLeading: shellPaysLeading))
                 .padding(.trailing, metrics.rowInset)
 
@@ -77,7 +76,7 @@ private struct LibraryTile: View {
 
                 // The icon sits in the corner rather than above the name, which on a compact tile
                 // would overlap it.
-                Image(systemName: symbol(for: library))
+                Image(systemName: library.tileSymbol)
                     .font(.system(size: size.height * 0.22))
                     .foregroundStyle(.tint)
                     .padding(20)
@@ -92,14 +91,17 @@ private struct LibraryTile: View {
         }
         .accessibilityLabel([library.name, label].compactMap { $0 }.joined(separator: ", "))
     }
+}
 
-    private func symbol(for library: JellyfinLibrary) -> String {
-        switch MyMediaLibraries.aggregateType(library) {
+extension JellyfinLibrary {
+    /// On the library's tile while it has no picture.
+    var tileSymbol: String {
+        switch MyMediaLibraries.aggregateType(self) {
         case .movie: return HomeRowType.allMovies.systemImage
         case .series: return HomeRowType.allSeries.systemImage
         default: break
         }
-        return switch library.libraryType {
+        return switch libraryType {
         case .movies: "film"
         case .tvshows: "tv"
         case .homevideos: "video"

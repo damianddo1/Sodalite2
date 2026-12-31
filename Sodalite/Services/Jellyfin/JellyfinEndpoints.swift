@@ -61,6 +61,7 @@ enum JellyfinEndpoint: APIEndpoint {
     case itemFilters(userID: String, scope: FacetScope)
     case itemFilters2(userID: String, scope: FacetScope)
     case studios(userID: String, scope: FacetScope)
+    case studio(userID: String, name: String)
 
     // PlaybackInfo body is the DeviceProfile dict (DirectPlayProfile [String: Any]) bridged through JSONValue for the Encodable body path.
     case playbackInfo(itemID: String, userID: String, payload: JSONValue)
@@ -178,6 +179,8 @@ enum JellyfinEndpoint: APIEndpoint {
             "/Items/Filters2"
         case .studios:
             "/Studios"
+        case .studio(_, let name):
+            "/Studios/\(name)"
         case .playbackInfo(let itemID, _, _), .livePlaybackInfo(let itemID, _, _, _, _):
             "/Items/\(itemID)/PlaybackInfo"
         case .sessionPlaying:
@@ -241,6 +244,9 @@ enum JellyfinEndpoint: APIEndpoint {
 
     var percentEncodedPath: String? {
         switch self {
+        // A name can hold a slash.
+        case .studio(_, let name):
+            return "/Studios/\(name.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? name)"
         case .downloadRemoteSubtitle(let itemID, let subtitleID):
             let encodedID = subtitleID.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? subtitleID
             return "/Items/\(itemID)/RemoteSearch/Subtitles/\(encodedID)"
@@ -311,6 +317,9 @@ enum JellyfinEndpoint: APIEndpoint {
 
         case .itemFilters(let userID, let scope), .itemFilters2(let userID, let scope):
             return [URLQueryItem(name: "UserId", value: userID)] + scope.queryItems(sendsRecursive: true)
+
+        case .studio(let userID, _):
+            return [URLQueryItem(name: "UserId", value: userID)]
 
         case .studios(let userID, let scope):
             return [
@@ -601,9 +610,8 @@ enum JellyfinEndpoint: APIEndpoint {
 
     /// Season bar: ChildCount (episode count per season) without defaultFields' heavy arrays. Name/index/watched are base/UserData fields.
     /// It must be `ChildCount`, NOT `ItemCounts`: Jellyfin's DtoService fills a Season's ChildCount only under `ItemFields.ChildCount`; `ItemCounts` sets it on the ItemsByName path (people/genres/studios) and leaves a Season's nil. With the wrong field every season read as zero episodes, which the catalog's Jellyfin ground-truth reconcile scores as "deleted".
-    /// Overview rides along for the season synopsis box: a per-season text field, not one of defaultFields' heavy arrays, so the round-trip stays cheap.
     /// SpecialFeatureCount gates the season's own extras row (Sodalite#243): one count per season, and the extras themselves are fetched only for a season that has some.
-    static let seasonListFields = "ChildCount,Overview,SpecialFeatureCount"
+    static let seasonListFields = "ChildCount,SpecialFeatureCount"
 
     /// Episode list: only synopsis + thumbnail; name/index/runtime/watched are base/UserData. Heavy per-episode arrays omitted, episode detail pulls them lazily on open.
     static let episodeListFields = "Overview,ImageTags"

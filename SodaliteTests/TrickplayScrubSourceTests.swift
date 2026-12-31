@@ -161,6 +161,93 @@ struct ScrubPreviewResolutionTests {
         #expect(provider.previewImage === coarse)
     }
 
+    /// Every picture the provider shows while `body` runs, as the seconds it was made for.
+    private func shownWhile(_ provider: ScrubPreviewProvider, _ made: @escaping () -> [(image: CGImage, seconds: Double)],
+                            _ body: () async -> Void) async -> [Double] {
+        var shown: [Double] = []
+        let watch = Task { @MainActor in
+            while !Task.isCancelled {
+                if let now = provider.previewImage, let at = made().first(where: { $0.image === now })?.seconds,
+                   shown.last != at { shown.append(at) }
+                try? await Task.sleep(for: .milliseconds(5))
+            }
+        }
+        await body()
+        watch.cancel()
+        return shown
+    }
+
+    @Test("a held direction keeps changing a picture that takes longer to load than the next move")
+    func holdKeepsUpdating() async {
+        let provider = ScrubPreviewProvider()
+        var made: [(image: CGImage, seconds: Double)] = []
+        var running = 0, mostAtOnce = 0
+        provider.loadInterval = .milliseconds(50)
+        provider.configure(extractor: nil, cacheThumbnail: { seconds, _ in
+            running += 1
+            mostAtOnce = max(mostAtOnce, running)
+            try? await Task.sleep(for: .milliseconds(100))
+            running -= 1
+            let image = self.dummyImage()
+            made.append((image, seconds))
+            return image
+        }, enabled: true)
+        let shown = await shownWhile(provider, { made }) {
+            // The scan's own beat is 80 ms; faster here, so no load could ever finish between two moves.
+            for step in 1...50 {
+                provider.update(fraction: Float(step) / 100, durationSeconds: 100)
+                try? await Task.sleep(for: .milliseconds(20))
+            }
+        }
+        #expect(shown.count >= 3)
+        #expect(shown == shown.sorted())
+        #expect(mostAtOnce == 1)
+        // It comes to rest on the last position, not on the last one that happened to load.
+        #expect(await eventually { made.last.map { abs($0.seconds - 50) < 0.01 && provider.previewImage === $0.image } == true })
+    }
+
+    @Test("a hold loads no more often than the limit")
+    func holdIsLimited() async {
+        let provider = ScrubPreviewProvider()
+        let image = dummyImage()
+        var loads: [ContinuousClock.Instant] = []
+        provider.loadInterval = .milliseconds(100)
+        provider.configure(extractor: nil, cacheThumbnail: { _, _ in loads.append(.now); return image }, enabled: true)
+        for step in 0..<40 {
+            provider.update(fraction: Float(step) / 100, durationSeconds: 100)
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(loads.count >= 2)
+        #expect(zip(loads, loads.dropFirst()).allSatisfy { $1 - $0 >= .milliseconds(95) })
+    }
+
+    @Test("a stuck load does not hold up the position the knob rests on")
+    func stuckLoadGivesWay() async {
+        let provider = ScrubPreviewProvider()
+        let image = dummyImage()
+        provider.loadInterval = .milliseconds(10)
+        provider.loadPatience = .milliseconds(100)
+        provider.configure(extractor: nil, cacheThumbnail: { seconds, _ in
+            guard seconds < 50 else { return image }
+            try? await Task.sleep(for: .seconds(30))
+            return nil
+        }, enabled: true)
+        provider.update(fraction: 0.1, durationSeconds: 100)
+        try? await Task.sleep(for: .milliseconds(20))
+        provider.update(fraction: 0.9, durationSeconds: 100)
+        #expect(await eventually { provider.previewImage === image })
+    }
+
+    @Test("server pictures are used unless somebody turned them off")
+    func serverPicturesByDefault() throws {
+        let store = try #require(UserDefaults(suiteName: "serverPictures-\(UUID().uuidString)"))
+        // What the move to profiles left behind on every install.
+        store.set(false, forKey: "playback.preferServerTrickplay")
+        #expect(PlaybackPreferences(store: store).preferServerTrickplay)
+        PlaybackPreferences(store: store).preferServerTrickplay = false
+        #expect(!PlaybackPreferences(store: store).preferServerTrickplay)
+    }
+
     @Test("a position the cache does not hold is not refined, and a refine miss keeps the keyframe")
     func refineNeedsCoarseAndKeepsItOnMiss() async {
         let provider = ScrubPreviewProvider()

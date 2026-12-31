@@ -5,7 +5,7 @@ struct JellyfinItem: Codable, Sendable, Identifiable, Equatable, Hashable {
     let name: String
     let sortName: String?
     let originalTitle: String?
-    let overview: String?
+    var overview: String?
     let type: ItemType
     let seriesName: String?
     let seriesId: String?
@@ -13,7 +13,7 @@ struct JellyfinItem: Codable, Sendable, Identifiable, Equatable, Hashable {
     let parentIndexNumber: Int?
     let indexNumber: Int?
     let productionYear: Int?
-    let communityRating: Double?
+    var communityRating: Double?
     /// Rotten Tomatoes critic score (0-100); nil unless a metadata provider (OMDb) delivers it.
     let criticRating: Double?
     let officialRating: String?  // e.g. "PG-13"
@@ -21,7 +21,7 @@ struct JellyfinItem: Codable, Sendable, Identifiable, Equatable, Hashable {
     let premiereDate: String?
     let endDate: String?
     let status: String?
-    let genres: [String]?
+    var genres: [String]?
     let taglines: [String]?
     let imageTags: ImageTags?
     let backdropImageTags: [String]?
@@ -91,6 +91,9 @@ struct JellyfinItem: Codable, Sendable, Identifiable, Equatable, Hashable {
     /// library was never scanned. Jellyfin sends both on every audio item without a `Fields` entry.
     var normalizationGain: Double?
     var albumNormalizationGain: Double?
+    /// The language a film or show was made in, two letters. Jellyfin 12 and later, sent without a
+    /// `Fields` entry; empty on an episode, whose show carries it.
+    var originalLanguage: String?
 
     /// Display line for a track: the per-track artists if present,
     /// otherwise the album artist. nil when neither is set.
@@ -121,7 +124,7 @@ struct JellyfinItem: Codable, Sendable, Identifiable, Equatable, Hashable {
     /// returns those alongside real ones whenever the user has "display missing episodes" on, and
     /// they cannot be opened or played, so any row that promises library content drops them
     /// (Sodalite#57).
-    var isVirtual: Bool {
+    nonisolated var isVirtual: Bool {
         locationType?.caseInsensitiveCompare("Virtual") == .orderedSame
     }
 
@@ -211,6 +214,7 @@ struct JellyfinItem: Codable, Sendable, Identifiable, Equatable, Hashable {
         case albumPrimaryImageTag = "AlbumPrimaryImageTag"
         case normalizationGain = "NormalizationGain"
         case albumNormalizationGain = "AlbumNormalizationGain"
+        case originalLanguage = "OriginalLanguage"
     }
 
     init(seriesStub id: String, name: String) {
@@ -371,6 +375,9 @@ struct JellyfinItem: Codable, Sendable, Identifiable, Equatable, Hashable {
     /// resume position at all.
     static let playedThresholdPercent: Double = 90
 
+    /// A stop this close to the start is no place to resume from: 15 seconds.
+    static let startTicks: Int64 = 15 * 10_000_000
+
     /// Whether a stop at `ticks` is past the point the server counts as watched. Nil runtime says
     /// nothing, so it is not a finish.
     func isFinished(byStopAt ticks: Int64) -> Bool {
@@ -398,6 +405,12 @@ struct JellyfinItem: Codable, Sendable, Identifiable, Equatable, Hashable {
         // won the reconciliation (Sodalite#67).
         if let computed, computed >= Self.playedThresholdPercent {
             userData = base.with(playbackPositionTicks: 0, playedPercentage: 100, played: true)
+            return
+        }
+        // Gone back to the start and left: the server forgets such a stop too (its `MinResumePct`), and the
+        // raw position left the button offering to resume with the whole film still to go.
+        if ticks < Self.startTicks {
+            userData = base.with(playbackPositionTicks: 0, playedPercentage: 0)
             return
         }
         userData = base.with(playbackPositionTicks: ticks, playedPercentage: pct)

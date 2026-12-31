@@ -62,7 +62,7 @@ enum LibrarySortKey: String, CaseIterable, Sendable {
 }
 
 /// A library grid's sort choice: which key, in which direction.
-struct LibrarySort: Equatable, Sendable {
+struct LibrarySort: Hashable, Sendable {
     var key: LibrarySortKey
     var descending: Bool
 

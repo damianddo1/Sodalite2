@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct TagRow: View {
-    let title: LocalizedStringKey
+    let title: LocalizedStringResource
     /// A heading the user typed, shown as is instead of `title`.
     var verbatimTitle: String? = nil
     let tags: [TagCardData]
@@ -13,8 +13,7 @@ struct TagRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             (verbatimTitle.map { Text(verbatim: $0) } ?? Text(title))
-                .font(.title3)
-                .fontWeight(.semibold)
+                .rowTitleStyle()
                 .padding(.horizontal, metrics.rowInset)
 
             RowScrollView(leading: metrics.rowInset, trailing: metrics.rowInset,

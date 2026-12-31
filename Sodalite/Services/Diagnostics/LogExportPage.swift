@@ -132,14 +132,14 @@ nonisolated enum LogExportPage {
           padding: 12px 20px;
           border: 0;
           border-radius: 12px;
-          background: #2d6df6;
-          color: #fff;
+          background: #ff6a13;
+          color: #1b0c03;
           font: inherit;
           font-weight: 600;
           text-decoration: none;
           cursor: pointer;
         }
-        .button { background: rgba(255,255,255,0.12); }
+        .button { background: rgba(255,255,255,0.12); color: #fff; }
         #status { min-height: 1.4em; margin: 0 0 8px; font-weight: 600; color: #4ad07a; }
         #status.error { color: #ff6b6b; }
         .note { margin: 0 0 16px; color: #9a9aa2; font-size: 13px; }

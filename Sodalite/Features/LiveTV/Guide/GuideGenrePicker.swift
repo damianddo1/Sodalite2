@@ -65,14 +65,14 @@ struct GuideGenrePicker: View {
                 Text(error)
             }
         } else {
-            ProgressView()
+            NexusLoader(.section)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
 
     private func list(_ names: [String]) -> some View {
         ScrollView {
-            LazyVStack(spacing: isCompact ? 12 : 16) {
+            ChoiceStack(count: names.count, spacing: isCompact ? 12 : 16) {
                 row(id: Self.allRowID, title: Text("livetv.guide.genre.all"),
                     isSelected: !genres.filter.isActive) {
                     select([])
@@ -94,6 +94,7 @@ struct GuideGenrePicker: View {
         .onAppear {
             focusedRow = genres.filter.genres.sorted().first ?? Self.allRowID
         }
+        .loopsFocus([Self.allRowID] + listed(names), $focusedRow, onlyForward: true)
     }
 
     private func listed(_ names: [String]) -> [String] {

@@ -8,21 +8,12 @@ struct AppearanceSettingsView: View {
 
     private var appearance: AppearancePreferences { dependencies.appearancePreferences }
     private var playback: PlaybackPreferences { dependencies.playbackPreferences }
-    private var isSupporter: Bool { dependencies.storeKitService.isSupporter }
-    private var effectiveTheme: ResolvedAppearanceTheme {
-        appearance.resolvedTheme(isSupporter: isSupporter)
-    }
+    private var effectiveTheme: ResolvedAppearanceTheme { appearance.resolvedTheme }
 
     var body: some View {
         ScrollView {
             VStack(spacing: 32) {
-                Text(String(
-                    localized: "settings.appearance.title",
-                    defaultValue: "Appearance"
-                ))
-                .font(.largeTitle)
-                .fontWeight(.bold)
-                .frame(maxWidth: .infinity)
+                SettingsPageTitle("settings.appearance.title")
 
                 SettingsScopeCaption()
                     .frame(maxWidth: .infinity)
@@ -61,7 +52,7 @@ struct AppearanceSettingsView: View {
 
             Text(String(
                 localized: "settings.appearance.subtitle",
-                defaultValue: "Customize content, accent color, and background."
+                defaultValue: "Choose your logos, cards and images, an accent color and a background."
             ))
             .font(.body)
             .foregroundStyle(.secondary)
@@ -71,7 +62,7 @@ struct AppearanceSettingsView: View {
         .frame(maxWidth: .infinity)
     }
 
-    // MARK: - Options (free for everyone)
+    // MARK: - Options
 
     private var cardsSection: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -86,6 +77,18 @@ struct AppearanceSettingsView: View {
                                    set: { appearance.continueWatchingImage = $0 }),
                 label: { $0.title }
             )
+
+            #if os(tvOS)
+            ValuePickerRow(
+                icon: "arrow.up.left.and.arrow.down.right",
+                title: "settings.appearance.cwSize",
+                subtitle: "settings.appearance.cwSize.subtitle",
+                options: AppearancePreferences.ContinueWatchingSize.allCases,
+                selection: Binding(get: { appearance.continueWatchingSize },
+                                   set: { appearance.continueWatchingSize = $0 }),
+                label: { $0.title }
+            )
+            #endif
 
             #if os(iOS)
             if UIDevice.current.userInterfaceIdiom == .phone {

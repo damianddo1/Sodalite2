@@ -23,7 +23,7 @@ struct SeerrRequestOptionsForm: View {
             fields(details: details)
         } else if options.isLoading {
             HStack(spacing: 12) {
-                ProgressView()
+                NexusLoader(.inline)
                 Text("catalog.allRequests.edit.loading")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)

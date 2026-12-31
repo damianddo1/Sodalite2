@@ -7,8 +7,25 @@ struct CatalogDiscoverView: View {
 
     var body: some View {
         Group {
-            if viewModel.isLoadingDiscover && viewModel.trending.items.isEmpty {
-                ProgressView()
+            #if os(tvOS)
+            if let error = viewModel.errorMessage, viewModel.trending.items.isEmpty, !viewModel.isWaitingForDiscover {
+                errorState(message: error)
+            } else {
+                // Rows and loader are both there from the start, out of sight: making them takes a moment,
+                // which would fall into the page's fade.
+                let isLoading = viewModel.isLoadingDiscover && viewModel.trending.items.isEmpty
+                CatalogRowsPage(viewModel: viewModel, onSelect: onSelect, onSelectFilter: onSelectFilter)
+                    .opacity(viewModel.isWaitingForDiscover ? 0 : 1)
+                    .accessibilityHidden(viewModel.isWaitingForDiscover)
+                    .overlay {
+                        NexusLoader(.page, isActive: isLoading)
+                            .opacity(isLoading ? 1 : 0)
+                            .accessibilityHidden(!isLoading)
+                    }
+            }
+            #else
+            if viewModel.isWaitingForDiscover {
+                NexusLoader(.page)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if let error = viewModel.errorMessage, viewModel.trending.items.isEmpty {
                 errorState(message: error)
@@ -86,27 +103,12 @@ struct CatalogDiscoverView: View {
                                 onSelect: onSelectFilter
                             )
                         }
-                        // Networks row drops tiles whose first page is known-empty. hidden*IDs are computed once per load in the VM; reading FilterCache here was ~41 sync disk reads + JSON decodes per body render.
-                        let region = Locale.current.region?.identifier ?? "US"
-                        let visibleNetworks = CatalogProviders.networks.filter {
-                            !viewModel.hiddenNetworkIDs.contains($0.id)
-                        }
+                        let visibleNetworks = viewModel.visibleNetworks
                         if !visibleNetworks.isEmpty {
                             CatalogProviderRow(
                                 titleKey: "catalog.section.networks",
                                 providers: visibleNetworks,
-                                onSelect: { provider in
-                                    // Prefer the watch-providers filter (movies + tv) when the streamer has a TMDB id; fall back to TV-only network endpoint for broadcast networks (ABC, NBC, CBS) without one.
-                                    if let providerID = provider.tmdbWatchProviderID {
-                                        onSelectFilter(.streamingService(
-                                            tmdbWatchProviderID: providerID,
-                                            name: provider.name,
-                                            region: region
-                                        ))
-                                    } else {
-                                        onSelectFilter(.tvNetwork(id: provider.id, name: provider.name))
-                                    }
-                                },
+                                onSelect: { onSelectFilter(.network($0)) },
                                 backdropFor: { provider in
                                     SeerrImageURL.backdrop(
                                         path: viewModel.networkBackdrops[provider.id],
@@ -114,9 +116,7 @@ struct CatalogDiscoverView: View {
                                 }
                             )
                         }
-                        let visibleStudios = CatalogProviders.studios.filter {
-                            !viewModel.hiddenStudioIDs.contains($0.id)
-                        }
+                        let visibleStudios = viewModel.visibleStudios
                         if !visibleStudios.isEmpty {
                             CatalogProviderRow(
                                 titleKey: "catalog.section.studios",
@@ -136,6 +136,7 @@ struct CatalogDiscoverView: View {
                 }
                 .drivesShellBar()
             }
+            #endif
         }
     }
 

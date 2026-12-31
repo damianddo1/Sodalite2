@@ -109,7 +109,7 @@ struct DetailViewModelUserStateTests {
     private func episode(_ id: String, season: String, position: Int64? = nil) throws -> JellyfinItem {
         let user = position.map { #","UserData":{"PlaybackPositionTicks":\#($0)}"# } ?? ""
         return try decode(
-            #"{"Id":"\#(id)","Name":"\#(id)","Type":"Episode","SeasonId":"\#(season)","RunTimeTicks":1000\#(user)}"#)
+            #"{"Id":"\#(id)","Name":"\#(id)","Type":"Episode","SeasonId":"\#(season)","RunTimeTicks":10000000000\#(user)}"#)
     }
 
     private func season(_ id: String) throws -> JellyfinItem {
@@ -154,7 +154,7 @@ struct DetailViewModelUserStateTests {
         await vm.setEpisodePlayed(ep, isPlayed: false)
         #expect(!vm.isPlayed(ep))
 
-        vm.applyPlaybackPosition(itemID: "e1", ticks: 990)
+        vm.applyPlaybackPosition(itemID: "e1", ticks: 9_900_000_000)
 
         #expect(vm.isPlayed(vm.episodes[0]))
     }
@@ -166,25 +166,25 @@ struct DetailViewModelUserStateTests {
         await vm.setEpisodePlayed(ep, isPlayed: true)
         #expect(vm.wasMarkedPlayedInSession(ep))
 
-        vm.applyPlaybackPosition(itemID: "e1", ticks: 300)
+        vm.applyPlaybackPosition(itemID: "e1", ticks: 3_000_000_000)
 
         #expect(!vm.wasMarkedPlayedInSession(vm.episodes[0]))
-        #expect(vm.effectiveState(of: vm.episodes[0]).positionTicks == 300)
+        #expect(vm.effectiveState(of: vm.episodes[0]).positionTicks == 3_000_000_000)
     }
 
     // MARK: DET-202
 
     @Test func aCollectionPageFollowsAFinishedFilm() async throws {
         let vm = try makeVM(#"{"Id":"box1","Name":"Box","Type":"BoxSet"}"#)
-        let film1 = try decode(#"{"Id":"f1","Name":"One","Type":"Movie","RunTimeTicks":1000}"#)
-        let film2 = try decode(#"{"Id":"f2","Name":"Two","Type":"Movie","RunTimeTicks":1000}"#)
+        let film1 = try decode(#"{"Id":"f1","Name":"One","Type":"Movie","RunTimeTicks":10000000000}"#)
+        let film2 = try decode(#"{"Id":"f2","Name":"Two","Type":"Movie","RunTimeTicks":10000000000}"#)
         vm.collectionItems = [film1, film2]
         func start() -> Int {
             CollectionPlaybackQueue.startIndex(playedFlags: vm.collectionItems.map { vm.isPlayed($0) })
         }
         #expect(start() == 0)
 
-        await vm.handlePlaybackStop(itemID: "f1", ticks: 990)
+        await vm.handlePlaybackStop(itemID: "f1", ticks: 9_900_000_000)
 
         #expect(start() == 1)
     }
@@ -373,11 +373,11 @@ struct DetailViewModelUserStateTests {
     }
 
     @Test func aPlaybackStopAfterUnwatchingDoesNotFlipTheMovieBackToWatched() async throws {
-        let vm = try makeVM(#"{"Id":"m1","Name":"Film","Type":"Movie","RunTimeTicks":1000,"UserData":{"Played":true}}"#)
+        let vm = try makeVM(#"{"Id":"m1","Name":"Film","Type":"Movie","RunTimeTicks":10000000000,"UserData":{"Played":true}}"#)
         await vm.togglePlayed()
         #expect(!vm.isPlayed)
 
-        vm.applyPlaybackPosition(itemID: "m1", ticks: 300)
+        vm.applyPlaybackPosition(itemID: "m1", ticks: 3_000_000_000)
 
         #expect(!vm.isPlayed)
     }

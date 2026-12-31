@@ -168,7 +168,7 @@ struct ServerDiscoveryView: View {
                     case .scanning:
                         if !vm.servers.isEmpty { OnboardingCardDivider() }
                         HStack(spacing: 12) {
-                            ProgressView()
+                            NexusLoader(.inline)
                             Text("auth.discovery.scanning")
                                 .font(.subheadline)
                                 .foregroundStyle(.secondary)
@@ -246,7 +246,7 @@ struct ServerDiscoveryView: View {
         VStack(spacing: 16) {
             serverList(vm)
             HStack(spacing: 12) {
-                ProgressView()
+                NexusLoader(.inline)
                 Text("auth.discovery.scanning")
                     .font(.callout)
                     .foregroundStyle(.secondary)
@@ -329,7 +329,7 @@ struct ServerDiscoveryView: View {
             } label: {
                 HStack(spacing: 10) {
                     if cloudLoadState == .loading {
-                        ProgressView()
+                        NexusLoader(.button())
                     }
                     Text("cloudSync.discovery.load")
                         .font(.body)

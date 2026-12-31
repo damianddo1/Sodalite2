@@ -78,19 +78,27 @@ struct ServerSwitchSheet: View {
             dismiss()
             return
         }
+        onSwitched(ServerSwitch.perform(to: server, dependencies, appState))
+        dismiss()
+    }
+}
+
+@MainActor
+enum ServerSwitch {
+    /// False when the current session stands: it failed, or the target has to ask who is watching first.
+    static func perform(to server: JellyfinServer, _ dependencies: DependencyContainer, _ appState: AppState) -> Bool {
         do {
             try dependencies.switchServer(to: server.id)
-            onSwitched(true)
+            return true
         } catch DependencyContainer.ServerSwitchError.missingToken {
             // No session on the target this device may resume unasked (Sodalite#74): hand it to
             // AppRouter, which offers that server's profiles. switchServer threw before it wrote
             // anything, so there is nothing to roll back and the current session stands.
             appState.pendingProfilePickerServerID = server.id
-            onSwitched(false)
+            return false
         } catch {
-            onSwitched(false)
+            return false
         }
-        dismiss()
     }
 }
 

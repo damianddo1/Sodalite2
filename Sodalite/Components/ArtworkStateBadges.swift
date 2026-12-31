@@ -46,6 +46,21 @@ struct ArtworkStateBadges: View {
 
     @ViewBuilder
     private func badge(_ symbol: String, glyph: Color? = nil) -> some View {
+        #if os(tvOS)
+        let palette = appearanceTheme.palette
+        if let picture = StateBadgePicture.picture(
+            symbol, diameter: diameter, tint: palette.control.color, glyph: glyph, drawn: { drawn(symbol, glyph: glyph) }) {
+            Image(uiImage: picture)
+                .padding(-StateBadgePicture.margin(diameter))
+                .accessibilityRepresentation { Image(systemName: symbol) }
+        }
+        #else
+        drawn(symbol, glyph: glyph)
+        #endif
+    }
+
+    @ViewBuilder
+    private func drawn(_ symbol: String, glyph: Color?) -> some View {
         let image = Image(systemName: symbol)
             .resizable()
             .scaledToFit()
@@ -61,3 +76,32 @@ struct ArtworkStateBadges: View {
         .shadow(color: .black.opacity(0.45), radius: diameter * 0.12, y: diameter * 0.05)
     }
 }
+
+#if os(tvOS)
+/// The badge with its shadow as one finished picture: a live shadow is extra work for the graphics chip on
+/// every watched card and every frame.
+@MainActor
+enum StateBadgePicture {
+    /// Room for the shadow, which grows with the badge.
+    static func margin(_ diameter: CGFloat) -> CGFloat { (diameter * 0.45).rounded(.up) }
+    private struct Key: Hashable {
+        let symbol: String
+        let diameter: CGFloat
+        let tint: Color
+        let glyph: Color?
+    }
+    private static var known: [Key: UIImage] = [:]
+
+    static func picture(
+        _ symbol: String, diameter: CGFloat, tint: Color, glyph: Color?, drawn: () -> some View
+    ) -> UIImage? {
+        let key = Key(symbol: symbol, diameter: diameter, tint: tint, glyph: glyph)
+        if let picture = known[key] { return picture }
+        let renderer = ImageRenderer(content: drawn().padding(margin(diameter)).tint(tint))
+        renderer.scale = 2
+        if known.count > 40 { known.removeAll() }
+        known[key] = renderer.uiImage
+        return known[key]
+    }
+}
+#endif

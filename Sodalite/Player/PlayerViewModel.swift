@@ -53,6 +53,20 @@ final class PlayerViewModel {
     /// Localised error headline above `errorMessage` in the overlay.
     var errorTitle: String?
     var isPlaying = false
+    #if os(tvOS)
+    /// The title's own colors, for the glow in the playback bar.
+    var artworkLight = ArtworkLight.neutral
+    #endif
+    /// Paused by someone, rather than by browsing thumbnails or by loading. Draws the pause mark.
+    private(set) var isHeldPaused = false
+    /// Apple TV, stored titles: pausing leaves the picture alone (see `TransportAutoHide`).
+    var isQuietTransport: Bool {
+        #if os(tvOS)
+        !isLiveSession
+        #else
+        false
+        #endif
+    }
     var showControls = false {
         // No transport over a pre-roll on tvOS (Sodalite#244), Menu leaves there and Select skips. On
         // iPhone, iPad and Mac the close button lives in the controls, so they still open.
@@ -89,7 +103,16 @@ final class PlayerViewModel {
     /// Equals playbackTime on the SW path.
     var subtitleTime: Double = 0
 
-    var isScrubbing = false
+    var isScrubbing = false {
+        // Whatever ends a scrub (commit, cancel, an item switch) ends the browsing with it.
+        didSet { if !isScrubbing { seekBrowse = nil } }
+    }
+    /// Set while the Apple TV remote browses a paused title by thumbnail (see `SeekBrowse`).
+    var seekBrowse: SeekBrowse?
+    /// The mark a single skip leaves at the side of the picture (Apple TV).
+    var skipMark = SkipMark()
+    @ObservationIgnored var skipMarkedAt: ContinuousClock.Instant?
+    @ObservationIgnored var skipMarkTask: Task<Void, Never>?
     var scrubProgress: Float = 0
     var scrubTime: String = "00:00"
     var displayedProgress: Float { isScrubbing ? scrubProgress : progress }
@@ -97,8 +120,17 @@ final class PlayerViewModel {
 
     var controlsFocus: ControlsFocus = .progressBar
     var trackDropdown: TrackDropdown = .none {
-        didSet { if case .audio = oldValue { applyAudioShapingAfterMenu() } }
+        didSet {
+            let isOpen = trackDropdown != .none, clearance = menu.map { $0.width + 120 } ?? 0
+            if isDropdownOpen != isOpen { isDropdownOpen = isOpen }
+            if menuClearance != clearance { menuClearance = clearance }
+            if Self.isAudioMenu(oldValue) { applyAudioShapingAfterMenu() }
+        }
     }
+    /// Stored, so moving through an open menu does not redraw everything that only asks if one is open.
+    private(set) var isDropdownOpen = false
+    /// What the open menu takes from the right edge, with some air, so subtitles can make room.
+    private(set) var menuClearance: CGFloat = 0
     /// The iOS audio panel, which is the touch layout's own state; see `isAudioMenuOpen`.
     var audioPanelOpen = false {
         didSet { if oldValue { applyAudioShapingAfterMenu() } }
@@ -176,6 +208,18 @@ final class PlayerViewModel {
         // Live-only "Return to Live" pill (LiveTransportBar); Up from the live scrubber when
         // behind the live edge, Select fires returnToLiveEdge(). VOD button row N/A for live.
         case returnToLiveButton
+        /// The Apple TV bar's third menu, for everything without a button of its own.
+        case moreButton
+    }
+
+    /// The menu of the Apple TV bar opened last; Up returns to it.
+    var lastMenuButton = ControlsFocus.subtitleButton
+
+    /// The bar is gone the moment Next Episode is pressed, so the second press of a double one would
+    /// land on the hidden bar and pause the episode it just asked for.
+    @ObservationIgnored var nextEpisodePressedAt: ContinuousClock.Instant?
+    var swallowsRepeatedSelect: Bool {
+        nextEpisodePressedAt.map { ContinuousClock.now - $0 < .seconds(1) } ?? false
     }
 
     /// Stats-for-nerds side panel mount flag. While true it captures all remote presses
@@ -240,9 +284,11 @@ final class PlayerViewModel {
         case speed(highlighted: Int)    // index into PlayerViewModel.speedOptions
         case quality(highlighted: Int)  // index into PlayerViewModel.pickerQualities
         case picture(highlighted: Int)  // index into PlaybackPreferences.PictureMode.allCases
+        case menu(PlayerMenu)           // the Apple TV bar's own menus
     }
 
-    var isDropdownOpen: Bool { trackDropdown != .none }
+    /// The subtitle tracks as the open menu lists them, fixed when it opens.
+    @ObservationIgnored var menuSubtitleOrder: [Int] = []
 
     /// Playback speed choices; index 2 = 1.0x (matches native tvOS player's stepped set).
     static let speedOptions: [Float] = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0]
@@ -565,7 +611,17 @@ final class PlayerViewModel {
     }
 
     var isCountdownActive = false
-    var nextEpisodeTimer: Task<Void, Never>?
+    var nextEpisodeTimer: Task<Void, Never>? {
+        didSet { if nextEpisodeTimer == nil, nextEpisodeRun != nil { nextEpisodeRun = nil } }
+    }
+    /// The running countdown, nil without one.
+    var nextEpisodeRun: NextEpisodeRun?
+    /// Set while the next episode loads straight from its screen; the host clears it.
+    var leavesNextUpForNext = false
+    #if os(tvOS)
+    /// The next episode screen's pictures, made ready before it appears.
+    var nextUpArt: NextUpArt?
+    #endif
     var hasFetchedNextEpisode = false
     /// AetherEngine#551: the successor's source has been warmed for this session. Once, because the
     /// successor cannot change without `resetSessionState` clearing this, and a second warm would
@@ -653,6 +709,10 @@ final class PlayerViewModel {
     /// Only the replaced-item lookup needs it, and only for movies (an episode resolves through the
     /// playback service's own season query). Nil where no caller passes one: live, previews.
     let itemService: JellyfinItemServiceProtocol?
+    /// For titles Jellyfin has no original language for; nil where nobody else can be asked.
+    @ObservationIgnored var originalLanguageLookup: OriginalLanguageLookup?
+    /// Found once per film or show, so the next episode starts without asking.
+    @ObservationIgnored var originalLanguages: [String: String] = [:]
     let userID: String
     /// Name of the server this session runs against, for the error sentences that identify it.
     let serverName: String
@@ -797,7 +857,7 @@ final class PlayerViewModel {
         return prepared.cgImage
     }
 
-    /// Use server trickplay only when the user opted in AND the item actually has tiles.
+    /// Use server trickplay unless the user turned it off, and only when the item actually has tiles.
     /// A disc folder takes the tiles regardless of the preference: it has no extractor (Sodalite#185).
     nonisolated static func shouldUseServerTrickplay(preferServer: Bool, tileSet: TrickplayTileSet?,
                                                      isDiscFolder: Bool = false) -> Bool {
@@ -1268,12 +1328,23 @@ final class PlayerViewModel {
             let tiles = TrickplayTileStore(tileSet: tileSet) { index in
                 service.buildTrickplayTileURL(itemID: itemID, width: tileSet.width, tileIndex: index)
             }
-            scrubPreview.configure(serverTiles: tiles, enabled: preferences.showScrubPreview)
+            // The filmstrip shows them up to 1080 pixels wide, where 320 look soft.
+            let large = !isQuietTransport ? nil : tileSet.larger(
+                in: item.trickplay, mediaSourceID: source.id, targetWidth: 640
+            ).map { set in
+                TrickplayTileStore(tileSet: set, tileURL: { index in
+                    service.buildTrickplayTileURL(itemID: itemID, width: set.width, tileIndex: index)
+                }, byteBudget: 48_000_000)
+            }
+            scrubPreview.configure(serverTiles: tiles, largeTiles: large, enabled: preferences.showScrubPreview)
+            if isQuietTransport { configureSharpFrame() }
             if preferences.showScrubPreview {
-                tiles.prefetch { [weak self] in
-                    guard let self else { return 0 }
+                let position = { [weak self] in
+                    guard let self else { return 0.0 }
                     return Double(self.progress) * self.scrubReferenceDuration
                 }
+                tiles.prefetch(position: position)
+                large?.prefetch(after: .seconds(15), position: position)
             }
         } else {
             // Cache-first: resident loopback segments (native) or the packet spool (software)
@@ -1315,7 +1386,30 @@ final class PlayerViewModel {
                 releaseDecoders: { [weak engine] in await engine?.releaseScrubPreviewDecoders() },
                 enabled: preferences.showScrubPreview
             )
+            if isQuietTransport { (scrubPreview.stillWidth, scrubPreview.refinedWidth) = (640, 1080) }
         }
+    }
+
+    /// The large frame that replaces a small server thumbnail once the selection rests: from what is
+    /// already loaded, or else read beside the paused film. Too slow, and the thumbnail simply stays.
+    private func configureSharpFrame() {
+        let engine = player
+        let extractor = frameExtractor
+        scrubPreview.setSharpFrame({ [weak self, weak engine] seconds in
+            guard let self, !self.isPlaying, let engine, engine.discTitles.isEmpty,
+                  !engine.scrubPreviewDrawsInView else { return nil }
+            let work = Task { () -> CGImage? in
+                if let frame = await engine.scrubPreviewFrame(atSeconds: seconds, refined: true, maxWidth: 1080,
+                                                              isCancelled: { false }), frame.refined {
+                    return frame.image
+                }
+                guard !Task.isCancelled else { return nil }
+                return await extractor?.snapshot(at: seconds, maxSize: CGSize(width: 1080, height: 1080))
+            }
+            let limit = Task { try await Task.sleep(for: .seconds(2)); work.cancel() }
+            defer { limit.cancel() }
+            return await withTaskCancellationHandler { await work.value } onCancel: { work.cancel() }
+        }, release: { [weak engine] in await engine?.releaseScrubPreviewDecoders() })
     }
 
     func startPlayback() async {
@@ -1527,7 +1621,9 @@ final class PlayerViewModel {
             // A pick from the detail page (Sodalite#250) outranks both on its first load.
             let rememberedEntry = initialTrackEntry()
             let rememberedAudioLanguage = rememberedEntry?.audio?.language
-            let preferredAudio = rememberedAudioLanguage ?? effectivePreferredAudioLanguage()
+            let originalAudio = rememberedAudioLanguage == nil ? await originalAudioLanguage() : nil
+            try throwIfSuperseded()
+            let preferredAudio = rememberedAudioLanguage ?? originalAudio ?? effectivePreferredAudioLanguage()
             // subtitlePlayMethod, not activePlayMethod: a transcoded download loads as direct play
             // but its streams are renumbered, and only the subtitle route knows the file's origin.
             let isDirectPlay = subtitlePlayMethod == .directPlay
@@ -1989,6 +2085,17 @@ final class PlayerViewModel {
             .sink { [weak self] state in
                 guard let self else { return }
                 switch state {
+                case .paused: if !self.isSeekBrowsing { self.isHeldPaused = true }
+                // Seeking while paused comes back to paused, so the mark stays through it.
+                case .seeking: break
+                default: self.isHeldPaused = false
+                }
+                switch state {
+                case .paused: self.holdNextEpisodeCountdown()
+                case .playing, .ended: self.resumeNextEpisodeCountdown()
+                default: break
+                }
+                switch state {
                 case .playing:
                     self.noteEngineStateWhileHeld(state)
                     let firstPlay = !self.hasStartedPlaying
@@ -2023,7 +2130,8 @@ final class PlayerViewModel {
                     // the ones raised from outside the app. See `TransportAutoHide` for why the two
                     // exceptions are the ones they are.
                     if TransportAutoHide.raisesTransport(errorVisible: self.errorMessage != nil,
-                                                         inputLocked: self.isInputLocked) {
+                                                         inputLocked: self.isInputLocked,
+                                                         quiet: self.isQuietTransport) {
                         self.showControls = true
                     }
                 case .ended:
@@ -2418,24 +2526,27 @@ final class PlayerViewModel {
         showControlsTemporarily()
     }
 
-    func togglePlayPause() {
+    /// On a quiet transport (`isQuietTransport`) the bar stays as it is unless `raisesControls` asks
+    /// for it, which is what Select does and the Play/Pause button does not.
+    func togglePlayPause(raisesControls: Bool = false) {
         if isAwaitingBackgroundReload { userToggledDuringBackgroundReload = true }
         let stateBeforePress = player.state
         player.togglePlayPause()
         // `play()` publishes `.playing` synchronously, so a delivery that consumes the flag is already
         // queued; a press the engine ignored (seeking, ended, error) cannot leave it behind.
-        resumePressPending = stateBeforePress != .playing && player.state == .playing
+        let raises = raisesControls || !isQuietTransport
+        resumePressPending = raises && stateBeforePress != .playing && player.state == .playing
         reportProgressIfNeeded()
-        showControls = true
-        scheduleControlsHide()
+        if raises { showControls = true }
+        if showControls { scheduleControlsHide() }
     }
 
     /// Seek by the user's configured interval; direction +1 (right) or -1 (left). Wraps the seconds
     /// variant so the press handler doesn't need a Preferences lookup.
-    func seekJumpByConfiguredInterval(direction: Int) {
+    func seekJumpByConfiguredInterval(direction: Int, commitDelay: Double = skipCommitDelay, steps: Int = 1) {
         let interval = preferences.skipSeconds(direction: direction)
         let signed = (direction < 0 ? -1 : 1) * interval
-        seekJump(seconds: Double(signed))
+        seekJump(seconds: Double(signed), commitDelay: commitDelay, steps: steps)
     }
 
     /// Where a press-seek lands, given where it starts from and what it is allowed to reach.
@@ -2451,16 +2562,18 @@ final class PlayerViewModel {
         return max(0, min(ceiling, base + Float(seconds / duration)))
     }
 
-    func seekJump(seconds: Double) {
+    /// `steps` jumps at once, as a long hold takes them: one move of the picture, not ten.
+    func seekJump(seconds: Double, commitDelay: Double = skipCommitDelay, steps: Int = 1) {
         let dur = scrubReferenceDuration
         guard dur > 0 else { return }
 
         let base = isScrubbing ? scrubProgress : progress
-        let target = Self.jumpTarget(from: base, seconds: seconds, duration: dur,
+        let target = Self.jumpTarget(from: base, seconds: seconds * Double(steps), duration: dur,
                                      ceiling: scrubCeiling)
         guard target != base else {
             // The press was made even though the playhead cannot answer it, so the bar stays up:
-            // what it is saying is that the end is the end.
+            // what it is saying is that the end is the end. A hidden one stays hidden on the Apple TV.
+            if isQuietTransport, !showControls { return }
             showControlsTemporarily()
             return
         }
@@ -2494,14 +2607,19 @@ final class PlayerViewModel {
         // Sodalite#104: a press is exact and countable, so the readout says the interval and how many
         // of them this burst has landed. A burst that changes direction starts counting again.
         let direction = seconds < 0 ? -1 : 1
+        let landed = max(1, min(steps, Int((Double(abs(target - base)) * dur / abs(seconds)).rounded(.up))))
         if case .press(let interval, let count, let previous) = seekReadout,
            previous == direction, interval == abs(Int(seconds.rounded())) {
-            seekReadout = .press(seconds: interval, count: count + 1, direction: direction)
+            seekReadout = .press(seconds: interval, count: count + landed, direction: direction)
         } else {
-            seekReadout = .press(seconds: abs(Int(seconds.rounded())), count: 1, direction: direction)
+            seekReadout = .press(seconds: abs(Int(seconds.rounded())), count: landed, direction: direction)
         }
 
-        showControls = true
+        if isQuietTransport, !isSeekBrowsing {
+            showSkipMark(seconds: abs(Int(seconds.rounded())), direction: direction)
+        } else {
+            showControls = true
+        }
         controlsTimer?.cancel()
 
         scrubProgress = target
@@ -2509,7 +2627,7 @@ final class PlayerViewModel {
         // via updateLiveScrubPreview (DVR-cache thumbnails).
         if !isLiveSession {
             scrubTime = formatSeconds(Double(scrubProgress) * dur)
-            scrubPreview.update(fraction: scrubProgress, durationSeconds: dur)
+            updateBrowsePreview(duration: dur)
         } else { updateLiveScrubPreview() }
 
         // Sodalite#114 (was the opt-in of #60): the press IS the seek and the transport rising is its
@@ -2519,8 +2637,11 @@ final class PlayerViewModel {
         //
         // Sodalite#104: on its own task, not on `controlsTimer`. See `skipCommitTask`.
         skipCommitTask?.cancel()
+        skipCommitTask = nil
+        // Browsing by thumbnail waits for Select, Play or Back, not for a timer.
+        guard !isSeekBrowsing else { return }
         skipCommitTask = Task {
-            try? await Task.sleep(for: .seconds(Self.skipCommitDelay))
+            try? await Task.sleep(for: .seconds(commitDelay))
             guard !Task.isCancelled else { return }
             commitScrub()
         }
@@ -2770,7 +2891,7 @@ final class PlayerViewModel {
         errorMessage = String(
             format: String(
                 localized: "player.error.serverLost.body",
-                defaultValue: "Sodalite can no longer reach %@. Playback was paused, your position is kept."
+                defaultValue: "Nexus can no longer reach %@. Playback was paused, your position is kept."
             ),
             host
         )
@@ -3535,7 +3656,8 @@ final class PlayerViewModel {
         activeSkipSegment = newValue
         if newValue == nil && controlsFocus == .skipSegmentButton {
             // Read off the rendered order: the viewer may have hidden any fixed fallback (Sodalite#194).
-            controlsFocus = Self.upLanding(in: transportFocusOrder) ?? .progressBar
+            controlsFocus = isQuietTransport
+                ? .progressBar : Self.upLanding(in: transportFocusOrder) ?? .progressBar
         }
     }
 
@@ -4280,7 +4402,7 @@ final class PlayerViewModel {
 
     func scheduleControlsHide(after delay: Duration = TransportAutoHide.idleDelay) {
         controlsTimer?.cancel()
-        guard isPlaying else { return }
+        guard TransportAutoHide.hides(isPlaying: isPlaying, quiet: isQuietTransport) else { return }
         // Sodalite#156: hiding the transport over the remote view would reveal nothing, because there
         // is no picture on this screen to look at.
         guard ExternalPlaybackPresentation.autoHideApplies(destination: externalPlaybackDestination) else { return }
@@ -4294,7 +4416,10 @@ final class PlayerViewModel {
     /// The auto-hide's liveness check, asked at FIRE time (see `TransportAutoHide`). Explicit
     /// dismissals (Menu, PiP handoff, child lock) keep calling `hideControls()` directly.
     private func hideControlsIfPlaying() {
-        guard TransportAutoHide.hides(isPlaying: isPlaying), continuousSeekTask == nil else { return }
+        guard TransportAutoHide.hides(isPlaying: isPlaying, quiet: isQuietTransport),
+              continuousSeekTask == nil else { return }
+        // Whatever ends these arms the timer again.
+        if isQuietTransport, isDropdownOpen || isScrubbing || subtitleSearchVisible || isSubtitleDeletePromptVisible { return }
         hideControls()
     }
 
@@ -4308,10 +4433,16 @@ final class PlayerViewModel {
     /// Runs the action for a focused/tapped transport control. tvOS calls this from selectPressed;
     /// iOS calls it directly from the SwiftUI track buttons.
     func activateControl(_ focus: ControlsFocus) {
+        if [.subtitleButton, .audioButton, .moreButton].contains(focus) { lastMenuButton = focus }
         switch focus {
+        case .moreButton: openMenu(.more(menuTabs[0]))
+        case .audioButton where isQuietTransport: openMenu(.audio)
+        case .subtitleButton where isQuietTransport: openMenu(.subtitles)
         case .restartButton: restartFromBeginning()
         case .skipSegmentButton: skipActiveSegment()
-        case .nextEpisodeButton: Task { await playNextEpisode() }
+        case .nextEpisodeButton:
+            nextEpisodePressedAt = .now
+            Task { await playNextEpisode() }
         case .chapterButton: openChapterDropdown()
         case .episodeButton: openEpisodeDropdown()
         case .audioButton: openAudioDropdown()
@@ -4468,6 +4599,8 @@ final class PlayerViewModel {
             if modes.indices.contains(idx) { selectPictureMode(modes[idx]) }
             trackDropdown = .none
             scheduleControlsHide()
+        case .menu:
+            confirmMenuRow()
         case .none:
             break
         }
@@ -4484,7 +4617,7 @@ final class PlayerViewModel {
         case .picture: trackDropdown = .picture(highlighted: index)
         case .episode: trackDropdown = .episode(highlighted: index)
         case .chapter: trackDropdown = .chapter(highlighted: index)
-        case .none: return
+        case .menu, .none: return
         }
         confirmDropdownSelection()
     }

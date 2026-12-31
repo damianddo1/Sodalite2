@@ -5,11 +5,14 @@ import SwiftUI
 struct ShowAllCard: View {
     let style: MediaCardStyle
     let isFocused: Bool
+    /// See `MediaCard.fixedSize`.
+    var fixedSize: CGSize? = nil
 
     @Environment(\.dependencies) private var dependencies
     @Environment(\.horizontalSizeClass) private var hSizeClass
 
     private var cardSize: CGSize {
+        if let fixedSize { return fixedSize }
         let base = LayoutMetrics.current(hSizeClass).size(for: style)
         let scale = dependencies.appearancePreferences.cardScale
         return CGSize(width: base.width * scale, height: base.height * scale)
@@ -33,13 +36,16 @@ struct ShowAllCard: View {
             }
             .frame(width: cardSize.width, height: cardSize.height)
             .overlay(MediaFocusRing(cornerRadius: ArtworkCorner.radius, isFocused: isFocused))
+            .neutralLight(isFocused: isFocused)
 
             // Empty title and subtitle lines, the height a MediaCard's caption takes.
-            VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: " ").font(.caption)
-                Text(verbatim: " ").font(.caption2)
+            if !MediaCard.captionsInside(style) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(verbatim: " ").cardTitleStyle()
+                    Text(verbatim: " ").cardSubtitleStyle()
+                }
+                .accessibilityHidden(true)
             }
-            .accessibilityHidden(true)
         }
         .frame(width: cardSize.width)
         .accessibilityElement(children: .combine)

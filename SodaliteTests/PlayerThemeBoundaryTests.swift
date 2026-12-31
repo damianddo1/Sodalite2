@@ -4,14 +4,14 @@ import Foundation
 
 /// The player is a UIKit modal with a UIHostingController inside it, and a hosting controller starts
 /// from a BLANK SwiftUI environment. Nothing warns about that: an unset environment key answers with
-/// its default, and `ResolvedAppearanceTheme.default` is system blue, so the transport bar's focused
+/// its default, and `ResolvedAppearanceTheme.default` was system blue then, so the transport bar's focused
 /// chip drew blue on a pink accent while the scrubber next to it was correct.
 struct PlayerThemeBoundaryTests {
 
     /// What made the defect silent instead of loud. Pinned so the trap stays legible: the fallback is
     /// a real, plausible theme, not an empty value anyone would notice in a diff.
-    @Test func theUnsetEnvironmentAnswersWithSystemBlue() {
-        #expect(ResolvedAppearanceTheme.default.accent == .systemBlue)
+    @Test func theUnsetEnvironmentAnswersWithTheDefault() {
+        #expect(ResolvedAppearanceTheme.default.accent == .nexusOrange)
     }
 
     /// The single place that has to put the environment back.
@@ -32,7 +32,7 @@ struct PlayerThemeBoundaryTests {
         }
     }
 
-    /// `Color.accentColor` is the static asset, a hard-coded blue that ignores the session accent, so
+    /// `Color.accentColor` is the static asset, one fixed colour that ignores the session accent, so
     /// a `tint ?? .accentColor` fallback is the same defect written a second way. The player tint is
     /// non-optional now, so no consumer in the tree has a branch that needs one.
     @Test func thePlayerTreeHasNoSystemBlueFallback() throws {

@@ -81,6 +81,10 @@ struct ProfilePlaybackPayload: Codable, Equatable {
     var playPrerolls: Bool?
     /// Sodalite#251. Optional for the same reason; nil keeps the local value.
     var showPlayerClock: Bool?
+    /// Optional for the same reason.
+    var showChapterMarks: Bool?
+    /// Optional for the same reason.
+    var originalAudioForForeignTitles: Bool?
 }
 
 extension ProfilePlaybackPayload {
@@ -123,7 +127,9 @@ extension ProfilePlaybackPayload {
             autoSkipCommercials: p.autoSkipCommercials,
             musicNormalization: p.musicNormalization.rawValue,
             playPrerolls: p.playPrerolls,
-            showPlayerClock: p.showPlayerClock
+            showPlayerClock: p.showPlayerClock,
+            showChapterMarks: p.showChapterMarks,
+            originalAudioForForeignTitles: p.originalAudioForForeignTitles
         )
     }
 
@@ -168,6 +174,8 @@ extension ProfilePlaybackPayload {
         if let mode = musicNormalization.flatMap(MusicNormalization.init(rawValue:)) { p.musicNormalization = mode }
         if let playPrerolls { p.playPrerolls = playPrerolls }
         if let showPlayerClock { p.showPlayerClock = showPlayerClock }
+        if let showChapterMarks { p.showChapterMarks = showChapterMarks }
+        if let originalAudioForForeignTitles { p.originalAudioForForeignTitles = originalAudioForForeignTitles }
     }
 }
 
@@ -277,11 +285,15 @@ struct ProfileAppearancePayload: Codable, Equatable {
     var showPosterRating: Bool? = nil
     /// nil from a build without tab reordering (Sodalite#235), unapplied for the same reason.
     var tabOrder: [String]? = nil
+    /// nil from a build without the Continue Watching size, unapplied for the same reason.
+    var continueWatchingSize: String? = nil
+    /// Set by every build that has Nexus Orange. Without it, System Blue may only be the old default
+    /// of the sender, and is read as the default of today.
+    var knowsNexusOrange: Bool? = nil
 }
 
 extension ProfileAppearancePayload {
-    /// The stored raw accent and background, not the resolved ones, so a supporter-gated choice
-    /// survives the trip exactly as the legacy record keeps it.
+    /// The stored raw accent and background, exactly as the legacy record keeps them.
     @MainActor
     init(collecting a: AppearancePreferences, stamp: Date) {
         self.init(
@@ -308,13 +320,17 @@ extension ProfileAppearancePayload {
             pinnedLibraryTabs: a.pinnedLibraryTabs,
             uprightArtwork: a.uprightArtwork.rawValue,
             showPosterRating: a.showPosterRating,
-            tabOrder: a.tabOrder
+            tabOrder: a.tabOrder,
+            continueWatchingSize: a.continueWatchingSize.rawValue,
+            knowsNexusOrange: true
         )
     }
 
     @MainActor
     func apply(to a: AppearancePreferences) {
-        if let accent = AppearancePreferences.AccentChoice(rawValue: accentChoice) { a.accentChoice = accent }
+        if let accent = AppearancePreferences.AccentChoice(rawValue: accentChoice) {
+            a.accentChoice = accent == .systemBlue && knowsNexusOrange != true ? .nexusOrange : accent
+        }
         if let background = BackgroundStyle(rawValue: backgroundStyle) { a.backgroundStyle = background }
         a.showContentLogos = showContentLogos
         a.continueWatchingImage = AppearancePreferences.ContinueWatchingImage(rawValue: continueWatchingImage) ?? a.continueWatchingImage
@@ -339,6 +355,9 @@ extension ProfileAppearancePayload {
         }
         if let showPosterRating { a.showPosterRating = showPosterRating }
         if let tabOrder { a.setTabOrder(tabOrder) }
+        if let size = continueWatchingSize.flatMap(AppearancePreferences.ContinueWatchingSize.init(rawValue:)) {
+            a.continueWatchingSize = size
+        }
     }
 }
 
@@ -367,6 +386,8 @@ struct ProfileHomePayload: Codable, Equatable {
     var heroExcludedLibraries: [String]?
     /// DroppedSeriesStore's list. Optional so a record from an older build decodes.
     var droppedSeriesJSON: Data?
+    /// HomeDiscoveryLayout. Optional so a record from an older build decodes.
+    var discoveryRows: HomeDiscoveryLayout?
 }
 
 /// Type-erased profile payload, the per-profile counterpart of `SettingsSyncPayload`.

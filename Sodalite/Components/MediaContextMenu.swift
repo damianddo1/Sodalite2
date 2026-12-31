@@ -10,9 +10,6 @@ extension EnvironmentValues {
     /// Asks to mark every episode of a card's show unwatched. The screen confirms first, a menu has
     /// nowhere to ask. Set on the same rows as `dropSeries`.
     @Entry var removeSeriesHistory: DropSeriesAction?
-    /// Told when a card's hold is about to open its menu, which takes focus off the row. Home needs
-    /// to tell that apart from the move to the tab bar, which looks the same to its focus state.
-    @Entry var cardMenuWillOpen: (() -> Void)?
 }
 
 /// Always equal: its one publisher (Home) routes into state storage that outlives every render, so
@@ -44,9 +41,23 @@ extension View {
     /// On tvOS the remote's Play button on the focused card starts the same playback as the menu's
     /// Play (Sodalite#196), the way the TV app, Netflix and Hulu answer it.
     func mediaContextMenu(for item: JellyfinItem, open: @escaping (JellyfinItem) -> Void) -> some View {
+        #if os(tvOS)
+        modifier(MediaHoldMenu(item: item, open: open))
+            .modifier(PlayButtonStartsPlayback(item: item))
+        #else
         contextMenu { MediaContextMenu(item: item, open: open) }
             .modifier(PlayButtonStartsPlayback(item: item))
+        #endif
     }
+
+    #if os(tvOS)
+    /// The same for a card whose title may still be on its way. The card stays one view when it
+    /// arrives, so it keeps the focus.
+    func mediaContextMenu(forArriving item: JellyfinItem?, open: @escaping (JellyfinItem) -> Void) -> some View {
+        modifier(MediaHoldMenu(item: item, open: open))
+            .modifier(PlayButtonStartsArrivedPlayback(item: item))
+    }
+    #endif
 }
 
 extension PlayMediaItemAction {
@@ -81,6 +92,49 @@ private struct PlayButtonStartsPlayback: ViewModifier {
     }
 }
 
+#if os(tvOS)
+private struct PlayButtonStartsArrivedPlayback: ViewModifier {
+    let item: JellyfinItem?
+
+    @Environment(\.dependencies) private var dependencies
+    @Environment(\.playMediaItem) private var playMediaItem
+
+    func body(content: Content) -> some View {
+        content.onPlayPauseCommand(perform: action)
+    }
+
+    private var action: (() -> Void)? {
+        guard let item, let playMediaItem, PlayMediaItemAction.plays(item) else { return nil }
+        return {
+            let music = dependencies.musicPlaybackCoordinator
+            if music.currentItem != nil { music.togglePlayPause() } else { playMediaItem(item) }
+        }
+    }
+}
+#endif
+
+#if os(tvOS)
+private struct MediaHoldMenu: ViewModifier {
+    let item: JellyfinItem?
+    let open: (JellyfinItem) -> Void
+
+    @Environment(\.dependencies) private var dependencies
+    @Environment(\.playMediaItem) private var playMediaItem
+    @Environment(\.dropSeries) private var dropSeries
+    @Environment(\.removeSeriesHistory) private var removeSeriesHistory
+
+    func body(content: Content) -> some View {
+        content.holdMenu {
+            guard let item else { return nil }
+            var ways = RowCardMenu.Ways(open: open)
+            if let playMediaItem { ways.play = { playMediaItem($0, fromBeginning: $1) } }
+            if let dropSeries { ways.hideShow = { dropSeries($0) } }
+            if let removeSeriesHistory { ways.removeHistory = { removeSeriesHistory($0) } }
+            return RowCardMenu.menu(for: item, dependencies, ways: ways)
+        }
+    }
+}
+#else
 private struct MediaContextMenu: View {
     let item: JellyfinItem
     let open: (JellyfinItem) -> Void
@@ -155,9 +209,17 @@ private struct MediaContextMenu: View {
         }
     }
 
-    /// Same calls and the same refresh signals as the detail page's buttons, against the server
-    /// the card came from, so a combined Home's secondary title is marked where it lives.
-    private func setPlayed(_ played: Bool) {
+    private func setPlayed(_ played: Bool) { MediaMarks.setPlayed(played, item, dependencies) }
+    private func setFavorite(_ favorite: Bool) { MediaMarks.setFavorite(favorite, item, dependencies) }
+    private func clearPosition() { MediaMarks.clearPosition(item, dependencies) }
+}
+#endif
+
+/// Same calls and the same refresh signals as the detail page's buttons, against the server
+/// the card came from, so a combined Home's secondary title is marked where it lives.
+@MainActor
+enum MediaMarks {
+    static func setPlayed(_ played: Bool, _ item: JellyfinItem, _ dependencies: DependencyContainer) {
         let session = dependencies.sessionRegistry.session(for: item)
         let itemID = item.id
         Task {
@@ -166,7 +228,7 @@ private struct MediaContextMenu: View {
         }
     }
 
-    private func setFavorite(_ favorite: Bool) {
+    static func setFavorite(_ favorite: Bool, _ item: JellyfinItem, _ dependencies: DependencyContainer) {
         let session = dependencies.sessionRegistry.session(for: item)
         let itemID = item.id
         Task {
@@ -175,7 +237,7 @@ private struct MediaContextMenu: View {
         }
     }
 
-    private func clearPosition() {
+    static func clearPosition(_ item: JellyfinItem, _ dependencies: DependencyContainer) {
         let session = dependencies.sessionRegistry.session(for: item)
         let itemID = item.id
         Task {

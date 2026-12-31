@@ -75,7 +75,7 @@ struct ServerStatusBanner: View {
                 } label: {
                     Group {
                         if isRetrying {
-                            ProgressView()
+                            NexusLoader(.button(.accent))
                         } else {
                             Text("home.retry").font(.footnote).fontWeight(.semibold)
                         }

@@ -35,7 +35,12 @@ enum AppTab: String, CaseIterable, Sendable {
         switch self {
         case .home: "tab.home"
         case .liveTV: "tab.liveTV"
-        case .catalog: "tab.catalog"
+        case .catalog:
+            #if os(tvOS)
+            "catalog.tab.discover"
+            #else
+            "tab.catalog"
+            #endif
         case .search: "tab.search"
         case .music: "tab.music"
         case .downloads: "tab.downloads"

@@ -74,7 +74,7 @@ struct ServerAddressEntryView: View {
                         Task { await vm.connectToServer() }
                     } label: {
                         if vm.isLoading {
-                            ProgressView()
+                            NexusLoader(.button(.accent))
                                 .padding(.horizontal, 32)
                                 .padding(.vertical, 12)
                         } else {

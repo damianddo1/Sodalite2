@@ -47,7 +47,7 @@ struct CollectionDetailView: View {
             if let vm = viewModel {
                 contentView(vm: vm)
             } else {
-                ProgressView()
+                NexusLoader(.page)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }

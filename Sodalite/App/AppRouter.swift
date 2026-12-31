@@ -169,7 +169,7 @@ struct AppRouter: View {
                 Color.black
                     .ignoresSafeArea()
                     .overlay {
-                        ProgressView()
+                        NexusLoader(.page)
                             .tint(.white)
                     }
                     .transition(.opacity)
@@ -196,9 +196,13 @@ struct AppRouter: View {
             dependencies.trakt.activate(profile: key)
             dependencies.trakt.sync()
         }
+        .onChange(of: appState.cacheIdentity, initial: true) { _, identity in
+            dependencies.watchlist.activate(identity)
+        }
         // Keyed on who is connected, not on the flag: a switch between two Seerr profiles keeps the flag true.
         // onChange, not .task(id:), for the same reason as the Trakt hook above.
         .onChange(of: seerrIdentityKey, initial: true) { _, identity in
+            dependencies.requestStore.forget()
             if identity != nil, appState.isSeerrConnected {
                 Task { await refreshPending() }
             } else {
@@ -651,7 +655,7 @@ struct AppRouter: View {
             rememberedCount: dependencies.listRememberedUsers(serverID: server.id).count
         )
         guard possible else { return }
-        PrivacyShield.raise(isSupporter: dependencies.storeKitService.isSupporter)
+        PrivacyShield.raise()
     }
     #endif
 
@@ -794,12 +798,6 @@ struct AppRouter: View {
     }
 
     private func performRestore() async {
-        // Fire-and-forget: StoreKit is independent of the Jellyfin restore and shouldn't block the splash; isSupporter starts cached and flips live.
-        Task { @MainActor in
-            await dependencies.storeKitService.refreshSupporterStatus()
-            await dependencies.storeKitService.loadProducts()
-        }
-
         // Restore policy (pointer repair, default-server promotion, migrations, launch routing) lives in SessionRestorer; this view only maps the outcome onto AppState + picker state.
         let outcome = SessionRestorer(env: dependencies).restore()
         let syncSeerr: Bool
@@ -820,7 +818,7 @@ struct AppRouter: View {
         // AFTER the AppState flip so TabRootView mounts under the splash and loads concurrently with
         // the probe.
         //
-        // Fire-and-forget, like the StoreKit refresh above and for the same reason (Sodalite#122).
+        // Fire-and-forget: it must not hold up the splash (Sodalite#122).
         // It makes a live request, and a secondary service must never be able to hold the splash for
         // a primary one's launch: a LAN-only Seerr off the home network used to park the brand
         // screen for a full thirty second timeout before the tab bar existed. Catalog already reacts

@@ -22,15 +22,20 @@ struct MediaCard: View {
     let showsSeriesArtwork: Bool
     /// Server name for a same-name collection or playlist from another server (Sodalite#85).
     let serverLabel: String?
+    /// See `ArtworkSource.backdropURL`.
+    let backdropURL: URL?
+    /// A size the row chose for itself, in place of the tier's and of the larger-cards factor.
+    let fixedSize: CGSize?
 
     @Environment(\.dependencies) private var dependencies
     @Environment(\.appState) private var appState
     @Environment(\.horizontalSizeClass) private var hSizeClass
 
     /// Enlarge factor from Appearance settings (1.0 normal), applied to every style so rows stay proportional.
-    private var scale: CGFloat { dependencies.appearancePreferences.cardScale }
+    private var scale: CGFloat { fixedSize == nil ? dependencies.appearancePreferences.cardScale : 1 }
 
     private var cardSize: CGSize {
+        if let fixedSize { return fixedSize }
         let base = LayoutMetrics.current(hSizeClass).size(for: style)
         return CGSize(width: base.width * scale, height: base.height * scale)
     }
@@ -52,7 +57,9 @@ struct MediaCard: View {
         style: MediaCardStyle = .poster,
         isFocused: Bool = false,
         showsSeriesArtwork: Bool = false,
-        serverLabel: String? = nil
+        serverLabel: String? = nil,
+        backdropURL: URL? = nil,
+        fixedSize: CGSize? = nil
     ) {
         self.item = item
         self.imageURL = imageURL
@@ -61,12 +68,14 @@ struct MediaCard: View {
         self.isFocused = isFocused
         self.showsSeriesArtwork = showsSeriesArtwork
         self.serverLabel = serverLabel
+        self.backdropURL = backdropURL
+        self.fixedSize = fixedSize
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             posterImage
-            itemInfo
+            if !Self.captionsInside(style) { itemInfo }
         }
         .frame(width: cardWidth)
         .accessibilityElement(children: .combine)
@@ -82,7 +91,7 @@ struct MediaCard: View {
             ZStack {
                 Rectangle()
                     .fill(Color.Theme.surface)
-                Image(systemName: iconForType)
+                Image(systemName: Self.symbol(for: item.type))
                     .font(.system(size: 40))
                     .foregroundStyle(.tertiary)
             }
@@ -101,7 +110,11 @@ struct MediaCard: View {
         // up on one row and not the rest.
         .contentShape(RoundedRectangle(cornerRadius: ArtworkCorner.radius))
         .overlay(alignment: .bottom) {
+            #if os(tvOS)
+            if Self.captionsInside(style) { wideCaption } else { progressOverlay }
+            #else
             progressOverlay
+            #endif
         }
         .overlay(alignment: .topLeading) {
             // Music cards are excluded: an album has no picture to describe (Sodalite#79).
@@ -122,17 +135,76 @@ struct MediaCard: View {
                 isFocused: isFocused
             )
         )
+        .artworkLight(ArtworkSource(imageURL, fallbackURL, item: item, backdropURL: backdropURL), isFocused: isFocused)
     }
+
+    /// A wide card on Apple TV carries its words on the picture (DESIGN.md), so its row is only as
+    /// tall as the artwork. Everything else keeps them underneath.
+    static func captionsInside(_ style: MediaCardStyle) -> Bool {
+        #if os(tvOS)
+        style == .landscape
+        #else
+        false
+        #endif
+    }
+
+    #if os(tvOS)
+    private var wideCaption: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(wideTitle)
+                .font(AppType.wideCardTitle)
+            HStack(spacing: 12) {
+                Text(wideSubtitle)
+                if resumeFraction != nil, let left = item.resumeRemainingTicks?.ticksToDurationDisplay {
+                    Spacer(minLength: 0)
+                    Text(left).monospacedDigit().layoutPriority(1)
+                }
+            }
+            .font(AppType.cardSubtitle)
+            .foregroundStyle(.white.opacity(0.85))
+            if let resumeFraction {
+                WideCardProgress(fraction: resumeFraction)
+                    .padding(.top, 9)
+            }
+        }
+        .foregroundStyle(.white)
+        .lineLimit(1)
+        .padding(.horizontal, 18)
+        .padding(.bottom, 16)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+        .background {
+            // The shade alone carries the words: a text shadow is a live blur on every wide card.
+            RoundedRectangle(cornerRadius: ArtworkCorner.radius).fill(LinearGradient(
+                stops: [.init(color: .black.opacity(0), location: 0.30), .init(color: .black.opacity(0.82), location: 1)],
+                startPoint: .top, endPoint: .bottom
+            ))
+        }
+    }
+
+    /// The show leads on an episode, as in the reference; the episode itself is the second line.
+    private var wideTitle: String {
+        if item.type == .episode, let series = item.seriesName { return series }
+        return displayTitle
+    }
+
+    private var wideSubtitle: String {
+        if let serverLabel { return serverLabel }
+        guard item.type == .episode, item.seriesName != nil else { return displaySubtitle ?? " " }
+        let policy = dependencies.spoilerPolicy(userID: appState.activeUser?.id)
+        return EpisodeMetadataFormatter.label(season: item.parentIndexNumber, episode: item.indexNumber,
+                                              title: policy.visibleTitle(of: item))
+    }
+    #endif
 
     private var itemInfo: some View {
         // Always render the subtitle slot (even empty) so cards keep equal height; otherwise subtitle-less items stagger title y-positions across the row.
         VStack(alignment: .leading, spacing: 2) {
             Text(displayTitle)
-                .font(.caption)
+                .cardTitleStyle()
                 .lineLimit(1)
 
             Text(displaySubtitle ?? " ")
-                .font(.caption2)
+                .cardSubtitleStyle()
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
         }
@@ -192,8 +264,9 @@ struct MediaCard: View {
         return "\(percent), \(remaining)"
     }
 
-    private var iconForType: String {
-        switch item.type {
+    /// In the picture's place until it is there.
+    static func symbol(for type: ItemType) -> String {
+        switch type {
         case .movie: "film"
         case .series: "tv"
         case .episode: "play.rectangle"
@@ -205,3 +278,24 @@ struct MediaCard: View {
         }
     }
 }
+
+#if os(tvOS)
+/// How far through a wide card's title the viewer is: white running into the artwork's own colour.
+private struct WideCardProgress: View {
+    let fraction: Double
+    @Environment(\.artworkLight) private var light
+
+    var body: some View {
+        Capsule()
+            .fill(.white.opacity(0.30))
+            .frame(height: 6)
+            .overlay(alignment: .leading) {
+                GeometryReader { geometry in
+                    Capsule()
+                        .fill(LinearGradient(colors: [.white, light.one.color], startPoint: .leading, endPoint: .trailing))
+                        .frame(width: max(6, geometry.size.width * min(max(fraction, 0), 1)))
+                }
+            }
+    }
+}
+#endif

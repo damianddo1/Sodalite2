@@ -40,16 +40,7 @@ struct LaunchProfilePickerView: View {
 
     var body: some View {
         ThemeNavigationStack {
-            VStack(spacing: 40) {
-                header
-
-                profileGrid
-
-                serverSwitchButton
-
-                addProfileButton
-                    .focusSectionCompat()
-            }
+            page
             .focusScopeCompat(focusNamespace)
             // The reprompt cover cannot be dismissed (AppRouter), so Menu is the same "continue as
             // current" as tapping the active card, PIN included. On the root only: a pushed screen
@@ -64,8 +55,10 @@ struct LaunchProfilePickerView: View {
                 }
             }
             #endif
+            #if !os(tvOS)
             .screenContentInset()
             .scrollsWhenTooTall()
+            #endif
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .navigationDestination(isPresented: $navigateToAddProfile) {
                 UserPickerView(server: server)
@@ -140,6 +133,7 @@ struct LaunchProfilePickerView: View {
             .onReceive(NotificationCenter.default.publisher(for: .loginDidComplete)) { _ in
                 if context != .launch { onFinished?() }
             }
+            #if !os(tvOS)
             .menuPresentation(isPresented: $showServerSwitchSheet, panel: .plain) {
                 ServerSwitchSheet(
                     onAddServer: {
@@ -154,6 +148,7 @@ struct LaunchProfilePickerView: View {
                     }
                 )
             }
+            #endif
             .fullScreenCoverCompat(isPresented: $showAddServerFlow) {
                 ServerDiscoveryView(addMode: true) {
                     showAddServerFlow = false
@@ -163,6 +158,95 @@ struct LaunchProfilePickerView: View {
         }
     }
 
+    #if os(tvOS)
+    @FocusState private var stop: ChooseProfilePage<AnyView>.Stop?
+    @State private var chosen: RememberedUser?
+
+    private func leave() {
+        guard let user = chosen else { return }
+        // A cover fades by itself, and what is under it was built long ago.
+        if context == .launch { ProfileArrival.holdStill() }
+        performSelect(user)
+        if switchError != nil { chosen = nil }
+    }
+
+    private var page: some View {
+        ChooseProfilePage(
+            users: rememberedUsers, serverName: server.name, picture: picture(of:), focus: $stop,
+            namespace: focusNamespace, openServers: openServers, addProfile: gateThenAddProfile,
+            chosenID: chosen?.id, leave: leave
+        ) { user in
+            AnyView(card(for: user))
+        }
+        .defaultFocus($stop, preferredUserID.map { .profile($0) })
+    }
+
+    private func picture(of user: RememberedUser) -> URL? {
+        // Against the card's own server, see `RememberedProfileCard`.
+        dependencies.profileAvatarURL(userID: user.id, tag: user.imageTag, baseURL: dependencies.preferredURL(for: server))
+    }
+
+    @ViewBuilder
+    private func card(for user: RememberedUser) -> some View {
+        let isCurrent = user.id == activeSessionUserID, removal = removal(for: user, isCurrent: isCurrent)
+        let button = Button { select(user) } label: {
+            ChooseProfileCard(
+                user: user, url: picture(of: user), isFocused: stop == .profile(user.id), isCurrent: isCurrent,
+                isChosen: chosen?.id == user.id)
+        }
+        .buttonStyle(BareButtonStyle())
+        if removal == .unavailable {
+            button
+        } else {
+            button.holdMenu {
+                GlassMenu(title: user.name, groups: [[
+                    RememberedProfileCard.removalItem(removal) { isCurrent ? signOutOfCurrentProfile() : forget(user) },
+                ]])
+            }
+        }
+    }
+
+    private var preferredUserID: String? {
+        ProfilePickerOrdering.preferredFocusID(
+            users: rememberedUsers,
+            defaultID: dependencies.authPreferences.defaultUserID(serverID: server.id),
+            activeID: activeSessionUserID
+        )
+    }
+
+    /// The servers, over the pill that shows this one, and Add Server at the end.
+    private func openServers(_ place: CGRect) {
+        Task {
+            guard await switching.isAllowedToManage() else { return }
+            let servers = dependencies.listKnownServers()
+            GlassMenu(title: String(localized: "multiServer.switchSheet.title"), groups: [
+                servers.map { known in
+                    GlassMenu.Item(known.name, symbol: "server.rack", isChecked: known.id == server.id) {
+                        guard known.id != server.id else { return }
+                        // One that deferred to another server's picker must leave this cover standing (Sodalite#74).
+                        if ServerSwitch.perform(to: known, dependencies, appState) { onFinished?() }
+                    }
+                },
+                [GlassMenu.Item(String(localized: "multiServer.row.add"), symbol: "plus") { showAddServerFlow = true }],
+            ]).open(at: .above(place))
+        }
+    }
+    #else
+    private var page: some View {
+        VStack(spacing: 40) {
+            header
+
+            profileGrid
+
+            serverSwitchButton
+
+            addProfileButton
+                .focusSectionCompat()
+        }
+    }
+    #endif
+
+    #if !os(tvOS)
     // MARK: - Header
 
     private var header: some View {
@@ -173,7 +257,7 @@ struct LaunchProfilePickerView: View {
 
             Text(String(
                 localized: "profile.launch.subtitle",
-                defaultValue: "Who's watching?"
+                defaultValue: "Who's Watching?"
             ))
             .font(.body)
             .foregroundStyle(.secondary)
@@ -286,7 +370,7 @@ struct LaunchProfilePickerView: View {
             Label {
                 Text(String(
                     localized: "profile.addAnother",
-                    defaultValue: "Add another profile"
+                    defaultValue: "Add Profile"
                 ))
             } icon: {
                 Image(systemName: "plus.circle")
@@ -298,6 +382,7 @@ struct LaunchProfilePickerView: View {
         // Same SettingsTileButtonStyle tint trap as ProfileSettingsView addProfileButton: default tvOS bordered style fills with tint and bleeds it into the Label; tile style keeps the label in primary foreground.
         .buttonStyle(SettingsTileButtonStyle())
     }
+    #endif
 
     // MARK: - Actions
 
@@ -331,41 +416,23 @@ struct LaunchProfilePickerView: View {
             }
             return
         }
-        // An entry-locked profile always costs the PIN, a locked-in one enters free, and an open
-        // one costs it only as the far side of the leave-lock.
-        if dependencies.parentalGateRequired(forActivatingUserID: user.id,
-                                              serverID: server.id) {
-            let reason = dependencies.parentalGateReason(forActivatingUserID: user.id,
-                                                         serverID: server.id)
-            Task {
-                let unlocked = await dependencies.parentalGate.challenge(reason: reason)
-                if unlocked { performSelect(user) }
-            }
-        } else {
+        Task {
+            guard await switching.isAllowed(user) else { return }
+            #if os(tvOS)
+            if chosen == nil { chosen = user }
+            #else
             performSelect(user)
+            #endif
         }
+    }
+
+    private var switching: ProfileSwitch {
+        ProfileSwitch(dependencies: dependencies, appState: appState, server: server)
     }
 
     private func performSelect(_ user: RememberedUser) {
         do {
-            // switchToUser drops the image cache itself; filter pages need no wipe, they carry the identity that fetched them.
-            try dependencies.switchToUser(user, server: server)
-            let jf = JellyfinUser(
-                id: user.id,
-                name: user.name,
-                serverID: server.id,
-                hasPassword: nil,
-                primaryImageTag: user.imageTag,
-                policy: nil
-            )
-            // Read the server back rather than reusing the captured copy: an iCloud record applied
-            // since this view was built may have changed its URL slots (Sodalite#45).
-            appState.setAuthenticated(server: dependencies.activeServer ?? server, user: jf)
-
-            // Restore this profile's own remembered Seerr session (else Catalog shows the "set up Seerr" empty state).
-            Task { await restoreSeerrForProfile(userID: user.id, serverID: server.id) }
-            // Backfill missing PrimaryImageTag + the server-side Policy block (drives the File Management gate) from /Users/Me, else the delete button stays hidden after switching back.
-            Task { await refreshUserDetails(userID: user.id, serverID: server.id) }
+            try switching.perform(user, rejected: { onFinished?() })
             onFinished?()
         } catch {
             switchError = ErrorText.user(for: error)
@@ -373,54 +440,14 @@ struct LaunchProfilePickerView: View {
     }
 
     private func gateThenServerSwitch() {
-        guard dependencies.parentalControlsActive() else { showServerSwitchSheet = true; return }
-        Task {
-            if await dependencies.parentalGate.challenge(reason: .serverManagement) {
-                showServerSwitchSheet = true
-            }
-        }
+        Task { if await switching.isAllowedToManage() { showServerSwitchSheet = true } }
     }
 
     private func gateThenAddProfile() {
-        guard dependencies.parentalControlsActive() else { navigateToAddProfile = true; return }
-        Task {
-            if await dependencies.parentalGate.challenge(reason: .serverManagement) {
-                navigateToAddProfile = true
-            }
-        }
+        Task { if await switching.isAllowedToManage() { navigateToAddProfile = true } }
     }
 
-    private func refreshUserDetails(userID: String, serverID: String) async {
-        // Fetch + persistence live in the container; this view only applies the refreshed user to AppState.
-        switch await dependencies.refreshActiveUserDetails(
-            expectedUserID: userID,
-            serverID: serverID
-        ) {
-        case .kept(let fresh):
-            if let fresh { appState.activeUser = fresh }
-        case .rejected:
-            // The picked profile's token is dead and no password could replace it, so the container
-            // dropped it. Hand routing back to AppRouter, which lands on this server's picker again,
-            // where the notice is shown (Sodalite#90).
-            dependencies.requestSessionReroute()
-            onFinished?()
-        }
-    }
-
-    private func restoreSeerrForProfile(userID: String, serverID: String) async {
-        // allowLegacyFallback mirrors AppRouter launch-restore: a pre-0.3.0 install on the picker has only the legacy global Seerr entry, else it never bridges to a scoped copy here.
-        await dependencies.applySeerrSession(
-            forJellyfinUserID: userID,
-            jellyfinServerID: serverID,
-            allowLegacyFallback: true
-        )
-    }
-
-    /// The profile the active session points at. `AppState.activeUser` may not be populated at the
-    /// picker, so read the keychain for this server directly.
-    private var activeSessionUserID: String? {
-        try? dependencies.keychainService.loadString(for: KeychainKeys.userID(serverID: server.id))
-    }
+    private var activeSessionUserID: String? { switching.activeUserID }
 
     private func reloadProfiles() {
         rememberedUsers = ProfilePickerOrdering.orderedForPicker(
@@ -542,22 +569,19 @@ struct RememberedProfileCard: View {
         } else {
             card
                 // Long-press opens a context menu; tapping the item is the explicit confirm against accidental deletion.
-                .contextMenu {
-                    Button(role: .destructive, action: onLongPress) {
-                        if removal == .signOut {
-                            Label(
-                                String(localized: "profile.signOut.confirm.short",
-                                       defaultValue: "Sign out and remove"),
-                                systemImage: "rectangle.portrait.and.arrow.right"
-                            )
-                        } else {
-                            Label(
-                                String(localized: "profile.forget.confirm.short",
-                                       defaultValue: "Remove profile"),
-                                systemImage: "trash"
-                            )
-                        }
+                #if os(tvOS)
+                .holdMenu {
+                    var items = [Self.removalItem(removal, run: onLongPress)]
+                    if let onSignOutEverywhere {
+                        items.append(.init(
+                            "profile.signOutEverywhere.action", "person.crop.circle.badge.xmark", isDestructive: true,
+                            run: onSignOutEverywhere))
                     }
+                    return GlassMenu(title: user.name, groups: [items])
+                }
+                #else
+                .contextMenu {
+                    RemovalButton(removal: removal, action: onLongPress)
                     if let onSignOutEverywhere {
                         Button(role: .destructive, action: onSignOutEverywhere) {
                             Label(
@@ -568,6 +592,38 @@ struct RememberedProfileCard: View {
                         }
                     }
                 }
+                #endif
+        }
+    }
+
+    #if os(tvOS)
+    static func removalItem(_ removal: Removal, run: @escaping () -> Void) -> GlassMenu.Item {
+        removal == .signOut
+            ? .init("profile.signOut.confirm.short", "rectangle.portrait.and.arrow.right", isDestructive: true, run: run)
+            : .init("profile.forget.confirm.short", "trash", isDestructive: true, run: run)
+    }
+    #endif
+
+    struct RemovalButton: View {
+        let removal: Removal
+        let action: () -> Void
+
+        var body: some View {
+            Button(role: .destructive, action: action) {
+                if removal == .signOut {
+                    Label(
+                        String(localized: "profile.signOut.confirm.short",
+                               defaultValue: "Sign out and remove"),
+                        systemImage: "rectangle.portrait.and.arrow.right"
+                    )
+                } else {
+                    Label(
+                        String(localized: "profile.forget.confirm.short",
+                               defaultValue: "Remove profile"),
+                        systemImage: "trash"
+                    )
+                }
+            }
         }
     }
 

@@ -138,6 +138,7 @@ struct TrackPickerSheet: View {
             let first = audio.count > 2 ? audio : subtitles
             focusedID = first.first(where: \.isSelected)?.id ?? first.first?.id
         }
+        .loopsFocus(((audio.count > 2 ? audio : []) + subtitles).map(\.id), $focusedID)
         #if os(iOS)
         .presentationDetents([.medium, .large])
         #endif

@@ -10,29 +10,29 @@ struct JellyfinItemTests {
     }
 
     @Test func setResumePositionComputesPercentageFromRuntime() throws {
-        var item = try decodeItem(#"{"Id":"m","Name":"M","Type":"Movie","RunTimeTicks":1000}"#)
-        item.setResumePosition(500)
-        #expect(item.userData?.playbackPositionTicks == 500)
+        var item = try decodeItem(#"{"Id":"m","Name":"M","Type":"Movie","RunTimeTicks":10000000000}"#)
+        item.setResumePosition(5_000_000_000)
+        #expect(item.userData?.playbackPositionTicks == 5_000_000_000)
         #expect(item.userData?.playedPercentage == 50)
     }
 
     @Test func setResumePositionClampsAtHundred() throws {
-        var item = try decodeItem(#"{"Id":"m","Name":"M","Type":"Movie","RunTimeTicks":1000}"#)
-        item.setResumePosition(5000)
+        var item = try decodeItem(#"{"Id":"m","Name":"M","Type":"Movie","RunTimeTicks":10000000000}"#)
+        item.setResumePosition(50_000_000_000)
         #expect(item.userData?.playedPercentage == 100)
     }
 
     @Test func setResumePositionWithZeroRuntimeDoesNotDivide() throws {
         var item = try decodeItem(#"{"Id":"m","Name":"M","Type":"Movie","RunTimeTicks":0}"#)
-        item.setResumePosition(500)
-        #expect(item.userData?.playbackPositionTicks == 500)
+        item.setResumePosition(5_000_000_000)
+        #expect(item.userData?.playbackPositionTicks == 5_000_000_000)
         #expect(item.userData?.playedPercentage == nil)
     }
 
     @Test func setResumePositionWithNilRuntimeKeepsPercentageNil() {
         var item = JellyfinItem(seriesStub: "s", name: "S")
-        item.setResumePosition(500)
-        #expect(item.userData?.playbackPositionTicks == 500)
+        item.setResumePosition(5_000_000_000)
+        #expect(item.userData?.playbackPositionTicks == 5_000_000_000)
         #expect(item.userData?.playedPercentage == nil)
     }
 
@@ -41,17 +41,17 @@ struct JellyfinItemTests {
     /// and that patch is re-applied on top of the server refresh, so it won the reconciliation
     /// (Sodalite#67).
     @Test func setResumePositionPastTheThresholdMarksPlayed() throws {
-        var item = try decodeItem(#"{"Id":"e","Name":"E","Type":"Episode","RunTimeTicks":1000}"#)
-        item.setResumePosition(1000)
+        var item = try decodeItem(#"{"Id":"e","Name":"E","Type":"Episode","RunTimeTicks":10000000000}"#)
+        item.setResumePosition(10_000_000_000)
         #expect(item.userData?.playbackPositionTicks == 0)
         #expect(item.userData?.playedPercentage == 100)
         #expect(item.userData?.played == true)
     }
 
     @Test func setResumePositionJustUnderTheThresholdStaysResumable() throws {
-        var item = try decodeItem(#"{"Id":"e","Name":"E","Type":"Episode","RunTimeTicks":1000}"#)
-        item.setResumePosition(899)
-        #expect(item.userData?.playbackPositionTicks == 899)
+        var item = try decodeItem(#"{"Id":"e","Name":"E","Type":"Episode","RunTimeTicks":10000000000}"#)
+        item.setResumePosition(8_990_000_000)
+        #expect(item.userData?.playbackPositionTicks == 8_990_000_000)
         #expect(item.userData?.playedPercentage == 89.9)
         #expect(item.userData?.played == nil)
     }
@@ -63,9 +63,24 @@ struct JellyfinItemTests {
         {"Id":"e","Name":"E","Type":"Episode",
          "UserData":{"PlaybackPositionTicks":0,"PlayedPercentage":95,"Played":false}}
         """#)
-        item.setResumePosition(500)
-        #expect(item.userData?.playbackPositionTicks == 500)
+        item.setResumePosition(5_000_000_000)
+        #expect(item.userData?.playbackPositionTicks == 5_000_000_000)
         #expect(item.userData?.played == false)
+    }
+
+    /// Back to the start and out again: nothing to resume, whatever the page showed before.
+    @Test func aStopInTheFirstSecondsIsTheStart() throws {
+        var item = try decodeItem(#"""
+        {"Id":"m","Name":"M","Type":"Movie","RunTimeTicks":72000000000,
+         "UserData":{"PlaybackPositionTicks":36000000000,"PlayedPercentage":50,"Played":false}}
+        """#)
+        item.setResumePosition(149_999_999)
+        #expect(item.userData?.playbackPositionTicks == 0)
+        #expect(item.userData?.playedPercentage == 0)
+        #expect(item.userData?.played == false)
+        #expect(item.resumeRemainingTicks == nil)
+        item.setResumePosition(150_000_000)
+        #expect(item.userData?.playbackPositionTicks == 150_000_000)
     }
 
     @Test func tmdbIDReadsCaseVariantKeys() throws {

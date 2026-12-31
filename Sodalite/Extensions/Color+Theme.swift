@@ -89,12 +89,20 @@ extension Color {
         /// higher (0.92 / 0.95) and keep their own literal.
         static let scrimHeavy = Color.black.opacity(0.85)
 
+        // MARK: Nexus
+
+        /// The main accent, for labels that keep their colour whatever accent is chosen.
+        static let nexusOrange = RGBColor(hex: NexusPalette.orange).color
+        static let nexusAmber = RGBColor(hex: NexusPalette.amber).color
+        /// Text and glyphs on solid orange or amber.
+        static let nexusInk = RGBColor(hex: NexusPalette.ink).color
+
         // MARK: Status
         //
         // Error TEXT keeps plain `.red`: that is SwiftUI's own semantic for it and a token adds a
-        // name without adding a decision. The two domain status switches (`SeerrMediaStatus.color`,
-        // `SupportDevelopmentView`'s banner tint) are already single-definition palettes and stay
-        // whole; pulling one case out of a six-case switch would scatter it, not centralise it.
+        // name without adding a decision. The domain status switch (`SeerrMediaStatus.color`)
+        // is already a single-definition palette and stays whole; pulling one case out of a six-case
+        // switch would scatter it, not centralise it.
 
         /// Available, verified, finished.
         static let success = Color.green

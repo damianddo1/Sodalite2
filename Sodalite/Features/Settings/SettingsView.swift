@@ -19,6 +19,9 @@ struct SettingsView: View {
 
     var body: some View {
         ThemeNavigationStack {
+            #if os(tvOS)
+            SettingsRootPage(onSignOut: { showLogoutConfirm = true }, isBusy: isResetting)
+            #else
             ScrollView {
                 VStack(spacing: 48) {
                     profileHeader
@@ -43,7 +46,11 @@ struct SettingsView: View {
             .onAppear { isAtRoot = true }
             .onDisappear { isAtRoot = false }
             #endif
+            #endif
         }
+        #if os(tvOS)
+        .environment(\.settingsReset, SettingsReset(isRunning: isResetting) { showResetConfirm = true })
+        #endif
         #if os(iOS)
         .interactiveDismissDisabled(onClose != nil && !isAtRoot)
         #endif
@@ -96,6 +103,7 @@ struct SettingsView: View {
     }
     #endif
 
+    #if !os(tvOS)
     // MARK: - Profile Header
 
     private var profileHeader: some View {
@@ -103,39 +111,16 @@ struct SettingsView: View {
             avatar
                 .frame(width: 120, height: 120)
 
-            HStack(spacing: 10) {
-                // Mirror the badge's width on the leading side so the name stays optically centered
-                // while the visible badge sits just to its right, never shifting the name off-center.
-                if dependencies.storeKitService.isSupporter {
-                    premiumBadge.hidden()
-                }
-
-                Text(appState.activeUser?.name ?? "")
-                    .font(.title3)
-                    .fontWeight(.semibold)
-                    .multilineTextAlignment(.center)
-
-                if dependencies.storeKitService.isSupporter {
-                    premiumBadge
-                }
-            }
+            Text(appState.activeUser?.name ?? "")
+                .font(.title3)
+                .fontWeight(.semibold)
+                .multilineTextAlignment(.center)
 
             Text(appState.activeServer?.name ?? "")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity)
-    }
-
-    private var premiumBadge: some View {
-        Image("PremiumBadge")
-            .resizable()
-            .aspectRatio(contentMode: .fit)
-            .frame(width: 64, height: 64)
-            .accessibilityLabel(Text(String(
-                localized: "support.pack.unlocked",
-                defaultValue: "Unlocked"
-            )))
     }
 
     /// Loads from the server when `primaryImageTag` is set, else initials.
@@ -213,14 +198,16 @@ struct SettingsView: View {
                 }
             }
 
-            GatedSettingsTile(
-                icon: "icloud",
-                title: "settings.cloudSync.title",
-                subtitle: "settings.cloudSync.subtitle",
-                reason: .serverManagement,
-                requiresPIN: { dependencies.parentalGateRequiredForSessionAction() }
-            ) {
-                CloudSyncSettingsView()
+            if dependencies.cloudSync != nil {
+                GatedSettingsTile(
+                    icon: "icloud",
+                    title: "settings.cloudSync.title",
+                    subtitle: "settings.cloudSync.subtitle",
+                    reason: .serverManagement,
+                    requiresPIN: { dependencies.parentalGateRequiredForSessionAction() }
+                ) {
+                    CloudSyncSettingsView()
+                }
             }
 
             SettingsSectionHeader("settings.section.playback")
@@ -284,7 +271,7 @@ struct SettingsView: View {
                 TabVisibilitySettingsView()
             }
 
-            SettingsSectionHeader(verbatim: "Sodalite")
+            SettingsSectionHeader(verbatim: "Nexus")
 
             SettingsTile(
                 icon: "chart.bar.xaxis",
@@ -300,17 +287,6 @@ struct SettingsView: View {
                 subtitle: "settings.changelog.subtitle"
             ) {
                 ChangelogListView()
-            }
-
-            // Gated: Support hosts the IAP purchase flow, off-limits to a kid on a protected profile.
-            GatedSettingsTile(
-                icon: "heart",
-                title: "settings.support.title",
-                subtitle: "settings.support.subtitle",
-                reason: .openParentalSettings,
-                requiresPIN: { dependencies.parentalGateRequiredForSessionAction() }
-            ) {
-                SupportDevelopmentView()
             }
 
             SettingsTile(
@@ -393,7 +369,7 @@ struct SettingsView: View {
             footerLogo
                 .aspectRatio(contentMode: .fit)
                 .frame(width: 96, height: 96)
-            Text("Sodalite \(version) (\(build))")
+            Text(verbatim: "Nexus \(version) (\(build))")
                 .font(.caption)
                 .foregroundStyle(.tertiary)
                 .monospacedDigit()
@@ -416,20 +392,11 @@ struct SettingsView: View {
         .padding(.top, 32)
     }
 
-    @ViewBuilder
     private var footerLogo: some View {
-        if dependencies.storeKitService.isSupporter {
-            Image("PremiumLogo_Small")
-                .resizable()
-                .opacity(0.85)
-        } else {
-            Image("Logo")
-                .resizable()
-                .opacity(0.85)
-        }
+        Image("Logo")
+            .resizable()
+            .opacity(0.85)
     }
-
-    // MARK: - Logout
 
     private var logoutButton: some View {
         // No destructive role: tvOS renders hard-to-read dark red; SettingsTileButtonStyle sidesteps the tint trap.
@@ -446,6 +413,23 @@ struct SettingsView: View {
         .disabled(isResetting)
         .padding(.top, 12)
     }
+
+    private var resetButton: some View {
+        Button {
+            showResetConfirm = true
+        } label: {
+            Label("settings.reset.button", systemImage: "arrow.counterclockwise")
+                .font(.body)
+                .fontWeight(.medium)
+                .padding(.horizontal, 24)
+                .padding(.vertical, 12)
+        }
+        .buttonStyle(SettingsTileButtonStyle())
+        .disabled(isResetting)
+    }
+    #endif
+
+    // MARK: - Logout
 
     private func performLogout() {
         guard dependencies.parentalGateRequiredForSessionAction() else {
@@ -483,20 +467,7 @@ struct SettingsView: View {
 
     /// Log Out stops at credentials and servers on purpose. This is the one that also takes the
     /// preferences, for a device that should look like a first launch again (Sodalite#76).
-    private var resetButton: some View {
-        Button {
-            showResetConfirm = true
-        } label: {
-            Label("settings.reset.button", systemImage: "arrow.counterclockwise")
-                .font(.body)
-                .fontWeight(.medium)
-                .padding(.horizontal, 24)
-                .padding(.vertical, 12)
-        }
-        .buttonStyle(SettingsTileButtonStyle())
-        .disabled(isResetting)
-    }
-
+    ///
     /// Confirmation first, PIN second, for both session actions: a tap answers immediately, and the
     /// prompt names what is about to go before anything asks the user to prove they may do it.
     private func performReset(deleteCloudCopy: Bool) {

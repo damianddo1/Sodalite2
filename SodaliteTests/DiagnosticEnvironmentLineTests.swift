@@ -16,7 +16,7 @@ struct DiagnosticEnvironmentLineTests {
     @Test("the line names the app and the system it ran on")
     func namesTheAppAndSystem() {
         let line = LogTap.environmentLine
-        #expect(line.hasPrefix("Sodalite "))
+        #expect(line.hasPrefix("Nexus "))
         #expect(line.contains("Version"))
     }
 

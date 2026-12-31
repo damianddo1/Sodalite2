@@ -22,8 +22,7 @@ struct UpcomingRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             (verbatimTitle.map { Text(verbatim: $0) } ?? Text(HomeRowType.upcoming.localizedTitle))
-                .font(.title3)
-                .fontWeight(.semibold)
+                .rowTitleStyle()
                 .padding(.leading, leadingInset)
                 .padding(.trailing, metrics.rowInset)
 
@@ -77,10 +76,10 @@ struct UpcomingCard: View {
             artwork
             VStack(alignment: .leading, spacing: 2) {
                 Text(item.seriesName ?? item.name)
-                    .font(.caption)
+                    .cardTitleStyle()
                     .lineLimit(1)
                 Text(subtitle)
-                    .font(.caption2)
+                    .cardSubtitleStyle()
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
             }
@@ -123,5 +122,6 @@ struct UpcomingCard: View {
         .overlay(
             MediaFocusRing(cornerRadius: ArtworkCorner.radius, isFocused: isFocused)
         )
+        .artworkLight(ArtworkSource(imageURL, item: item), isFocused: isFocused)
     }
 }

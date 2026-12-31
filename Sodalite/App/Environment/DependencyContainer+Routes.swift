@@ -318,6 +318,8 @@ extension DependencyContainer {
             rewriteSessionMirror(server: server, resolvedURL: resolved.url)
             mirroredSessionURL = resolved.url
         }
+        // Compared there with the address it last used, which an edit moves without a route change.
+        discoveryStore.jellyfinMoved(to: resolved.url, serverID: server.id)
         guard moved else { return }
         NotificationCenter.default.post(name: .serverRouteDidChange, object: nil)
     }

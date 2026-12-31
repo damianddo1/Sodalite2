@@ -45,14 +45,15 @@ struct CloudSyncSettingsParityTests {
     /// postdates the legacy record and travels in the profile record alone; no build that reads the
     /// legacy record knows it, and its Stats half still goes out as `showStatsForNerds`. `versionOrder`
     /// and `playThemeSongs` (Sodalite#219), `autoSkipCommercials` (Sodalite#224), `musicNormalization`
-    /// (Sodalite#242), `playPrerolls` (Sodalite#244) and `showPlayerClock` (Sodalite#251) postdate it
-    /// the same way.
+    /// (Sodalite#242), `playPrerolls` (Sodalite#244) `showPlayerClock` (Sodalite#251),
+    /// `showChapterMarks` and `originalAudioForForeignTitles` postdate it the same way.
     @Test func everyPlaybackSettingIsInThePayload() {
         let defaults = scratchDefaults("playback")
         let device = storedSettingNames(of: DevicePreferences(store: defaults))
         let profile = storedSettingNames(of: PlaybackPreferences(store: defaults))
             .subtracting(["playerControls", "versionOrder", "playThemeSongs", "autoSkipCommercials",
-                          "musicNormalization", "playPrerolls", "showPlayerClock"])
+                          "musicNormalization", "playPrerolls", "showPlayerClock", "showChapterMarks",
+                          "originalAudioForForeignTitles"])
         let payload = payloadFieldNames(.playback)
             .subtracting(["skipIntervalSeconds", "showDiagnosticOverlay", "focusDiagnosticOverlayOnDV"])
         #expect(profile.isDisjoint(with: device))
@@ -62,10 +63,11 @@ struct CloudSyncSettingsParityTests {
     @Test func everyAppearanceSettingIsInThePayload() {
         let defaults = scratchDefaults("appearance")
         let device = storedSettingNames(of: DevicePreferences(store: defaults))
-        // `pinnedLibraryTabs`, `uprightArtwork`, `showPosterRating` and `tabOrder` postdate the
-        // legacy record and travel in the profile record alone.
+        // `pinnedLibraryTabs`, `uprightArtwork`, `showPosterRating`, `tabOrder` and
+        // `continueWatchingSize` postdate the legacy record and travel in the profile record alone.
         let profile = storedSettingNames(of: AppearancePreferences(store: defaults))
-            .subtracting(["pinnedLibraryTabs", "uprightArtwork", "showPosterRating", "tabOrder"])
+            .subtracting(["pinnedLibraryTabs", "uprightArtwork", "showPosterRating", "tabOrder",
+                          "continueWatchingSize"])
         let payload = payloadFieldNames(.appearance)
         #expect(profile.isDisjoint(with: device))
         #expect(profile.union(device.intersection(payload)) == payload)

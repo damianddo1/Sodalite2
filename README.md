@@ -259,7 +259,7 @@ Every feature is free. Settings are named as they appear in the app.
 
 ### Make it yours
 
-- **Appearance**: artwork style, card size, title logos, badges, and whether ratings show at all. Three free accent colors and Graphite Glass or OLED Black backgrounds. The optional Supporter Pack adds Pastel, Bold, Electric and Cinematic palettes and animated Aurora and Noir backgrounds.
+- **Appearance**: artwork style, card size, title logos, badges, and whether ratings show at all. 25 accent colors (Basic, Pastel, Bold, Electric and Cinematic) and four backgrounds: Graphite Glass, OLED Black and the animated Aurora and Noir. All of them are open to every profile.
 - **Tab bar or sidebar** (Apple TV): navigate from the bar at the top or from a sidebar that carries your accent color.
 - **Tabs**: choose which tabs show and in what order. Turning off Catalog also hides Seerr results in Search, for a family setup.
 - **Libraries as tabs** (Apple TV, iPad): pin a library like Movies as its own tab, anywhere between Home and Settings.
@@ -312,7 +312,7 @@ Pick the `Sodalite-tvOS` or `Sodalite-iOS` scheme and a matching destination, th
 
 Sodalite is **GPL-3.0 with an Apple Store / DRM exception**: study it, fork it, build your own, but changes must stay open. The exception keeps App Store and TestFlight distribution legal. AetherEngine is **LGPL-3.0** with the same exception, so other apps can use it while engine improvements flow back.
 
-Sodalite is free and stays free. If you want to say thanks, there is a [Ko-fi](https://ko-fi.com/superuser404), an in-app Tip Jar and an optional Supporter Pack with cosmetic extras. Every functional feature stays free.
+Sodalite is free and stays free. If you want to say thanks to its developer, there is a [Ko-fi](https://ko-fi.com/superuser404). This version has no in-app purchases.
 
 Built by [Vincent Herbst](https://github.com/superuser404notfound) in close pair programming with **Claude** (Anthropic); nearly every commit carries a `Co-Authored-By: Claude` trailer.
 

@@ -1,0 +1,4 @@
+// Reads the signing team from a file that git ignores, so no team ID is in the repo.
+// To sign, create SupportingFiles/Signing.local.xcconfig with one line:
+// DEVELOPMENT_TEAM = <your team ID>
+#include? "Signing.local.xcconfig"

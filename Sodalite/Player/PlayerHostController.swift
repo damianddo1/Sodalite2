@@ -75,6 +75,7 @@ final class PlayerHostController: AVPlayerViewController {
     #if os(tvOS)
     /// Remote silence before the press being handled; see `LiveZapInput.wakeIdle`.
     private var remoteIdleBeforePress: TimeInterval = 0
+    private let nextUpStage = NextUpStage()
     #endif
 
     #if os(tvOS)
@@ -479,20 +480,24 @@ final class PlayerHostController: AVPlayerViewController {
         #if os(tvOS)
         // Siri Remote input. iOS touch transport is wired in Phase 3.
         // Short Select activates; held Select deletes the highlighted external subtitle (Feature #4). tap require(toFail:) hold so a quick click never deletes.
-        let selectTap = addPressGesture(.select, action: #selector(selectPressed))
+        let selectTap = addPressGesture(.select, action: #selector(selectTapped))
         let selectHold = addHoldGesture(.select, action: #selector(selectHeld(_:)))
         selectTap.require(toFail: selectHold)
         addPressGesture(.playPause, action: #selector(playPausePressed))
-        addPressGesture(.menu, action: #selector(menuPressed))
+        addPressGesture(.menu, action: #selector(menuTapped))
         // left/right: short click = discrete skip, held = continuous spool (hold-to-seek). tap require(toFail:) hold so a quick click never spools.
-        let leftTap = addPressGesture(.leftArrow, action: #selector(leftPressed))
+        let leftTap = addPressGesture(.leftArrow, action: #selector(arrowTapped(_:)))
         let leftHold = addHoldGesture(.leftArrow, action: #selector(leftHeld(_:)))
         leftTap.require(toFail: leftHold)
-        let rightTap = addPressGesture(.rightArrow, action: #selector(rightPressed))
+        let rightTap = addPressGesture(.rightArrow, action: #selector(arrowTapped(_:)))
         let rightHold = addHoldGesture(.rightArrow, action: #selector(rightHeld(_:)))
         rightTap.require(toFail: rightHold)
-        addPressGesture(.upArrow, action: #selector(upPressed))
-        addPressGesture(.downArrow, action: #selector(downPressed))
+        addPressGesture(.upArrow, action: #selector(arrowTapped(_:)))
+        addPressGesture(.downArrow, action: #selector(arrowTapped(_:)))
+        let down = PressDownGestureRecognizer(onDown: { [weak self] in self?.buttonWentDown($0) },
+                                              onUp: { [weak self] in self?.stopRepeating() })
+        view.addGestureRecognizer(down)
+        ourGestureRecognizers.append(down)
         addPressGesture(.pageUp, action: #selector(pageUpPressed))
         addPressGesture(.pageDown, action: #selector(pageDownPressed))
 
@@ -506,6 +511,7 @@ final class PlayerHostController: AVPlayerViewController {
         ourGestureRecognizers.append(rest)
 
         let activity = RemoteActivityGestureRecognizer { [weak self] idle in self?.remoteIdleBeforePress = idle }
+        observeNextUp()
         view.addGestureRecognizer(activity)
         ourGestureRecognizers.append(activity)
         #else
@@ -976,6 +982,9 @@ final class PlayerHostController: AVPlayerViewController {
         if let host = overlayHostingView, host.frame != view.bounds {
             host.frame = view.bounds
         }
+        #if os(tvOS)
+        nextUpStage.keep(pictureContainers)
+        #endif
         #if os(iOS)
         updateFoldLayout()
         #endif
@@ -1430,10 +1439,16 @@ final class PlayerHostController: AVPlayerViewController {
             viewModel.showStatsOverlay = false
             return
         }
+        if viewModel.isQuietTransport, viewModel.swallowsRepeatedSelect { return }
+        if viewModel.isNextUpVisible {
+            viewModel.nextEpisodePressedAt = .now
+            Task { await viewModel.playNextEpisode() }
+            return
+        }
         // Segment skip over a transient scrub: the touchpad reports a tiny pan before its click, past the 40pt threshold, flipping isScrubbing/showControls; without this the tap-to-skip lands in commit-scrub. scrubMovedMeaningfully separates a deliberate drag (which must commit to its target) from the pre-click jitter, so only jitter skips here.
         if viewModel.activeSkipSegment != nil && !viewModel.isDropdownOpen
            && (!viewModel.showControls || viewModel.controlsFocus == .progressBar)
-           && !viewModel.scrubMovedMeaningfully && !viewModel.isScanLatched {
+           && !viewModel.scrubMovedMeaningfully && !viewModel.isScanLatched && !viewModel.isSeekBrowsing {
             if viewModel.isScrubbing { viewModel.cancelScrub() }
             viewModel.skipActiveSegment()
             return
@@ -1458,7 +1473,7 @@ final class PlayerHostController: AVPlayerViewController {
             if viewModel.isScanLatched {
                 viewModel.stepLatchedScan(direction: direction)
             } else {
-                viewModel.seekJumpByConfiguredInterval(direction: direction)
+                viewModel.remoteSeekClick(direction: direction)
             }
             return
         }
@@ -1472,11 +1487,10 @@ final class PlayerHostController: AVPlayerViewController {
             viewModel.commitScrub(thenPlay: viewModel.isScanLatched && !viewModel.isPlaying)
         } else {
             // Sodalite#58, unconditional since #114: a click on hidden controls pauses or resumes, the
-            // way the system player behaves. togglePlayPause raises the transport itself, so the click
-            // still gives feedback. Live differs, see `hiddenControlsSelect`.
+            // way the system player behaves, and brings up the bar. Live differs, see `hiddenControlsSelect`.
             switch Self.hiddenControlsSelect(isLive: viewModel.isLiveSession, controlsVisible: viewModel.showControls) {
             case .showControls: viewModel.showControlsTemporarily()
-            case .togglePlayback: viewModel.togglePlayPause()
+            case .togglePlayback: viewModel.togglePlayPause(raisesControls: true)
             }
         }
     }
@@ -1542,13 +1556,12 @@ final class PlayerHostController: AVPlayerViewController {
             return
         }
         if viewModel.isDropdownOpen {
-            viewModel.trackDropdown = .none
-            viewModel.scheduleControlsHide()
+            viewModel.stepBackInMenu()
         } else if viewModel.isScrubbing {
             viewModel.noteScrubDiscarded("Menu")
             viewModel.cancelScrub()
         } else if viewModel.showControls {
-            if viewModel.controlsFocus != .progressBar {
+            if viewModel.controlsFocus != .progressBar, !viewModel.isQuietTransport {
                 viewModel.controlsFocus = .progressBar
             } else {
                 viewModel.hideControls()
@@ -1558,7 +1571,142 @@ final class PlayerHostController: AVPlayerViewController {
         }
     }
 
-    @objc private func leftPressed() {
+    #if os(tvOS)
+    /// AVKit's direct children that hold the picture: the native player's layer, and the overlay with
+    /// the software player's surface, the held still and the PiP source.
+    private var pictureContainers: [UIView] {
+        func holdsPlayer(_ layer: CALayer) -> Bool {
+            if let found = layer as? AVPlayerLayer, found.player != nil, found.player === player { return true }
+            return layer.sublayers?.contains(where: holdsPlayer) ?? false
+        }
+        return view.subviews.filter { child in
+            guard child !== overlayHostingView else { return false }
+            if let overlay = contentOverlayView, overlay.isDescendant(of: child) { return true }
+            return child.alpha > 0 && holdsPlayer(child.layer)
+        }
+    }
+
+    /// Follows the next episode screen: the credits into the corner, back, or on into the next episode.
+    private func observeNextUp() {
+        let (isUp, art, leaves, isRunning) = withObservationTracking {
+            (viewModel.isNextUpVisible, viewModel.nextUpArt, viewModel.leavesNextUpForNext,
+             (viewModel.hasStartedPlaying && !viewModel.isLoading) || viewModel.errorMessage != nil)
+        } onChange: { [weak self] in
+            Task { @MainActor in self?.observeNextUp() }
+        }
+        guard let overlay = overlayHostingView else { return }
+        if isUp {
+            if viewModel.showControls { viewModel.hideControls() }
+            if nextUpStage.isSmall {
+                nextUpStage.show(art)
+            } else {
+                nextUpStage.shrink(pictureContainers, in: view, below: overlay, art: art)
+            }
+        } else if nextUpStage.isSmall {
+            if leaves { nextUpStage.leave(pictureContainers) } else { nextUpStage.grow(pictureContainers) }
+        } else if leaves, isRunning {
+            nextUpStage.uncover()
+            viewModel.leavesNextUpForNext = false
+        }
+    }
+
+    /// The button that already acted when it went down, so its release does not act again.
+    private var spentOnDown: UIPress.PressType?
+    private var lastDownStep = Date.distantPast
+
+    private func buttonWentDown(_ type: UIPress.PressType) {
+        stopRepeating()
+        spentOnDown = nil
+        let isOnButtons = viewModel.showControls && viewModel.controlsFocus != .progressBar
+            && viewModel.errorMessage == nil && !viewModel.isSubtitleDeletePromptVisible
+            && !viewModel.subtitleSearchVisible && !statsOverlayCapturesPresses && !viewModel.isNextUpVisible
+        guard TransportPressDown.acts(on: type, isQuiet: viewModel.isQuietTransport, isOnButtons: isOnButtons,
+                                      isMenuPress: isOnButtons && isMenuPress(type)) else { return }
+        spentOnDown = type
+        switch type {
+        case .select: selectPressed()
+        case .menu: menuPressed()
+        default:
+            lastDownStep = .now
+            step(type)
+            repeatInMenu(type)
+        }
+    }
+
+    private func isMenuPress(_ type: UIPress.PressType) -> Bool {
+        if type == .menu { return viewModel.menu != nil }
+        // Holding Select on a downloaded subtitle offers to delete it.
+        if viewModel.menu != nil { return viewModel.deletableMenuSubtitle == nil }
+        return [.subtitleButton, .audioButton, .moreButton].contains(viewModel.controlsFocus)
+    }
+
+    private var repeatTask: Task<Void, Never>?
+
+    /// Up and Down held in a menu run through it until the button comes up or the list ends.
+    private func repeatInMenu(_ type: UIPress.PressType) {
+        guard type == .upArrow || type == .downArrow, viewModel.menu != nil else { return }
+        repeatTask = Task { [weak self] in
+            var repeats = 0
+            while true {
+                try? await Task.sleep(for: TransportPressDown.repeatDelay(after: repeats))
+                guard !Task.isCancelled, let self, let before = viewModel.menu else { return }
+                viewModel.moveInMenu(by: type == .upArrow ? -1 : 1)
+                guard viewModel.menu != before else { return }
+                repeats += 1
+            }
+        }
+    }
+
+    private func stopRepeating() {
+        repeatTask?.cancel()
+        repeatTask = nil
+    }
+
+    @objc private func selectTapped() {
+        guard spentOnDown != .select else { spentOnDown = nil; return }
+        selectPressed()
+    }
+
+    @objc private func menuTapped() {
+        guard spentOnDown != .menu else { spentOnDown = nil; return }
+        menuPressed()
+    }
+
+    @objc private func arrowTapped(_ tap: UITapGestureRecognizer) {
+        guard let raw = tap.allowedPressTypes.first?.intValue, let type = UIPress.PressType(rawValue: raw) else { return }
+        guard spentOnDown != type else { spentOnDown = nil; return }
+        step(type)
+    }
+
+    private func step(_ type: UIPress.PressType) {
+        // The next episode screen has one button. An arrow must not skip, cancel or bring the bar.
+        if viewModel.isNextUpVisible { return }
+        switch type {
+        case .leftArrow: leftPressed()
+        case .rightArrow: rightPressed()
+        case .upArrow: upPressed()
+        case .downArrow: downPressed()
+        default: break
+        }
+    }
+
+    /// Swiping between the bar and its buttons takes less travel than a swipe over the bare picture,
+    /// where a drifting thumb must not raise the bar.
+    private var navigationSwipeThreshold: CGFloat {
+        viewModel.isQuietTransport && viewModel.showControls ? 70 : Self.verticalFireThreshold
+    }
+    private var navigationSwipeVelocity: CGFloat {
+        viewModel.isQuietTransport && viewModel.showControls ? 250 : Self.stepMinVelocity
+    }
+
+    private var swipeFollowsPress: Bool { Date.now.timeIntervalSince(lastDownStep) < TransportPressDown.swipePause }
+    #else
+    private var navigationSwipeThreshold: CGFloat { Self.verticalFireThreshold }
+    private var navigationSwipeVelocity: CGFloat { Self.stepMinVelocity }
+    private let swipeFollowsPress = false
+    #endif
+
+    private func leftPressed() {
         if viewModel.isSubtitleDeletePromptVisible { viewModel.subtitleDeletePromptToggleFocus(); return }
         if viewModel.subtitleSearchVisible { viewModel.subtitleSearchMoveLeft(); return }
         // Behind an error screen the session is over; without this the press seeks a dead player.
@@ -1571,11 +1719,11 @@ final class PlayerHostController: AVPlayerViewController {
             stepTransportFocus(direction: -1)
             viewModel.scheduleControlsHide()
         } else {
-            viewModel.seekJumpByConfiguredInterval(direction: -1)
+            viewModel.remoteSeekClick(direction: -1)
         }
     }
 
-    @objc private func rightPressed() {
+    private func rightPressed() {
         if viewModel.isSubtitleDeletePromptVisible { viewModel.subtitleDeletePromptToggleFocus(); return }
         if viewModel.subtitleSearchVisible { viewModel.subtitleSearchMoveRight(); return }
         if viewModel.errorMessage != nil { viewModel.moveErrorFocus(by: 1); return }
@@ -1586,13 +1734,18 @@ final class PlayerHostController: AVPlayerViewController {
             stepTransportFocus(direction: 1)
             viewModel.scheduleControlsHide()
         } else {
-            viewModel.seekJumpByConfiguredInterval(direction: 1)
+            viewModel.remoteSeekClick(direction: 1)
         }
     }
 
     /// Left/right are otherwise inert in a dropdown; on the subtitle menu's timing row they step it,
     /// and on the audio menu's shaping rows they step the setting one value (a hold too).
     private func stepHighlightedSubtitleOffset(by steps: Int) {
+        if viewModel.menu != nil {
+            // The press already took its step; a hold only adds to the timing.
+            if abs(steps) > 1 { viewModel.holdInMenu(direction: steps.signum()) } else { viewModel.stepInMenu(by: steps) }
+            return
+        }
         if case .audio(let idx) = viewModel.trackDropdown {
             let rows = viewModel.audioMenuRows
             guard rows.indices.contains(idx) else { return }
@@ -1637,8 +1790,17 @@ final class PlayerHostController: AVPlayerViewController {
     private var selectHoldIsClick = false
 
     @objc private func selectHeld(_ gesture: UILongPressGestureRecognizer) {
+        #if os(tvOS)
+        // The press acted when it went down; what it opened must not take the rest of it as a hold.
+        guard spentOnDown != .select else { return }
+        #endif
         switch gesture.state {
         case .began:
+            if let stream = viewModel.deletableMenuSubtitle {
+                selectHoldIsClick = false
+                viewModel.requestSubtitleDeletion(streamIndex: stream)
+                return
+            }
             let external = Set(viewModel.displaySubtitleStreams.filter { $0.isExternal == true }.map(\.index))
             switch Self.selectHold(dropdown: viewModel.trackDropdown, rows: viewModel.subtitleMenuRows,
                                    externalStreamIndices: external) {
@@ -1660,17 +1822,18 @@ final class PlayerHostController: AVPlayerViewController {
         }
     }
 
-    /// A scan from a directional long press, which keeps running after the release (Sodalite#186); gated like the tap-skip path so a hold while navigating buttons or with stats/dropdown up is ignored.
+    /// A directional long press: on live a scan that keeps running after the release (Sodalite#186), on a stored title repeated steps that stop on the thumbnail. Gated like the tap-skip path so a hold while navigating buttons or with stats/dropdown up is ignored.
     private func handleHold(_ gesture: UILongPressGestureRecognizer, direction: Int) {
         switch gesture.state {
         case .began:
+            if viewModel.isNextUpVisible { return }
             // A held press on the timing row jumps a whole second instead of spooling the video.
             if viewModel.isDropdownOpen { stepHighlightedSubtitleOffset(by: direction * 10); return }
             if statsOverlayCapturesPresses || viewModel.isDropdownOpen || viewModel.subtitleSearchVisible || viewModel.isSubtitleDeletePromptVisible { return }
             if viewModel.showControls && viewModel.controlsFocus != .progressBar { return }
-            viewModel.beginContinuousSeek(direction: direction)
+            viewModel.remoteSeekHoldBegan(direction: direction)
         case .ended, .cancelled, .failed:
-            viewModel.latchContinuousSeek()
+            viewModel.remoteSeekHoldEnded()
         default:
             break
         }
@@ -1679,7 +1842,8 @@ final class PlayerHostController: AVPlayerViewController {
     /// Step focus through transport buttons, built dynamically so a stream missing audio/subtitle tracks has no dead stops.
     private func stepTransportFocus(direction: Int) {
         // Live has its own control row (LiveTransportBar); the VOD list does not apply.
-        let order = viewModel.isLiveSession ? viewModel.liveTransportFocusOrder : viewModel.transportFocusOrder
+        let order = viewModel.isLiveSession ? viewModel.liveTransportFocusOrder
+            : viewModel.isQuietTransport ? viewModel.barFocusOrder : viewModel.transportFocusOrder
         if let next = PlayerViewModel.steppedTransportFocus(
             order: order, current: viewModel.controlsFocus, direction: direction) {
             viewModel.controlsFocus = next
@@ -1706,7 +1870,7 @@ final class PlayerHostController: AVPlayerViewController {
     @objc private func pageDownPressed() { _ = routeLiveZap(.pageDown) }
     #endif
 
-    @objc private func upPressed() {
+    private func upPressed() {
         // A latched scan keeps the bar up and the focus on it until it lands or is thrown away.
         if viewModel.isScanLatched { return }
         #if os(tvOS)
@@ -1716,6 +1880,8 @@ final class PlayerHostController: AVPlayerViewController {
     }
 
     private func upNavigate() {
+        // Focus stays on the bar while a thumbnail waits for Select or Back.
+        if viewModel.isSeekBrowsing { return }
         if viewModel.isSubtitleDeletePromptVisible { return }
         if viewModel.subtitleSearchVisible { viewModel.subtitleSearchMoveUp(); return }
         if viewModel.errorMessage != nil { return }
@@ -1742,11 +1908,14 @@ final class PlayerHostController: AVPlayerViewController {
                 // chain that had to be kept in step with two other copies, and drifting from them is
                 // how Up lands on a button that is not on screen. With every control hidden
                 // (Sodalite#194) there is nothing above the bar, so focus stays on it.
-                if let landing = PlayerViewModel.upLanding(in: viewModel.transportFocusOrder) {
+                let landing = viewModel.isQuietTransport
+                    ? PlayerViewModel.barLanding(in: viewModel.barFocusOrder, last: viewModel.lastMenuButton)
+                    : PlayerViewModel.upLanding(in: viewModel.transportFocusOrder)
+                if let landing {
                     viewModel.controlsFocus = landing
                 }
                 viewModel.scheduleControlsHide()
-            case .restartButton, .skipSegmentButton, .nextEpisodeButton, .chapterButton, .episodeButton, .audioButton, .subtitleButton, .qualityButton, .speedButton, .pictureButton, .upscaleButton, .pipButton, .multiviewButton, .infoButton, .returnToLiveButton:
+            case .restartButton, .skipSegmentButton, .nextEpisodeButton, .chapterButton, .episodeButton, .audioButton, .subtitleButton, .qualityButton, .speedButton, .pictureButton, .upscaleButton, .pipButton, .multiviewButton, .infoButton, .returnToLiveButton, .moreButton:
                 viewModel.scheduleControlsHide()
             }
         } else {
@@ -1757,6 +1926,8 @@ final class PlayerHostController: AVPlayerViewController {
     #if os(tvOS)
     /// Sodalite#167: a thumb resting on the clickpad lands on Up's reveal from hidden.
     private func surfaceRested() {
+        // A thumb on the way to Play/Pause must not raise the bar either: Select or an arrow does.
+        guard !viewModel.isQuietTransport else { return }
         guard SiriRemoteRestingTouch.revealsTransport(
             showControls: viewModel.showControls,
             overlayCapturesInput: viewModel.isSubtitleDeletePromptVisible || viewModel.subtitleSearchVisible
@@ -1767,7 +1938,7 @@ final class PlayerHostController: AVPlayerViewController {
     }
     #endif
 
-    @objc private func downPressed() {
+    private func downPressed() {
         if viewModel.isScanLatched { return }
         #if os(tvOS)
         if routeLiveZap(.down) { return }
@@ -1776,6 +1947,7 @@ final class PlayerHostController: AVPlayerViewController {
     }
 
     private func downNavigate() {
+        if viewModel.isSeekBrowsing { return }
         if viewModel.isSubtitleDeletePromptVisible { return }
         if viewModel.subtitleSearchVisible { viewModel.subtitleSearchMoveDown(); return }
         if viewModel.errorMessage != nil { return }
@@ -1839,6 +2011,8 @@ final class PlayerHostController: AVPlayerViewController {
             let count = PlaybackPreferences.PictureMode.allCases.count
             let newIdx = max(0, min(count - 1, idx + offset))
             viewModel.trackDropdown = .picture(highlighted: newIdx)
+        case .menu:
+            viewModel.moveInMenu(by: offset, isNewPress: true)
         case .none:
             break
         }
@@ -1891,10 +2065,13 @@ final class PlayerHostController: AVPlayerViewController {
     private static let stepMinVelocity: CGFloat = 400
     /// Min velocity (pt/s) for a horizontal pan to commit to scrubbing; lower than stepMinVelocity so a slow deliberate drag still scrubs while resting-finger drift doesn't. Initial-commit gate only.
     private static let scrubCommitMinVelocity: CGFloat = 200
+    /// Travel (pt) before a swipe pauses a stored title and moves the thumbnail.
+    private static let browseSwipeThreshold: CGFloat = 120
     /// Touchpad travel (pt) per dropdown item (cumulative-translation nav). Kept well above verticalFireThreshold (150) because indirect touches over-report translation, so a flick at 120pt jumped 3-4 rows.
     private static let dropdownStepSize: CGFloat = 300
 
     @objc private func handlePan(_ gesture: UIPanGestureRecognizer) {
+        if viewModel.isNextUpVisible { return }
         // Error screen and subtitle delete prompt: one horizontal swipe = one step between their buttons, like
         // a click. Without this the error screen's swipe fell through to the scrub branch below and the
         // prompt swallowed it, so only clicks moved the highlight.
@@ -1993,8 +2170,36 @@ final class PlayerHostController: AVPlayerViewController {
             switch gesture.state {
             case .began:
                 lastDropdownStep = 0
+                panAxis = .undetermined
+                horizontalStepFired = false
             case .changed:
-                let ty = gesture.translation(in: view).y
+                let t = gesture.translation(in: view)
+                let ty = t.y
+                // The Apple TV menus also go sideways: tabs and values, one per swipe.
+                if viewModel.menu != nil {
+                    if panAxis == .undetermined { panAxis = PlayerPanAxis.resolve(translation: t) }
+                    if panAxis == .horizontal {
+                        guard !horizontalStepFired, !swipeFollowsPress, abs(t.x) >= navigationSwipeThreshold,
+                              abs(gesture.velocity(in: view).x) >= navigationSwipeVelocity else { break }
+                        horizontalStepFired = true
+                        viewModel.stepInMenu(by: t.x < 0 ? -1 : 1)
+                        break
+                    }
+                    // A thumb that slides while it clicks must not move twice.
+                    if swipeFollowsPress {
+                        gesture.setTranslation(.zero, in: view)
+                        lastDropdownStep = 0
+                        break
+                    }
+                    #if os(tvOS)
+                    let reached = CGFloat(TransportPressDown.swipeSteps(ty))
+                    if reached != lastDropdownStep {
+                        viewModel.moveInMenu(by: Int(reached - lastDropdownStep))
+                        lastDropdownStep = reached
+                    }
+                    #endif
+                    break
+                }
                 let stepSize = Self.dropdownStepSize
                 let currentStep = (ty / stepSize).rounded(.towardZero)
                 if currentStep != lastDropdownStep {
@@ -2004,6 +2209,8 @@ final class PlayerHostController: AVPlayerViewController {
                 }
             case .ended, .cancelled:
                 lastDropdownStep = 0
+                panAxis = .undetermined
+                horizontalStepFired = false
             default:
                 break
             }
@@ -2039,7 +2246,10 @@ final class PlayerHostController: AVPlayerViewController {
                     if !scrubCommitted {
                         let v = gesture.velocity(in: view)
                         guard abs(v.x) >= Self.scrubCommitMinVelocity else { return }
+                        // On a stored title a swipe pauses, so a thumb sliding into a click must not count.
+                        guard viewModel.isLiveSession || abs(t.x) >= Self.browseSwipeThreshold else { return }
                         scrubCommitted = true
+                        viewModel.remoteSeekSwipeBegan()
                         // Zero out pre-commit drift so the first scrub frame starts at 0, not the sub-threshold offset.
                         gesture.setTranslation(.zero, in: view)
                         return
@@ -2048,18 +2258,18 @@ final class PlayerHostController: AVPlayerViewController {
                     viewModel.scrub(delta: t.x / width)
                 } else {
                     let v = gesture.velocity(in: view)
-                    guard !horizontalStepFired,
-                          abs(t.x) >= Self.horizontalFireThreshold,
-                          abs(v.x) >= Self.stepMinVelocity
+                    guard !horizontalStepFired, !swipeFollowsPress,
+                          abs(t.x) >= navigationSwipeThreshold,
+                          abs(v.x) >= navigationSwipeVelocity
                     else { return }
                     horizontalStepFired = true
                     if t.x < 0 { leftPressed() } else { rightPressed() }
                 }
             case .vertical:
                 let v = gesture.velocity(in: view)
-                guard !verticalStepFired,
-                      abs(t.y) >= Self.verticalFireThreshold,
-                      abs(v.y) >= Self.stepMinVelocity
+                guard !verticalStepFired, !swipeFollowsPress,
+                      abs(t.y) >= navigationSwipeThreshold,
+                      abs(v.y) >= navigationSwipeVelocity
                 else { return }
                 verticalStepFired = true
                 if t.y < 0 { upNavigate() } else { downNavigate() }

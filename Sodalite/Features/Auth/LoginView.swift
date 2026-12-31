@@ -397,7 +397,7 @@ struct LoginView: View {
                 Task { await vm.login() }
             } label: {
                 if vm.isLoading {
-                    ProgressView()
+                    NexusLoader(.button(.accent))
                         .padding(.horizontal, 32)
                         .padding(.vertical, 12)
                 } else {
@@ -553,16 +553,16 @@ private struct QuickConnectCodeView: View {
                 codeText(code)
                 if vm.isPollingQuickConnect {
                     HStack(spacing: style.waitingSpacing) {
-                        ProgressView()
+                        NexusLoader(.inline)
                         Text("auth.quickConnect.waiting")
                             .font(style.instruction)
                             .foregroundStyle(.secondary)
                     }
                 } else if vm.isLoading {
-                    ProgressView()
+                    NexusLoader(.inline)
                 }
             } else {
-                ProgressView()
+                NexusLoader(.inline)
             }
         }
     }

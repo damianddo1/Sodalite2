@@ -105,6 +105,40 @@ extension PlayerViewModel {
             isPiPAvailable: isPiPAvailable)
     }
 
+    // MARK: - The Apple TV bar for films and episodes
+
+    /// Its buttons left to right. Everything that comes and goes sits left of the three menus, so
+    /// nothing that arrives ever moves them.
+    static func barFocusOrder(hasSkippableSegment: Bool, hasNextEpisode: Bool, hasSubtitles: Bool,
+                              hasAudio: Bool, hasMore: Bool) -> [ControlsFocus] {
+        var order: [ControlsFocus] = []
+        if hasSkippableSegment { order.append(.skipSegmentButton) }
+        if hasNextEpisode { order.append(.nextEpisodeButton) }
+        if hasSubtitles { order.append(.subtitleButton) }
+        if hasAudio { order.append(.audioButton) }
+        if hasMore { order.append(.moreButton) }
+        return order
+    }
+
+    /// Where Up lands: the menu opened last, or else the first one. Never Next Episode while there is
+    /// a menu, so nobody skips an episode by accident.
+    static func barLanding(in order: [ControlsFocus], last: ControlsFocus) -> ControlsFocus? {
+        if order.contains(last) { return last }
+        return order.first { $0 != .nextEpisodeButton && $0 != .skipSegmentButton } ?? order.first
+    }
+
+    var barFocusOrder: [ControlsFocus] {
+        let visible = preferences.playerControls.visibleControls(in: .transport)
+        return Self.barFocusOrder(
+            hasSkippableSegment: activeSkipSegment != nil,
+            // A queue of films offers its next one only while the prompt for it is up.
+            hasNextEpisode: nextEpisode != nil && (item.type == .episode || showNextEpisodeOverlay),
+            hasSubtitles: visible.contains(.subtitles) && (!subtitleStreams.isEmpty || supportsSubtitleSearch),
+            hasAudio: visible.contains(.audio) && audioMenuRows.count > 1,
+            // With every control hidden the bar has no buttons at all.
+            hasMore: !visible.isEmpty)
+    }
+
     /// The live order for the current session, gated exactly as LiveTransportBar renders.
     var liveTransportFocusOrder: [ControlsFocus] {
         Self.liveTransportFocusOrder(

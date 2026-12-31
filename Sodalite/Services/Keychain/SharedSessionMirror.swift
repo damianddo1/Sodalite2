@@ -4,7 +4,7 @@ import Security
 
 /// Mirrors active Jellyfin credentials into the shared keychain access group the TopShelf extension reads. One JSON `Payload` in a single slot, re-mirrored on every login/profile-switch/logout; the keychain itself is per tvOS user under the user-management entitlement. Own service bucket (`…Sodalite.shared`) to keep it separate from the app's primary entries.
 enum SharedSessionMirror {
-    static let service = "de.superuser404.Sodalite.shared"
+    static let service = "com.damianddo.nexus.shared"
 
     /// JSON shape per slot; keep in sync with the decoder in `SodaliteTopShelf/SharedSession.swift`.
     struct Payload: Codable {
@@ -131,7 +131,7 @@ enum SharedSessionMirror {
         SecItemDelete(query as CFDictionary)
     }
 
-    /// Materializes `<TeamID>.de.superuser404.Sodalite.shared` at runtime ($(AppIdentifierPrefix) expands only at codesign). Cribs the team prefix off any visible keychain item, and on an empty keychain off a throwaway item added to the default group. Without that second step a fresh install wrote the mirror with no access group, which lands it in the FIRST entitled group (the app's private one) where the extension cannot see it. Caches only a successful probe.
+    /// Materializes `<TeamID>.com.damianddo.nexus.shared` at runtime ($(AppIdentifierPrefix) expands only at codesign). Cribs the team prefix off any visible keychain item, and on an empty keychain off a throwaway item added to the default group. Without that second step a fresh install wrote the mirror with no access group, which lands it in the FIRST entitled group (the app's private one) where the extension cannot see it. Caches only a successful probe.
     private static var cachedAccessGroup: String?
     private static var resolvedAccessGroup: String? {
         if let cachedAccessGroup { return cachedAccessGroup }
@@ -139,7 +139,7 @@ enum SharedSessionMirror {
             log.notice("SharedSessionMirror could not probe team prefix; falling back to default group")
             return nil
         }
-        let resolved = prefix + "de.superuser404.Sodalite.shared"
+        let resolved = prefix + "com.damianddo.nexus.shared"
         cachedAccessGroup = resolved
         return resolved
     }

@@ -100,8 +100,7 @@ struct TraktHomeRow: View {
                     Text(row.type.localizedTitle)
                 }
             }
-            .font(.title3)
-            .fontWeight(.semibold)
+            .rowTitleStyle()
             .padding(.leading, leadingInset)
             .padding(.trailing, metrics.rowInset)
 

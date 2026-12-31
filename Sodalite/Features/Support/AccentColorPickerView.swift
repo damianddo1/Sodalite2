@@ -10,8 +10,8 @@ enum AccentPickerLayout {
     /// outside it, so it buys clip room without moving the strip. A ScrollView clips its content,
     /// and `FocusResponse.chip` scales by 5%: without this the first chip loses its left edge and
     /// every chip its top and bottom. Measured on the tvOS simulator: a 58.6pt chip grows 1.5pt per
-    /// side, and the widest chip any locale can produce (Russian "Кинематографические" plus the
-    /// crown, 382pt) 9.6pt. iOS carries no lift on these chips, so it reserves nothing.
+    /// side, and the widest chip any locale can produce (Russian "Кинематографические", 382pt
+    /// with the crown it once carried) 9.6pt. iOS carries no lift on these chips, so it reserves nothing.
     #if os(tvOS)
     static let chipLiftMargin: CGFloat = 14
     #else
@@ -42,7 +42,6 @@ struct AccentColorPickerView: View {
     @Environment(\.dependencies) private var dependencies
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var category: AccentCategory
-    @State private var showSupport = false
 
     init(initialCategory: AccentCategory) {
         _category = State(initialValue: initialCategory)
@@ -50,10 +49,6 @@ struct AccentColorPickerView: View {
 
     private var preferences: AppearancePreferences {
         dependencies.appearancePreferences
-    }
-
-    private var isSupporter: Bool {
-        dependencies.storeKitService.isSupporter
     }
 
     private var columns: [GridItem] {
@@ -117,19 +112,13 @@ struct AccentColorPickerView: View {
                 ) {
                     ForEach(category.presets) { preset in
                         FocusableCard(
-                            action: {
-                                if preset.tier == .supporter && !isSupporter {
-                                    requestSupportAccess()
-                                } else {
-                                    preferences.accentChoice = preset
-                                }
-                            },
-                            exposesButtonSemantics: true
+                            action: { preferences.accentChoice = preset },
+                            exposesButtonSemantics: true,
+                            castsLiveShadow: true
                         ) { focused in
                             AccentPresetTile(
                                 preset: preset,
                                 selected: preferences.accentChoice == preset,
-                                locked: preset.tier == .supporter && !isSupporter,
                                 focused: focused
                             )
                         }
@@ -139,25 +128,6 @@ struct AccentColorPickerView: View {
             .screenContentInset()
         }
         .hidesNavigationBarChrome()
-        .navigationDestination(isPresented: $showSupport) {
-            SupportDevelopmentView()
-                .hidesShellTabBar()
-                .themedNavigationDestination()
-        }
-    }
-
-    private func requestSupportAccess() {
-        guard dependencies.parentalGateRequiredForSessionAction() else {
-            showSupport = true
-            return
-        }
-
-        Task {
-            guard await dependencies.parentalGate.challenge(
-                reason: .openParentalSettings
-            ) else { return }
-            showSupport = true
-        }
     }
 }
 
@@ -248,23 +218,16 @@ private struct AccentCategoryButton: View {
     }
 
     private var label: some View {
-        HStack(spacing: 8) {
-            Text(category.title)
-                .fontWeight(selected ? .semibold : .regular)
-            if category != .basic {
-                Image(systemName: "crown.fill")
-                    .accessibilityHidden(true)
-            }
-        }
-        .padding(.horizontal, 18)
-        .padding(.vertical, 12)
+        Text(category.title)
+            .fontWeight(selected ? .semibold : .regular)
+            .padding(.horizontal, 18)
+            .padding(.vertical, 12)
     }
 }
 
 private struct AccentPresetTile: View {
     let preset: AccentPreset
     let selected: Bool
-    let locked: Bool
     let focused: Bool
 
     var body: some View {
@@ -286,9 +249,6 @@ private struct AccentPresetTile: View {
                 if selected {
                     Image(systemName: "checkmark")
                     Text(selectedLabel)
-                }
-                if locked {
-                    Image(systemName: "crown.fill")
                 }
             }
             .font(.caption)
@@ -319,16 +279,5 @@ private struct AccentPresetTile: View {
         String(localized: "appearance.selected", defaultValue: "Selected")
     }
 
-    private var lockedLabel: String {
-        String(
-            localized: "settings.appearance.locked.title",
-            defaultValue: "Part of the Supporter Pack"
-        )
-    }
-
-    private var accessibilityValue: String {
-        [selected ? selectedLabel : nil, locked ? lockedLabel : nil]
-            .compactMap { $0 }
-            .joined(separator: ", ")
-    }
+    private var accessibilityValue: String { selected ? selectedLabel : "" }
 }

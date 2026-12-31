@@ -23,6 +23,7 @@ final class PlaybackPreferences {
         /// and is then left alone, so a downgrade lands on the value it last knew.
         static let legacySkipIntervalSeconds = "playback.skipIntervalSeconds"
         static let preferredAudioLanguage = "playback.preferredAudioLanguage"
+        static let originalAudioForForeignTitles = "playback.originalAudioForForeignTitles"
         static let preferredSubtitleLanguage = "playback.preferredSubtitleLanguage"
         static let autoSkipIntro = "playback.autoSkipIntro"
         static let autoSkipRecap = "playback.autoSkipRecap"
@@ -44,7 +45,9 @@ final class PlaybackPreferences {
         static let subtitleWeight = "playback.subtitleWeight"
         static let pictureMode = "playback.pictureMode"
         static let showScrubPreview = "playback.showScrubPreview"
-        static let preferServerTrickplay = "playback.preferServerTrickplay"
+        /// Not the property's name: the move to profiles saved the old default, off, for everyone, so a
+        /// value under "playback.preferServerTrickplay" says nothing about what its viewer wanted.
+        static let preferServerTrickplay = "playback.serverTrickplayWhenAvailable"
         static let rememberTrackSelections = "playback.rememberTrackSelections"
         static let subtitlesOnSkipBack = "playback.subtitlesOnSkipBack"
         static let touchpadScrubbing = "playback.touchpadScrubbing"
@@ -53,6 +56,7 @@ final class PlaybackPreferences {
         static let playThemeSongs = "playback.playThemeSongs"
         static let playPrerolls = "playback.playPrerolls"
         static let showPlayerClock = "playback.showPlayerClock"
+        static let showChapterMarks = "playback.showChapterMarks"
         static let musicNormalization = "playback.musicNormalization"
     }
 
@@ -336,6 +340,11 @@ final class PlaybackPreferences {
         didSet { store.set(showPlayerClock, forKey: Keys.showPlayerClock) }
     }
 
+    /// Small gaps in the Apple TV playback bar where chapters begin.
+    var showChapterMarks: Bool {
+        didSet { store.set(showChapterMarks, forKey: Keys.showChapterMarks) }
+    }
+
     /// Sodalite#242: plays music at the loudness the server measured. Off by default, it needs the
     /// library's LUFS scan and changes how a familiar album sounds.
     var musicNormalization: MusicNormalization {
@@ -414,6 +423,12 @@ final class PlaybackPreferences {
         didSet { store.set(preferredAudioLanguage, forKey: Keys.preferredAudioLanguage) }
     }
 
+    /// ON plays a title made in another language in its own, even where a dub in the preferred one
+    /// exists. Default OFF. See `OriginalAudio`.
+    var originalAudioForForeignTitles: Bool {
+        didSet { store.set(originalAudioForForeignTitles, forKey: Keys.originalAudioForForeignTitles) }
+    }
+
     var preferredSubtitleLanguage: String? {
         didSet { store.set(preferredSubtitleLanguage, forKey: Keys.preferredSubtitleLanguage) }
     }
@@ -474,7 +489,7 @@ final class PlaybackPreferences {
     }
 
     /// ON = scrub preview pulls Jellyfin server trickplay tiles when the item has them (decode-free),
-    /// else the on-device FrameExtractor. Default OFF (the FrameExtractor is the default source).
+    /// else the on-device FrameExtractor. Default ON: a crop keeps up with a held direction, a decode does not.
     var preferServerTrickplay: Bool {
         didSet { store.set(preferServerTrickplay, forKey: Keys.preferServerTrickplay) }
     }
@@ -722,6 +737,7 @@ final class PlaybackPreferences {
         self.playThemeSongs = store.object(forKey: Keys.playThemeSongs) as? Bool ?? false
         self.playPrerolls = store.object(forKey: Keys.playPrerolls) as? Bool ?? true
         self.showPlayerClock = store.object(forKey: Keys.showPlayerClock) as? Bool ?? true
+        self.showChapterMarks = store.object(forKey: Keys.showChapterMarks) as? Bool ?? false
         self.versionOrder = store.string(forKey: Keys.versionOrder).flatMap(VersionOrder.init(rawValue:)) ?? .quality
         self.musicNormalization = store.string(forKey: Keys.musicNormalization)
             .flatMap(MusicNormalization.init(rawValue:)) ?? .off
@@ -736,6 +752,7 @@ final class PlaybackPreferences {
         self.skipForwardSeconds = store.object(forKey: Keys.skipForwardSeconds) as? Int ?? legacySkipInterval
         self.skipBackwardSeconds = store.object(forKey: Keys.skipBackwardSeconds) as? Int ?? legacySkipInterval
         self.preferredAudioLanguage = store.string(forKey: Keys.preferredAudioLanguage)
+        self.originalAudioForForeignTitles = store.object(forKey: Keys.originalAudioForForeignTitles) as? Bool ?? false
         self.preferredSubtitleLanguage = store.string(forKey: Keys.preferredSubtitleLanguage)
         self.autoSubtitleForForeignAudio = store.object(forKey: Keys.autoSubtitleForForeignAudio) as? Bool ?? true
         self.autoForcedSubtitles = store.object(forKey: Keys.autoForcedSubtitles) as? Bool ?? true
@@ -755,7 +772,7 @@ final class PlaybackPreferences {
         self.pictureMode = (store.string(forKey: Keys.pictureMode))
             .flatMap(PictureMode.init(rawValue:)) ?? .original
         self.showScrubPreview = store.object(forKey: Keys.showScrubPreview) as? Bool ?? true
-        self.preferServerTrickplay = store.object(forKey: Keys.preferServerTrickplay) as? Bool ?? false
+        self.preferServerTrickplay = store.object(forKey: Keys.preferServerTrickplay) as? Bool ?? true
         self.rememberTrackSelections = store.object(forKey: Keys.rememberTrackSelections) as? Bool ?? true
         self.subtitlesOnSkipBack = store.object(forKey: Keys.subtitlesOnSkipBack) as? Bool ?? true
         self.touchpadScrubbing = store.object(forKey: Keys.touchpadScrubbing) as? Bool ?? true

@@ -63,7 +63,7 @@ struct WatchStatsView: View {
 
     private var loadingState: some View {
         VStack(spacing: 20) {
-            ProgressView()
+            NexusLoader(.page)
             if let count = viewModel?.progressCount, count > 0 {
                 Text("stats.scanProgress \(count)")
                     .font(.caption)

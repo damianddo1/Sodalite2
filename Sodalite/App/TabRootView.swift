@@ -97,10 +97,23 @@ struct TabRootView: View {
         #if os(iOS)
         if hSizeClass == .compact { tabs = tabs.filter { $0 != .settings } }
         #elseif os(tvOS)
-        tabs = AppTab.withProfiles(tabs, hasProfiles: rememberedProfileCount > 1)
+        // The top bar has the profiles under its picture, which is no tab.
+        if appearance.navigationStyle == .sidebar {
+            tabs = AppTab.withProfiles(tabs, hasProfiles: rememberedProfileCount > 1)
+        }
         #elseif os(macOS)
         // The Mac keeps Settings in its own window (Cmd-,), see MacSettingsWindowContent.
         tabs = tabs.filter { $0 != .settings }
+        #endif
+        #if os(tvOS)
+        if appearance.navigationStyle != .sidebar {
+            let pins = appearance.pinnedLibraryTabs.filter(pinIsReachable).map(ShellTab.library)
+            return TabOrder.arrange(
+                TopBarOrder.arrange(apps: tabs, browse: BrowseTab.allCases, pins: pins, hasDiscover: hasDiscoverTab)
+                    .filter { !appearance.isShellTabHidden($0) },
+                by: appearance.tabOrder
+            )
+        }
         #endif
         var shellTabs = tabs.map(ShellTab.app)
         #if os(tvOS) || os(iOS)
@@ -110,7 +123,19 @@ struct TabRootView: View {
             shellTabs.insert(contentsOf: libraries, at: shellTabs.firstIndex(of: .home).map { $0 + 1 } ?? 0)
         }
         #endif
+        #if os(tvOS)
+        if hasDiscoverTab, !appearance.isShellTabHidden(.discover) {
+            shellTabs.insert(.discover, at: shellTabs.firstIndex(of: .catalog) ?? min(1, shellTabs.endIndex))
+        }
+        #endif
         return TabOrder.arrange(shellTabs, by: appearance.tabOrder)
+    }
+
+    /// Counts the times Refresh Library ran (see `contentIdentity`).
+    @State private var libraryReloads = 0
+
+    private var hasDiscoverTab: Bool {
+        dependencies.discoveryStore.hasDiscoverTab(serverID: appState.activeServer?.id)
     }
 
     /// The iPad drops its pins where its bar turns into the iPhone's (Split View, Slide Over), the
@@ -205,6 +230,7 @@ struct TabRootView: View {
                 }
             }
         }
+        .environment(\.barHasDiscover, tabsOnScreen.contains(.discover))
         .background {
             AppBackgroundView(theme: appearanceTheme, mode: .automatic)
         }
@@ -213,6 +239,7 @@ struct TabRootView: View {
 
     var body: some View {
         styledTabShell
+        .onReceive(NotificationCenter.default.publisher(for: .libraryShouldReload)) { _ in libraryReloads += 1 }
         // Fresh TabView (fresh UITabBar) when the active server changes while TabRootView stays mounted (deleting the active server auto-promotes a survivor; isAuthenticated never drops, so the view isn't recreated). A fresh bar reads the tinted appearance at creation. NOT bumped on detail return: detail immersion now alpha-hides the bar instead of removing it, so the bar is never re-templated gray and never needs a rebuild.
         .id(appState.activeServer?.id)
         // Display-only active-profile badge; non-focusable, below the player cover, hidden unless the server has multiple profiles.
@@ -391,12 +418,14 @@ struct TabRootView: View {
                     "[ProfileSettings] the shell changed after the switch from \(origin.fingerprint), landing on Home")
             }
         }
-        .onChange(of: selectedTab) { _, _ in
-            // The viewer moved, so the switch is over: a later tab change is theirs, not its.
-            switchOrigin = nil
-            // A profile forgotten on the profile tab changes no identity, so the count is re-read
-            // on the way out, and the tab goes once only one profile is left.
-            refreshRememberedProfileCount()
+        .background {
+            TabSelectionWatcher(selection: $selectedTab) {
+                // The viewer moved, so the switch is over: a later tab change is theirs, not its.
+                switchOrigin = nil
+                // A profile forgotten on the profile tab changes no identity, so the count is re-read
+                // on the way out, and the tab goes once only one profile is left.
+                refreshRememberedProfileCount()
+            }
         }
         .onChange(of: appState.profileKey) { old, new in
             if ProfileShellLayout.switchResetsSettings(
@@ -421,7 +450,9 @@ struct TabRootView: View {
         switch tab.appTab {
         case .settings?: AnyHashable(settingsEpoch)
         case .profiles?: AnyHashable(appState.activeServer?.id)
-        default: AnyHashable(appState.profileKey)
+        // Home reloads in place; the other pages start over, on the library as it is now.
+        case .home?: AnyHashable(appState.profileKey)
+        default: AnyHashable([AnyHashable(appState.profileKey), AnyHashable(libraryReloads)])
         }
     }
 
@@ -504,12 +535,24 @@ struct TabRootView: View {
             switch tab {
             case .library(let pin):
                 #if os(tvOS) || os(iOS)
-                libraryTabContent(pin)
+                PinnedLibraryTabPage(pin: pin)
                 #else
                 EmptyView()
                 #endif
             case .app(let appTab):
                 appTabContent(appTab)
+            case .browse(let browse):
+                #if os(tvOS)
+                BrowseTabPage(tab: browse)
+                #else
+                EmptyView()
+                #endif
+            case .discover:
+                #if os(tvOS)
+                DiscoverView()
+                #else
+                EmptyView()
+                #endif
             }
         }
         // Every tab's screens hold the profile they were built for (Live TV captures its user id
@@ -562,7 +605,7 @@ struct TabRootView: View {
                     .reservesShellChrome()
             }
             #else
-            LiveTVTabView(isTabSelected: selectedTab == .liveTV, capableServerIDs: liveTVServerIDs)
+            LiveTVShellPage(capableServerIDs: liveTVServerIDs)
                 .reservesShellBar()
             #endif
         case .catalog:
@@ -597,32 +640,6 @@ struct TabRootView: View {
     private func pinIsReachable(_ pin: PinnedLibraryTab) -> Bool {
         guard let serverID = pin.serverID, serverID != appState.activeServer?.id else { return true }
         return dependencies.sessionRegistry.participants.contains { $0.server?.id == serverID }
-    }
-
-    /// The grid a My Media tile opens, as the root of its own tab.
-    private func libraryTabContent(_ pin: PinnedLibraryTab) -> some View {
-        let library = pin.library
-        let session = dependencies.sessionRegistry.session(forServerID: pin.serverID)
-        let grouping = HomeRowConfig.collectionGrouping(scope: appState.profileKey?.storageScope ?? "")
-        let identity = session.isActive
-            ? appState.cacheIdentity ?? CacheIdentity(serverID: "", userID: "")
-            : CacheIdentity(serverID: session.server?.id ?? "", userID: session.userID)
-        return ThemeNavigationStack {
-            FilteredGridView(
-                title: pin.name,
-                query: MyMediaLibraries.gridQuery(for: library, grouping: grouping),
-                cacheScope: FilterCacheScope(
-                    key: FilterCacheKey.Home.library(id: pin.libraryID, grouping: grouping),
-                    identity: identity
-                ),
-                sortScope: appState.profileKey.map {
-                    LibrarySortScope.library(id: pin.libraryID, scope: $0.storageScope)
-                },
-                hidesAudioPlaylists: MyMediaLibraries.hidesAudioPlaylists(library.libraryType),
-                isTabRoot: true
-            )
-        }
-        .environment(\.serverSession, session.isActive ? nil : session)
     }
     #endif
 
@@ -679,3 +696,28 @@ struct TabRootView: View {
     }
     #endif
 }
+
+/// Tells of a new tab without `TabRootView` reading the selection itself: it would then be put together
+/// again, with every page it holds, at each tab switch.
+private struct TabSelectionWatcher: View {
+    @Binding var selection: ShellTab
+    let onChange: () -> Void
+
+    var body: some View {
+        Color.clear
+            .accessibilityHidden(true)
+            .onChange(of: selection) { _, _ in onChange() }
+    }
+}
+
+#if os(tvOS)
+/// Live TV with its clocks running only while it is the page on screen (#96).
+private struct LiveTVShellPage: View {
+    let capableServerIDs: [String]
+    @ShellPageIsShown private var isShown
+
+    var body: some View {
+        LiveTVTabView(isTabSelected: isShown, capableServerIDs: capableServerIDs)
+    }
+}
+#endif

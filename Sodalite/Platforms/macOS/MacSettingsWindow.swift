@@ -62,9 +62,7 @@ struct MacSettingsWindowContent: View {
         }
         .frame(minWidth: 720, idealWidth: 860, minHeight: 600, idealHeight: 780)
         .background {
-            AppBackgroundView(theme: dependencies.appearancePreferences.resolvedTheme(
-                isSupporter: dependencies.storeKitService.isSupporter
-            ), mode: .automatic)
+            AppBackgroundView(theme: dependencies.appearancePreferences.resolvedTheme, mode: .automatic)
         }
         .background(HostWindowReader(reference: hostWindow))
         .parentalGateHost(Self.gateHost)

@@ -11,6 +11,8 @@ struct SeerrPermissions: OptionSet, Sendable {
     static let manageRequests = SeerrPermissions(rawValue: 16)
     static let request        = SeerrPermissions(rawValue: 32)
     static let autoApprove    = SeerrPermissions(rawValue: 256)
+    static let requestMovie   = SeerrPermissions(rawValue: 262_144)
+    static let requestTV      = SeerrPermissions(rawValue: 524_288)
 }
 
 extension SeerrUser {
@@ -18,5 +20,14 @@ extension SeerrUser {
     var canManageRequests: Bool {
         let mask = SeerrPermissions(rawValue: permissions ?? 0)
         return mask.contains(.admin) || mask.contains(.manageRequests)
+    }
+
+    /// Whether Seerr would take a request of this kind at all. Unknown permissions count as yes, since
+    /// Seerr itself has the last word.
+    func canRequest(_ type: SeerrMediaType) -> Bool {
+        guard let permissions else { return true }
+        let mask = SeerrPermissions(rawValue: permissions)
+        return canManageRequests || mask.contains(.request)
+            || mask.contains(type == .movie ? .requestMovie : .requestTV)
     }
 }

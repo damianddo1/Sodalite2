@@ -35,7 +35,7 @@ final class JellyfinImageService {
         return Self.buildURL(
             base: base,
             path: "/Items/\(itemID)/Images/\(imageType.rawValue)",
-            tag: tag,
+            tag: ArtworkChanges.shared.tag(tag, itemID: itemID, type: imageType),
             maxWidth: maxWidth,
             maxHeight: maxHeight,
             token: token

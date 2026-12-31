@@ -16,7 +16,12 @@ struct FocusResponseTests {
 
     @Test("every role keeps the scale it was pinned at")
     func scales() {
+        // The approved Sodalite2 lift (DESIGN.md, "Selected card"); 1.05 stays everywhere else.
+        #if os(tvOS)
+        #expect(FocusResponse.card.scale == 1.10)
+        #else
         #expect(FocusResponse.card.scale == 1.05)
+        #endif
         #expect(FocusResponse.tile.scale == 1.03)
         #expect(FocusResponse.row.scale == 1.015)
         #expect(FocusResponse.inline.scale == 1.02)
@@ -26,7 +31,11 @@ struct FocusResponseTests {
 
     @Test("every role keeps the shadow it was pinned at, and the two flat roles stay flat")
     func shadows() {
+        #if os(tvOS)
+        #expect(FocusResponse.card.shadow == .init(opacity: 0.33, radius: 14, y: 6))
+        #else
         #expect(FocusResponse.card.shadow == .init(opacity: 0.4, radius: 20, y: 10))
+        #endif
         #expect(FocusResponse.tile.shadow == .init(opacity: 0.3, radius: 15, y: 8))
         #expect(FocusResponse.row.shadow == .init(opacity: 0.3, radius: 14, y: 6))
         #expect(FocusResponse.pill.shadow == .init(opacity: 0.3, radius: 10, y: 5))
@@ -35,23 +44,20 @@ struct FocusResponseTests {
         #expect(FocusResponse.chip.shadow == nil)
     }
 
-    @Test("one settle time app-wide, and the player pill is the only documented exception")
+    @Test("one settle time app-wide, and the player pill and the tvOS card are the documented exceptions")
     func settle() {
         #expect(FocusResponse.settle == .easeInOut(duration: 0.15))
-        for response in [FocusResponse.card, .tile, .row, .inline, .chip] {
+        for response in [FocusResponse.tile, .row, .inline, .chip] {
             #expect(response.animation == FocusResponse.settle)
         }
+        #if os(tvOS)
+        // DESIGN.md: a light spring, about 0.34 s with a slight overshoot.
+        #expect(FocusResponse.card.animation == .spring(response: 0.34, dampingFraction: 0.72))
+        #else
+        #expect(FocusResponse.card.animation == FocusResponse.settle)
+        #endif
         // Forced by the transport row's transaction so siblings interpolate together, not a retune.
         #expect(FocusResponse.pill.animation == .smooth(duration: 0.32))
-    }
-
-    /// `MediaFocusRing` reads this rather than its old `.easeInOut(duration: 0.2)` literal. The ring
-    /// and the lift are two halves of one gesture, and they used to settle at different speeds on
-    /// the same element: every cast portrait and every Seerr episode still wore a 0.2 ring over a
-    /// 0.15 lift. Nothing in a View can assert that coupling, so the shared value is asserted here.
-    @Test("the ring's settle is the card's settle")
-    func ringSharesTheCardSettle() {
-        #expect(FocusResponse.card.animation == FocusResponse.settle)
     }
 
     // MARK: order
@@ -63,7 +69,10 @@ struct FocusResponseTests {
     @Test("the scales stand in the inverse order of their elements' width")
     func scaleOrder() {
         #expect(FocusResponse.pill.scale > FocusResponse.chip.scale)   // ~80pt  over ~140pt
+        #if !os(tvOS)
+        // Apple TV's poster lifts past the chip on purpose: there it is the page's light source.
         #expect(FocusResponse.chip.scale >= FocusResponse.card.scale)  // ~140pt over 220pt
+        #endif
         #expect(FocusResponse.card.scale > FocusResponse.tile.scale)   // 220pt  over ~600pt
         #expect(FocusResponse.tile.scale > FocusResponse.inline.scale) // ~600pt over ~800pt
         #expect(FocusResponse.inline.scale > FocusResponse.row.scale)  // ~800pt over ~1000pt
@@ -92,11 +101,20 @@ struct FocusResponseTests {
             ("cast portrait", metrics.castPortrait),
         ]
         for (name, width) in widths {
-            let perSide = width * (FocusResponse.card.scale - 1) / 2
-            #expect(perSide >= 4 && perSide <= 10,
-                    "\(name) lifts by \(perSide)pt per side, outside the 4-10pt the role is tuned for")
+            let perSide = width * (FocusResponse.card.lifted(width: width).scale - 1) / 2
+            #expect(perSide >= 4 && perSide <= 11.01,
+                    "\(name) lifts by \(perSide)pt per side, outside the 4-11pt the role is tuned for")
         }
     }
+
+    #if os(tvOS)
+    @Test("a wide card lifts by the design's 1.06, a poster by its 1.10")
+    func designScales() {
+        let metrics = LayoutMetrics.tv
+        #expect(abs(FocusResponse.card.lifted(width: metrics.posterSize.width).scale - 1.10) < 0.001)
+        #expect(abs(FocusResponse.card.lifted(width: metrics.landscapeSize.width).scale - 1.06) < 0.002)
+    }
+    #endif
 
     // MARK: derivations
 

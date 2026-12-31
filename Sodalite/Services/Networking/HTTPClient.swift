@@ -283,6 +283,10 @@ final class HTTPClient: HTTPClientProtocol, @unchecked Sendable {
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
             request.httpBody = try encoder.encode(AnyEncodable(body))
         }
+        if let raw = endpoint.rawBody {
+            request.setValue(raw.type, forHTTPHeaderField: "Content-Type")
+            request.httpBody = raw.data
+        }
 
         return request
     }

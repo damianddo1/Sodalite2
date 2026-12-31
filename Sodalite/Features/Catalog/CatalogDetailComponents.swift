@@ -7,7 +7,7 @@ import SwiftUI
 struct CatalogSeasonTab: View {
     let season: SeerrSeason
     let isViewed: Bool
-    /// Pipeline status, `nil` when no request exists. Kept distinct (available=green check, processing=blue, pending=orange clock) so "ready to play" reads differently from "waiting for admin approval".
+    /// Pipeline status, `nil` when no request exists. Kept distinct (available=green check, processing=orange arrows, pending=orange clock) so "ready to play" reads differently from "waiting for admin approval".
     let availabilityStatus: SeerrMediaStatus?
     let action: () -> Void
 
@@ -260,6 +260,7 @@ struct CatalogPickerSheet: View {
             // Focus selected (or first) option so the back-press gap never hits an empty focus.
             focusedID = selectedID ?? options.first?.id
         }
+        .loopsFocus(options.map(\.id), $focusedID)
     }
 }
 

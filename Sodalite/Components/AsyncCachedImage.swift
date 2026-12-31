@@ -279,9 +279,9 @@ struct AsyncCachedImage<Content: View, Placeholder: View>: View {
     }
 }
 
-extension AsyncCachedImage where Placeholder == ProgressView<EmptyView, EmptyView> {
+extension AsyncCachedImage where Placeholder == NexusLoader {
     init(url: URL?, @ViewBuilder content: @escaping (Image) -> Content) {
-        self.init(url: url, content: content, placeholder: { ProgressView() })
+        self.init(url: url, content: content, placeholder: { NexusLoader(.inline) })
     }
 }
 

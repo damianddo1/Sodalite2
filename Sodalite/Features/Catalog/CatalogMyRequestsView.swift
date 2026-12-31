@@ -11,7 +11,7 @@ struct CatalogMyRequestsView: View {
     var body: some View {
         Group {
             if viewModel.isLoadingRequests && viewModel.myRequests.isEmpty {
-                ProgressView()
+                NexusLoader(.page)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if let error = viewModel.errorMessage, viewModel.myRequests.isEmpty {
                 errorState(message: error)
@@ -101,7 +101,7 @@ private struct SeerrRequestRow: View {
 
     var body: some View {
         // FocusableCard so the focus engine can land here; without a focusable child the ScrollView won't scroll on the remote.
-        FocusableCard(action: onSelect) { isFocused in
+        FocusableCard(action: onSelect, castsLiveShadow: true) { isFocused in
             HStack(spacing: 20) {
                 poster
 

@@ -77,6 +77,18 @@ struct CatalogAdminQueueTests {
         CatalogViewModel(discoverService: Discover(), requestService: requests, mediaService: Media())
     }
 
+    @Test("asks Seerr for its rows when the page is opened, not when it is built, and only once")
+    func rowsWaitForTheViewer() async {
+        let vm = model(Requests())
+        #expect(vm.isWaitingForDiscover && !vm.isLoadingDiscover && !vm.hasAskedForDiscover)
+        vm.openDiscover()
+        #expect(vm.isWaitingForDiscover && vm.isLoadingDiscover)
+        while vm.isLoadingDiscover { await Task.yield() }
+        #expect(!vm.isWaitingForDiscover)
+        vm.openDiscover()
+        #expect(!vm.isLoadingDiscover)
+    }
+
     @Test func aFailedQueueLoadIsAnErrorOfItsOwn() async {
         let requests = Requests()
         requests.failQueue = true

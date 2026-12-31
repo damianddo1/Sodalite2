@@ -58,6 +58,16 @@ struct MovieDetailView: View {
     @State private var castEntryAimed = false
     /// Gates the isLoading crossfade so it stays inert during the cover's present transition. The viewModel is built lazily in onAppear, so isLoading flips several times (nil->false->true->false) WHILE the fullScreenCover is dissolving in; animating those flips interpolates the content's not-yet-laid-out frame (origin top-left) and reads as an ugly fly-in. Enabled ~0.35s after appear so the later, deliberate slow-server spinner->content fade still animates.
     @State private var didSettleIn = false
+    #if os(tvOS)
+    /// Ratings, credits and similar titles from the discovery service, on top of a page that is
+    /// complete without them.
+    @State private var extras = TitleExtras()
+    @State private var isDeep = false
+    /// Play has had the focus once.
+    @State private var hasOpened = false
+    @State private var light = ArtworkLight.neutral
+    @State private var navigateToDiscovery: DiscoveryEntry?
+    #endif
 
     let item: JellyfinItem
     /// TopShelf playAction: fire the primary play action once, as soon as full detail has settled.
@@ -117,7 +127,7 @@ struct MovieDetailView: View {
             } else {
                 // Centred spinner; gating on isLoading lands one finished frame instead of a field-fill repaint (SeriesDetailView rationale).
                 ZStack {
-                    ProgressView()
+                    NexusLoader(.page)
                     // Invisible focus anchor so a Menu press during load pops back instead of quitting the app.
                     Button("") { dismiss() }
                         .opacity(0)
@@ -212,17 +222,13 @@ struct MovieDetailView: View {
         .menuPresentation(item: $trackChoice) { choice in
             TrackPickerSheet(
                 choice: choice,
-                tintColor: dependencies.appearancePreferences.effectiveTint(
-                    isSupporter: dependencies.storeKitService.isSupporter
-                )
+                tintColor: dependencies.appearancePreferences.effectiveTint
             ) { trackPick = $0 }
         }
         .menuPresentation(item: $versionChoice) { choice in
             VersionPickerSheet(
                 sources: choice.sources,
-                tintColor: dependencies.appearancePreferences.effectiveTint(
-                    isSupporter: dependencies.storeKitService.isSupporter
-                ),
+                tintColor: dependencies.appearancePreferences.effectiveTint,
                 selectedID: choice.selectedID,
                 order: dependencies.playbackPreferences.versionOrder,
                 serverName: choice.serverName,
@@ -295,11 +301,23 @@ struct MovieDetailView: View {
         // It also explains why the defect came and went. A push racing the first focus evaluation is
         // either redundant or a move, depending on which lands first, and that is decided by how fast
         // the detail fetch returns.
+        #if os(tvOS)
+        // Only while the page opens. Coming back to it, focus belongs where it was left.
+        .defaultFocus($focusedAction, hasOpened ? nil : .play)
+        .onChange(of: focusedAction) { _, action in if action != nil { hasOpened = true } }
+        #else
         .defaultFocus($playButtonFocused, true)
+        #endif
         .navigationDestination(item: $navigateToSeerrRequest) { media in
             CatalogDetailView(media: media)
                 .detailCoverPush()
         }
+        #if os(tvOS)
+        .navigationDestination(item: $navigateToDiscovery) { entry in
+            DiscoveryDestination(entry: entry)
+                .detailCoverPush()
+        }
+        #endif
         .navigationDestination(item: $navigateToItem) { item in
             DetailRouterView(item: item)
                 .detailCoverPush()
@@ -343,9 +361,7 @@ struct MovieDetailView: View {
         .menuPresentation(item: $ratingPrompt) { prompt in
             RatingPickerSheet(
                 rating: viewModel?.rating,
-                tintColor: dependencies.appearancePreferences.effectiveTint(
-                    isSupporter: dependencies.storeKitService.isSupporter
-                ),
+                tintColor: dependencies.appearancePreferences.effectiveTint,
                 title: prompt.title
             ) { value in
                 ratingPrompt = nil
@@ -405,7 +421,134 @@ struct MovieDetailView: View {
         }
     }
 
+    @ViewBuilder
     private func contentView(vm: DetailViewModel) -> some View {
+        #if os(tvOS)
+        titlePage(vm: vm)
+        #else
+        standardPage(vm: vm)
+        #endif
+    }
+
+    #if os(tvOS)
+    // MARK: - Apple TV page
+
+    private func titlePage(vm: DetailViewModel) -> some View {
+        let groups = credits(vm: vm)
+        return TitlePage(
+            backdropURL: vm.backdropURL(for: vm.item),
+            posterURL: vm.posterURL(for: vm.item),
+            rest: focusedAction != nil ? .hero : focusedCastID != nil ? .people : nil,
+            onDeep: { isDeep = $0 },
+            onLight: { light = $0 }
+        ) {
+            titleHero(vm: vm, groups: groups)
+        } rows: {
+            titleRows(vm: vm, groups: groups)
+        }
+        .loadsTitleExtras(
+            extras, key: DiscoveryKey.make(for: vm.item), isDeep: isDeep, isInPeople: focusedCastID != nil)
+    }
+
+    private func titleHero(vm: DetailViewModel, groups: [CreditGroup]) -> some View {
+        let prefs = dependencies.appearancePreferences
+        let sourceID = versionSelection.preferredSourceID(for: vm.item)
+        let size = vm.item.effectiveMediaSource(id: sourceID)?.size.map(TechFacts.formatFileSize)
+        return TitleHero(
+            scores: .resolve(
+                discovery: extras.shownTitle?.item, title: extras.shownTitle, item: vm.item,
+                external: vm.externalRatings,
+                isWaiting: !extras.hasSettled || vm.isAwaitingExternalRatings,
+                showsCommunity: prefs.showCommunityRating, showsCritics: prefs.showCriticRating
+            ),
+            details: formatBadgePills(vm: vm) + [size].compactMap { $0 },
+            posterURL: vm.posterURL(for: vm.item),
+            posterIcon: vm.item.type == .movie ? "film" : "play.rectangle",
+            facts: TitleFacts.line(for: vm.item, discovery: extras.shownTitle?.item),
+            eyebrow: vm.item.type == .episode ? vm.item.seriesName.map { episodeSubtitle(vm: vm, seriesName: $0) } : nil,
+            story: vm.item.overview ?? extras.shownTitle?.item.overview,
+            storyItem: vm.item,
+            credits: TitleCreditLine.lines(for: groups),
+            focus: $focusedAction,
+            onStory: { openMoreDetails(vm: vm) }
+        ) {
+            DetailHeroLogo(viewModel: vm)
+        } buttons: {
+            TitleButtonBar {
+                primaryActionButton(vm: vm)
+            } actions: {
+                secondaryActionButtons(vm: vm)
+                    .focusSuppressed(focusedAction == nil || focusedAction == .story)
+            }
+        }
+    }
+
+    /// Up out of the first row is sent to Play; see the note in `standardPage`.
+    @ViewBuilder
+    private func titleRows(vm: DetailViewModel, groups: [CreditGroup]) -> some View {
+        if !groups.isEmpty {
+            CastCrewRow(groups: groups, light: light, focusedID: $focusedCastID) { person in
+                handlePersonTap(CastMember(person))
+            } logo: {
+                DetailHeroLogo(viewModel: vm, isSmall: true)
+            }
+            .onFocusMoveUp(active: true) { playButtonFocused = true }
+        }
+        if vm.hasTrailersOrExtras {
+            extrasRow(vm: vm)
+                .onFocusMoveUp(active: groups.isEmpty) { playButtonFocused = true }
+                .titlePageSection(.titles("extras"))
+        }
+        let isFirst = groups.isEmpty && !vm.hasTrailersOrExtras
+        if let similar = extras.shownSimilar {
+            TitleSimilarRow(shelf: similar) { navigateToDiscovery = $0 }
+                .onFocusMoveUp(active: isFirst) { playButtonFocused = true }
+        } else {
+            jellyfinSimilarRows(vm: vm, isFirst: isFirst)
+        }
+    }
+
+    private func credits(vm: DetailViewModel) -> [CreditGroup] {
+        TitleCredits.groups(
+            crew: extras.shownTitle?.crew ?? [], cast: extras.shownTitle?.cast ?? [], people: vm.item.people ?? [], isSeries: false
+        ) { person in
+            dependencies.jellyfinImageService.personImageURL(
+                personID: person.id, tag: person.primaryImageTag,
+                maxWidth: Int(CreditCardSize.photo.width * 2), serverID: vm.item.serverID
+            )
+        }
+    }
+    #endif
+
+    /// The library's own similar titles, then what the catalog would have to fetch.
+    @ViewBuilder
+    private func jellyfinSimilarRows(vm: DetailViewModel, isFirst: Bool) -> some View {
+        if !vm.similarItems.isEmpty {
+            HorizontalMediaRow(
+                title: "detail.similar",
+                items: vm.similarItems,
+                imageURLProvider: { vm.posterURL(for: $0) },
+                onItemSelected: { navigateToItem = $0 },
+                cardStyle: .poster
+            )
+            .onFocusMoveUp(active: isFirst) { playButtonFocused = true }
+            .titlePageSection(.titles("similar"))
+        }
+
+        // Same split the search screen teaches: what the server has on top, what it would have
+        // to fetch below, under the header the catalog already uses.
+        if !vm.catalogSimilar.isEmpty {
+            SeerrHorizontalMediaRow(
+                title: "search.section.catalog",
+                items: vm.catalogSimilar,
+                onItemSelected: { navigateToSeerrRequest = $0 }
+            )
+            .onFocusMoveUp(active: isFirst && vm.similarItems.isEmpty) { playButtonFocused = true }
+            .titlePageSection(.titles("catalog"))
+        }
+    }
+
+    private func standardPage(vm: DetailViewModel) -> some View {
         ZStack {
             DetailBackdrop(
                 imageURL: vm.backdropURL(for: vm.item),
@@ -468,7 +611,7 @@ struct MovieDetailView: View {
                     )
                     .onFocusMoveUp(active: true) { playButtonFocused = true }
                     .onChange(of: focusedCastID) { _, newID in
-                        aimFirstCastEntry(at: newID, in: cast)
+                        aimFirstCastEntry(at: newID, first: cast.first?.id)
                     }
                 }
 
@@ -477,29 +620,7 @@ struct MovieDetailView: View {
                         .onFocusMoveUp(active: !hasCast) { playButtonFocused = true }
                 }
 
-                if !vm.similarItems.isEmpty {
-                    HorizontalMediaRow(
-                        title: "detail.similar",
-                        items: vm.similarItems,
-                        imageURLProvider: { vm.posterURL(for: $0) },
-                        onItemSelected: { navigateToItem = $0 },
-                        cardStyle: .poster
-                    )
-                    .onFocusMoveUp(active: !hasCast && !vm.hasTrailersOrExtras) { playButtonFocused = true }
-                }
-
-                // Same split the search screen teaches: what the server has on top, what it would have
-                // to fetch below, under the header the catalog already uses.
-                if !vm.catalogSimilar.isEmpty {
-                    SeerrHorizontalMediaRow(
-                        title: "search.section.catalog",
-                        items: vm.catalogSimilar,
-                        onItemSelected: { navigateToSeerrRequest = $0 }
-                    )
-                    .onFocusMoveUp(active: !hasCast && !vm.hasTrailersOrExtras && vm.similarItems.isEmpty) {
-                        playButtonFocused = true
-                    }
-                }
+                jellyfinSimilarRows(vm: vm, isFirst: !hasCast && !vm.hasTrailersOrExtras)
 
                 // Sodalite#146, after Infuse: one non-focusable line closing the page with what the
                 // file actually is. The tech strip that used to carry these facts is gone; this is
@@ -845,6 +966,9 @@ struct MovieDetailView: View {
             }
 
             if vm.item.type != .episode {
+                WatchlistButton(
+                    title: appState.cacheIdentity.flatMap { WatchlistTitle(vm.item, serverID: $0.serverID) },
+                    focus: $focusedAction)
                 GlassActionButton(
                     title: vm.isFavorite ? "detail.unfavorite" : "detail.favorite",
                     systemImage: vm.isFavorite ? "heart.fill" : "heart",
@@ -877,13 +1001,15 @@ struct MovieDetailView: View {
             .focused($focusedAction, equals: .watched)
 
             // Sodalite#48: the viewer's own score, Jellyfin's UserData.Rating, so Scrob and the like see it.
-            GlassActionButton(
-                title: vm.rating == nil ? "detail.rate" : "detail.rating",
-                systemImage: vm.rating == nil ? "star" : "star.fill",
-                subtitle: vm.rating.map(RatingPickerSheet.label),
-                action: { ratingPrompt = RatingPrompt(itemID: vm.item.id) }
-            )
-            .focused($focusedAction, equals: .rating)
+            if DetailAction.showsExtrasOnTitles {
+                GlassActionButton(
+                    title: vm.rating == nil ? "detail.rate" : "detail.rating",
+                    systemImage: vm.rating == nil ? "star" : "star.fill",
+                    subtitle: vm.rating.map(RatingPickerSheet.label),
+                    action: { ratingPrompt = RatingPrompt(itemID: vm.item.id) }
+                )
+                .focused($focusedAction, equals: .rating)
+            }
 
             if vm.item.type == .movie, dependencies.trakt.isConnected {
                 TraktWatchlistButton(item: vm.item)
@@ -894,24 +1020,45 @@ struct MovieDetailView: View {
             DownloadActionButton(item: vm.item, sourceID: versionSelection.preferredSourceID(for: vm.item), target: $downloadTarget)
             #endif
 
-            // Last of the informational controls, and the page's only route to the full synopsis
-            // and the technical detail (Sodalite#146).
-            GlassActionButton(
-                title: isSynopsisVeiled(vm: vm) ? "spoiler.reveal" : "detail.moreDetails",
-                systemImage: isSynopsisVeiled(vm: vm) ? "eye.circle" : "info.circle",
-                action: {
-                    // One label, one meaning at a time. While the synopsis is veiled this is what
-                    // lifts it, which is the job the focusable box below the fold used to do; the
-                    // reader would otherwise be a way around the spoiler rule (Sodalite#50).
-                    //
-                    // `eye.circle`, not `eye`: the series row already carries a plain `eye` for the
-                    // per-SERIES rule, and two identical glyphs in one row would be a one-off reveal
-                    // and a standing setting wearing the same face. Circular, so it reads as this
-                    // button in another state rather than as a different control.
-                    openMoreDetails(vm: vm)
+            // Last of the informational controls. The route to the full synopsis and the technical detail
+            // (Sodalite#146), which on Apple TV the story above the buttons opens too.
+            if DetailAction.showsExtrasOnTitles {
+                GlassActionButton(
+                    title: isSynopsisVeiled(vm: vm) ? "spoiler.reveal" : "detail.moreDetails",
+                    systemImage: isSynopsisVeiled(vm: vm) ? "eye.circle" : "info.circle",
+                    action: {
+                        // One label, one meaning at a time. While the synopsis is veiled this is what
+                        // lifts it, which is the job the focusable box below the fold used to do; the
+                        // reader would otherwise be a way around the spoiler rule (Sodalite#50).
+                        //
+                        // `eye.circle`, not `eye`: the series row already carries a plain `eye` for the
+                        // per-SERIES rule, and two identical glyphs in one row would be a one-off reveal
+                        // and a standing setting wearing the same face. Circular, so it reads as this
+                        // button in another state rather than as a different control.
+                        openMoreDetails(vm: vm)
+                    }
+                )
+                .focused($focusedAction, equals: .moreDetails)
+            }
+
+            #if os(tvOS)
+            if ArtworkDesk.isOffered(for: vm.item, dependencies) {
+                GlassActionButton(title: "artwork.change", systemImage: "photo") {
+                    ArtworkDesk.open(vm.item, dependencies) {
+                        // The system puts the focus on Play once the page is gone.
+                        Task {
+                            try? await Task.sleep(for: .milliseconds(60))
+                            focusedAction = .artwork
+                        }
+                    }
                 }
-            )
-            .focused($focusedAction, equals: .moreDetails)
+                .focused($focusedAction, equals: .artwork)
+                .onReceive(NotificationCenter.default.publisher(for: .artworkDidChange)) { note in
+                    guard note.object as? String == vm.item.id else { return }
+                    Task { await vm.refreshArtwork() }
+                }
+            }
+            #endif
 
             // Episodes only reach here via DetailRouterView's no-parent-series fallback; per-episode deletion isn't supported (delete lives on series detail, matching SeriesDetailView's !isShowingEpisode guard).
             if canDelete(vm.item) && vm.item.type != .episode {
@@ -979,10 +1126,10 @@ struct MovieDetailView: View {
     /// Only the first entry is corrected. Redirecting every entry would also undo the row's own
     /// memory, so coming back up out of Related would lose the card the viewer was on, which is not
     /// what anyone asked for and not what tvOS does anywhere else.
-    private func aimFirstCastEntry(at newID: String?, in cast: [CastMember]) {
+    private func aimFirstCastEntry(at newID: String?, first: String?) {
         guard let newID, !castEntryAimed else { return }
         castEntryAimed = true
-        guard let first = cast.first?.id, newID != first else { return }
+        guard let first, newID != first else { return }
         // A @FocusState write made synchronously inside its own onChange is dropped on tvOS; a hop
         // through the main queue is honoured (the season bar carries the same note).
         DispatchQueue.main.async { focusedCastID = first }

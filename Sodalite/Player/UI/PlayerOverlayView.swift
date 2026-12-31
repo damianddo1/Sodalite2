@@ -13,6 +13,10 @@ struct PlayerOverlayView: View {
     let onDismiss: () -> Void
     /// Literal player tint (the host's `.tint(...)` value) passed explicitly because the subtitle-search overlay needs a concrete `Color` for focused-row fills, not just the environment tint.
     let tintColor: Color
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    #if os(tvOS)
+    @Environment(\.dependencies) private var dependencies
+    #endif
 
     var body: some View {
         ZStack {
@@ -49,6 +53,7 @@ struct PlayerOverlayView: View {
             }
             #else
             SubtitleLayer(viewModel: viewModel)
+                .opacity(viewModel.isNextUpVisible ? 0 : 1)
             #endif
 
             #if os(iOS)
@@ -74,7 +79,7 @@ struct PlayerOverlayView: View {
                 FoldRegion(rect: fold.videoArea) {
                     ZStack {
                         viewModel.spinnerKeepsPicture ? Color.Theme.scrim : Color.black
-                        ProgressView().tint(tintColor)
+                        NexusLoader(.player).tint(tintColor)
                     }
                 }
                 .transition(.opacity)
@@ -84,7 +89,7 @@ struct PlayerOverlayView: View {
                 // Inner ZStack + whole-stack ignoresSafeArea so the spinner shares the backdrop's coord space; centering on Color.black's layout bounds (which respect safe-area) drifted the spinner top-half when an outgoing next-episode card shifted the parent's insets.
                 ZStack {
                     viewModel.spinnerKeepsPicture ? Color.Theme.scrim : Color.black
-                    ProgressView()
+                    NexusLoader(.player)
                         // ProgressView doesn't reliably inherit the overlay's `.tint(...)` on tvOS (falls back to white); set it explicitly.
                         .tint(tintColor)
                 }
@@ -167,6 +172,10 @@ struct PlayerOverlayView: View {
 
             #if os(tvOS)
             tvOSControlScrims
+            if !viewModel.isLiveSession {
+                Filmstrip(viewModel: viewModel)
+                PlayerBarScope { SkipMarkView(mark: viewModel.skipMark) }
+            }
             #endif
 
             #if os(tvOS)
@@ -180,7 +189,7 @@ struct PlayerOverlayView: View {
                 }
             }
             .animation(controlsOverlayVisible
-                       ? .easeInOut(duration: 0.3)
+                       ? (viewModel.isQuietTransport ? .easeOut(duration: 0.15) : .easeInOut(duration: 0.3))
                        : .linear(duration: ControlScrimLayer.fadeOutDuration),
                        value: controlsOverlayVisible)
             #else
@@ -192,6 +201,10 @@ struct PlayerOverlayView: View {
                 // iOS swipe hints live INSIDE controlsOverlay's absolute-geometry wrapper (Sodalite#15 portrait clip).
                 controlsOverlay
             }
+            #endif
+
+            #if os(tvOS)
+            pauseMark
             #endif
 
             // Stats-for-nerds panel mounted above the controls overlay so it stays readable when the transport's auto-hide fires.
@@ -212,7 +225,12 @@ struct PlayerOverlayView: View {
                 )
             }
 
+            #if os(tvOS)
             topRightInfoColumn
+                .opacity(viewModel.isNextUpVisible ? 0 : 1)
+            #else
+            topRightInfoColumn
+            #endif
 
             #if os(tvOS)
             liveZapBannerLayer
@@ -226,14 +244,21 @@ struct PlayerOverlayView: View {
                 segmentSkipOverlay(label: skipSegment.kind.buttonLabel)
             }
 
-            // Floating next-episode prompt. On tvOS it follows the skip pill exactly: hidden once the
-            // transport opens, where the same action is a focusable TransportBar button instead
-            // (Sodalite#103). Touch has no focus handover, so it stays and lifts clear of the controls.
-            if viewModel.showNextEpisodeOverlay,
-               let next = viewModel.nextEpisode,
-               showsFloatingNextEpisodePrompt {
+            // The next episode. On tvOS its own screen, with the running one small in a corner; touch
+            // has a floating prompt that lifts clear of the controls.
+            #if os(tvOS)
+            if viewModel.isNextUpVisible, let next = viewModel.nextEpisode {
+                PlayerBarScope { nextUp(next) }
+                    .transition(.asymmetric(
+                        insertion: .opacity.combined(with: .offset(y: reduceMotion ? 0 : 30))
+                            .animation(.easeOut(duration: 0.4).delay(0.25)),
+                        removal: .opacity.animation(.easeOut(duration: 0.15))))
+            }
+            #else
+            if viewModel.showNextEpisodeOverlay, let next = viewModel.nextEpisode {
                 nextEpisodeOverlay(next)
             }
+            #endif
 
             #if os(iOS)
             // Transient brightness/volume/skip HUD, centered above the controls (kept mounted so the
@@ -275,9 +300,21 @@ struct PlayerOverlayView: View {
             }
             #endif
         }
+        #if os(tvOS)
+        // The bar's glow, read ahead of time and off the main thread.
+        .task(id: nextUpArtID) { await prepareNextUp() }
+        .task(id: viewModel.item.id) {
+            viewModel.artworkLight = .neutral
+            guard !viewModel.isLiveSession, let url = episodeThumbnailURL(for: viewModel.item),
+                  let picture = await CardArtwork.load([url], auth: ImageAuth.snapshot(dependencies.sessionRegistry))
+            else { return }
+            let light = await ArtworkLight.reading(picture)
+            if !Task.isCancelled { viewModel.artworkLight = light }
+        }
+        #endif
         .animation(.easeInOut(duration: 0.3), value: viewModel.isLoading)
         .animation(.easeInOut(duration: 0.3), value: viewModel.showsConnectionNotice)
-        .animation(.easeInOut(duration: 0.3), value: viewModel.showControls)
+        .animation(viewModel.isQuietTransport ? .easeOut(duration: 0.15) : .easeInOut(duration: 0.3), value: viewModel.showControls)
         .animation(.easeInOut(duration: 0.3), value: viewModel.showNextEpisodeOverlay)
         .animation(.easeInOut(duration: 0.25), value: viewModel.activeSkipSegment)
         .animation(.easeInOut(duration: 0.25), value: viewModel.showStatsOverlay)
@@ -434,16 +471,61 @@ struct PlayerOverlayView: View {
         #endif
     }
 
-    /// Whether the floating prompt draws at all. tvOS hands it to TransportBar while the transport
-    /// is open, because that is where Select goes: with controls up, `PlayerHostController` routes
-    /// the press to the focused control, so a floating pill there would promise a press it cannot take.
-    private var showsFloatingNextEpisodePrompt: Bool {
-        #if os(tvOS)
-        return !viewModel.showControls
-        #else
-        return true
-        #endif
+    #if os(tvOS)
+    // MARK: - The next episode screen
+
+    /// Set about two minutes ahead, with the rest of what the next episode needs.
+    private var nextUpArtID: String? {
+        guard viewModel.isQuietTransport, viewModel.hasWarmedSuccessor || viewModel.showNextEpisodeOverlay else { return nil }
+        return viewModel.nextEpisode?.id
     }
+
+    private func prepareNextUp() async {
+        guard nextUpArtID != nil, let next = viewModel.nextEpisode else {
+            if viewModel.nextUpArt != nil { viewModel.nextUpArt = nil }
+            return
+        }
+        let art = await NextUpArt.make(itemID: next.id, pictures: nextUpPictures(next), logo: nextUpLogo(next),
+                                       auth: ImageAuth.snapshot(dependencies.sessionRegistry))
+        if !Task.isCancelled { viewModel.nextUpArt = art }
+    }
+
+    /// The episode's own picture, or the show's where there is none or it would give something away.
+    private func nextUpPictures(_ item: JellyfinItem) -> [URL] {
+        guard let base = viewModel.playbackService.baseURL else { return [] }
+        let size = "maxWidth=\(ImageWidth.fullBleed)&quality=85"
+        var urls: [URL?] = []
+        if item.type == .episode {
+            if let tag = item.imageTags?.primary, !viewModel.spoilerPolicy.isHidden(item, surface: .artwork) {
+                urls.append(URL(string: "\(base)/Items/\(item.id)/Images/Primary?tag=\(ArtworkChanges.shared.current(tag))&\(size)"))
+            }
+            if let tag = item.parentBackdropImageTags?.first, let series = item.seriesId {
+                urls.append(URL(string: "\(base)/Items/\(series)/Images/Backdrop?tag=\(ArtworkChanges.shared.current(tag))&\(size)"))
+            }
+        } else if let tag = item.backdropImageTags?.first {
+            urls.append(URL(string: "\(base)/Items/\(item.id)/Images/Backdrop?tag=\(ArtworkChanges.shared.current(tag))&\(size)"))
+        }
+        return urls.compactMap(\.self)
+    }
+
+    private func nextUpLogo(_ item: JellyfinItem) -> URL? {
+        guard dependencies.appearancePreferences.showContentLogos, let base = viewModel.playbackService.baseURL else { return nil }
+        let id = item.seriesId ?? item.id
+        let tag = ArtworkChanges.shared.tag(nil, itemID: id, type: .logo).map { "&tag=\($0)" } ?? ""
+        return URL(string: "\(base)/Items/\(id)/Images/Logo?maxWidth=1240&maxHeight=380&quality=90\(tag)")
+    }
+
+    private func nextUp(_ item: JellyfinItem) -> some View {
+        let counts = viewModel.preferences.autoplayNextEpisode && viewModel.preferences.autoplayCountdown
+        return NextUpView(
+            lines: NextUpLines(item: item, spoilerPolicy: viewModel.spoilerPolicy),
+            label: nextEpisodeLabel(for: item),
+            logo: viewModel.nextUpArt?.itemID == item.id ? viewModel.nextUpArt?.logo : nil,
+            run: viewModel.nextEpisodeRun,
+            secondsLeft: viewModel.nextEpisodeRun == nil ? nil : max(1, viewModel.nextEpisodeCountdown),
+            isSolid: !counts)
+    }
+    #endif
 
     private func nextEpisodeOverlay(_ episode: JellyfinItem) -> some View {
         // Absolute scene-screen `.position(x:,y:)` instead of frame/alignment anchors: at end-of-playback playNextEpisode tears down AVKit chrome, collapsing the SwiftUI parent's frame for ~100 ms, so any alignment-based anchor recomputes against the shrunken parent and drifts the prompt mid-screen. Scene-derived screen (not deprecated UIScreen.main); 1080p fallback is the impossible no-scene case.
@@ -529,13 +611,13 @@ struct PlayerOverlayView: View {
         guard let baseURL = viewModel.playbackService.baseURL else { return nil }
         let width = ImageWidth.thumbnail
         if let tag = item.imageTags?.primary {
-            return URL(string: "\(baseURL)/Items/\(item.id)/Images/Primary?tag=\(tag)&maxWidth=\(width)&quality=80")
+            return URL(string: "\(baseURL)/Items/\(item.id)/Images/Primary?tag=\(ArtworkChanges.shared.current(tag))&maxWidth=\(width)&quality=80")
         }
         if let tags = item.backdropImageTags, let tag = tags.first {
-            return URL(string: "\(baseURL)/Items/\(item.id)/Images/Backdrop?tag=\(tag)&maxWidth=\(width)&quality=80")
+            return URL(string: "\(baseURL)/Items/\(item.id)/Images/Backdrop?tag=\(ArtworkChanges.shared.current(tag))&maxWidth=\(width)&quality=80")
         }
         if let tags = item.parentBackdropImageTags, let tag = tags.first, let seriesId = item.seriesId {
-            return URL(string: "\(baseURL)/Items/\(seriesId)/Images/Backdrop?tag=\(tag)&maxWidth=\(width)&quality=80")
+            return URL(string: "\(baseURL)/Items/\(seriesId)/Images/Backdrop?tag=\(ArtworkChanges.shared.current(tag))&maxWidth=\(width)&quality=80")
         }
         return nil
     }
@@ -549,13 +631,13 @@ struct PlayerOverlayView: View {
         let item = viewModel.item
         let width = ImageWidth.cover
         if item.type == .episode, let seriesId = item.seriesId, let tag = item.seriesPrimaryImageTag {
-            return URL(string: "\(baseURL)/Items/\(seriesId)/Images/Primary?tag=\(tag)&maxWidth=\(width)&quality=85")
+            return URL(string: "\(baseURL)/Items/\(seriesId)/Images/Primary?tag=\(ArtworkChanges.shared.current(tag))&maxWidth=\(width)&quality=85")
         }
         if let tag = item.imageTags?.primary {
-            return URL(string: "\(baseURL)/Items/\(item.id)/Images/Primary?tag=\(tag)&maxWidth=\(width)&quality=85")
+            return URL(string: "\(baseURL)/Items/\(item.id)/Images/Primary?tag=\(ArtworkChanges.shared.current(tag))&maxWidth=\(width)&quality=85")
         }
         if let tags = item.backdropImageTags, let tag = tags.first {
-            return URL(string: "\(baseURL)/Items/\(item.id)/Images/Backdrop?tag=\(tag)&maxWidth=\(width)&quality=85")
+            return URL(string: "\(baseURL)/Items/\(item.id)/Images/Backdrop?tag=\(ArtworkChanges.shared.current(tag))&maxWidth=\(width)&quality=85")
         }
         return nil
     }
@@ -569,13 +651,13 @@ struct PlayerOverlayView: View {
         let item = viewModel.item
         let width = ImageWidth.fullBleed
         if let tags = item.backdropImageTags, let tag = tags.first {
-            return URL(string: "\(baseURL)/Items/\(item.id)/Images/Backdrop?tag=\(tag)&maxWidth=\(width)&quality=85")
+            return URL(string: "\(baseURL)/Items/\(item.id)/Images/Backdrop?tag=\(ArtworkChanges.shared.current(tag))&maxWidth=\(width)&quality=85")
         }
         if let tags = item.parentBackdropImageTags, let tag = tags.first, let seriesId = item.seriesId {
-            return URL(string: "\(baseURL)/Items/\(seriesId)/Images/Backdrop?tag=\(tag)&maxWidth=\(width)&quality=85")
+            return URL(string: "\(baseURL)/Items/\(seriesId)/Images/Backdrop?tag=\(ArtworkChanges.shared.current(tag))&maxWidth=\(width)&quality=85")
         }
         if item.type == .episode, let tag = item.imageTags?.primary {
-            return URL(string: "\(baseURL)/Items/\(item.id)/Images/Primary?tag=\(tag)&maxWidth=\(width)&quality=85")
+            return URL(string: "\(baseURL)/Items/\(item.id)/Images/Primary?tag=\(ArtworkChanges.shared.current(tag))&maxWidth=\(width)&quality=85")
         }
         return remoteViewArtworkURL
     }
@@ -736,15 +818,42 @@ struct PlayerOverlayView: View {
         .init(color: .clear, location: 1.00),
     ]
 
+    /// Under the film and episode bar: soft from just above the title down to the bottom edge.
+    static let barScrimStops: [Gradient.Stop] = [
+        .init(color: .clear, location: 0.00),
+        .init(color: .black.opacity(0.60), location: 0.58),
+        .init(color: .black.opacity(0.87), location: 1.00),
+    ]
+    static let barScrimShare: CGFloat = 0.52
+
     /// Proportional, not literal: 300 and 260 were two guesses at one intent under two safe areas.
     static func controlScrimHeight(playerHeight: CGFloat) -> CGFloat { playerHeight * 0.34 }
     static func titleScrimHeight(playerHeight: CGFloat) -> CGFloat { playerHeight * 0.22 }
 
     private var controlsOverlayVisible: Bool {
-        viewModel.showControls && !viewModel.isLoading && viewModel.errorMessage == nil && !viewModel.isInputLocked
+        #if os(tvOS)
+        if viewModel.isNextUpVisible { return false }
+        #endif
+        return viewModel.showControls && !viewModel.isLoading && viewModel.errorMessage == nil && !viewModel.isInputLocked
     }
 
     #if os(tvOS)
+    /// All a pause shows over the picture. Out of the tree, not just clear, while the title plays.
+    private var pauseMark: some View {
+        ZStack(alignment: .topLeading) {
+            Color.clear
+            if viewModel.isQuietTransport, viewModel.isHeldPaused, !viewModel.isNextUpVisible,
+               !viewModel.isSeekBrowsing, !viewModel.isLoading, viewModel.errorMessage == nil {
+                PauseMark(isDimmed: !viewModel.showControls)
+                    .transition(.opacity)
+            }
+        }
+        .ignoresSafeArea()
+        .animation(.easeInOut(duration: 0.4), value: viewModel.isHeldPaused)
+        .animation(.easeInOut(duration: 0.4), value: viewModel.showControls)
+        .allowsHitTesting(false)
+    }
+
     /// Sodalite#168: the scrims fade on their own clock, linear over 0.5 s both ways (0.7 s out was tried and felt long on device).
     ///
     /// With Match Frame Rate on, tvOS draws the interface at the content's 23.976 Hz, and the
@@ -759,7 +868,9 @@ struct PlayerOverlayView: View {
         let screen = UIApplication.shared.connectedScenes
             .lazy.compactMap { $0 as? UIWindowScene }
             .first?.screen.bounds.size ?? CGSize(width: 1920, height: 1080)
-        return ControlScrimLayer(visible: controlsOverlayVisible)
+        return ControlScrimLayer(visible: controlsOverlayVisible, isBottomOnly: !viewModel.isLiveSession)
+            // A live session and a stored title never share one view model.
+            .id(viewModel.isLiveSession)
             .frame(width: screen.width, height: screen.height)
             .position(x: screen.width / 2, y: screen.height / 2)
             .ignoresSafeArea()
@@ -774,15 +885,17 @@ struct PlayerOverlayView: View {
             .lazy.compactMap { $0 as? UIWindowScene }
             .first?.screen.bounds.size ?? CGSize(width: 1920, height: 1080)
         return ZStack {
-            // Title (top left); HDR + Speed badges live in topRightInfoColumn so the speed badge can persist after the transport hides.
-            VStack {
-                HStack(alignment: .top) {
-                    PlayerTitleOverlay(item: viewModel.item, spoilerPolicy: viewModel.spoilerPolicy)
+            // Title (top left), Live TV only: films and episodes carry theirs in the bar. HDR + Speed badges live in topRightInfoColumn so the speed badge can persist after the transport hides.
+            if viewModel.isLiveSession {
+                VStack {
+                    HStack(alignment: .top) {
+                        PlayerTitleOverlay(item: viewModel.item, spoilerPolicy: viewModel.spoilerPolicy)
+                        Spacer()
+                    }
                     Spacer()
                 }
-                Spacer()
+                .ignoresSafeArea()
             }
-            .ignoresSafeArea()
 
             VStack {
                 Spacer()
@@ -794,34 +907,13 @@ struct PlayerOverlayView: View {
                     // Clock values (progress/currentTime/remainingTime/isScrubbing/scrubTime) are read
                     // inside TransportBar from this view model, so they don't re-evaluate the parent body.
                     viewModel: viewModel,
-                    audioTracks: viewModel.displayAudioTracks,
-                    subtitleStreams: viewModel.displaySubtitleStreams,
-                    activeAudioIndex: viewModel.activeAudioIndex,
-                    activeSubtitleIndex: viewModel.activeSubtitleIndex,
-                    activeSecondarySubtitleIndex: viewModel.activeSecondarySubtitleIndex,
-                    secondarySubtitleCandidates: viewModel.secondarySubtitleCandidates,
-                    supportsSubtitleSearch: viewModel.supportsSubtitleSearch,
-                    activeSpeedIndex: viewModel.activeSpeedIndex,
-                    controlsFocus: viewModel.controlsFocus,
-                    trackDropdown: viewModel.trackDropdown,
                     skipSegmentLabel: viewModel.activeSkipSegment?.kind.buttonLabel,
-                    nextEpisodeLabel: viewModel.showNextEpisodeOverlay
-                        ? viewModel.nextEpisode.map { nextEpisodeLabel(for: $0) } : nil,
+                    nextEpisodeLabel: viewModel.nextEpisode.map { nextEpisodeLabel(for: $0) } ?? "",
                     nextEpisodeCountdownProgress: NextEpisodeCountdown.ringTarget(
                         remaining: viewModel.isCountdownActive ? viewModel.nextEpisodeCountdown : 0,
                         total: viewModel.nextEpisodeCountdownTotal),
-                    seasonEpisodes: viewModel.seasonEpisodes,
-                    activeEpisodeID: viewModel.item.id,
                     episodeImageURL: { episodeThumbnailURL(for: $0) },
-                    chapters: viewModel.chapters,
-                    durationSeconds: viewModel.player.duration,
-                    chapterThumbnail: { await viewModel.chapterThumbnail(forIndex: $0) },
-                    pictureMode: viewModel.pictureMode,
-                    controlsOrder: viewModel.transportFocusOrder,
-                    isPiPEnabled: viewModel.isPiPPossible,
-                    isStatsOverlayOpen: viewModel.showStatsOverlay,
-                    previewImage: viewModel.scrubPreview.previewImage,
-                    previewView: viewModel.scrubPreview.showsPreviewView ? viewModel.scrubPreview.previewView : nil
+                    controlsOrder: viewModel.barFocusOrder
                 )
                 }
             }
@@ -830,7 +922,7 @@ struct PlayerOverlayView: View {
         .frame(width: screen.width, height: screen.height)
         .position(x: screen.width / 2, y: screen.height / 2)
         .ignoresSafeArea()
-        .transition(.opacity)
+        .transition(viewModel.isLiveSession ? .opacity : .opacity.combined(with: .offset(y: reduceMotion ? 0 : 26)))
     }
 }
 
@@ -856,6 +948,8 @@ private extension PlayerOverlayView {
                             .font(.title3)
                             .fontWeight(.semibold)
                             .foregroundStyle(.white)
+                            // Films and episodes have no dark fade up here, so a snowy scene needs this.
+                            .shadow(color: .black.opacity(linesUpWithBar ? 0.7 : 0), radius: 6, y: 1)
                             .opacity(controlsOverlayVisible ? 1 : 0)
                             .animation(controlsOverlayVisible
                                        ? .easeInOut(duration: 0.3)
@@ -866,21 +960,26 @@ private extension PlayerOverlayView {
                         VideoFormatBadge(format: announced)
                     }
                     #endif
-                    if PlayerViewModel.speedOptions.indices.contains(viewModel.activeSpeedIndex),
+                    // A tall menu reaches this far up.
+                    if viewModel.menu == nil, PlayerViewModel.speedOptions.indices.contains(viewModel.activeSpeedIndex),
                        PlayerViewModel.speedOptions[viewModel.activeSpeedIndex] != 1.0 {
                         SpeedBadge(index: viewModel.activeSpeedIndex)
                     }
                 }
-                .padding(.horizontal, 80)
+                .padding(.horizontal, linesUpWithBar ? 90 : 80)
                 // The clock lines up with the title, which sits at 60; the badges alone keep their 68.
                 .padding(.top, showsClockSlot ? 60 : 68)
             }
             Spacer()
         }
+        .ignoresSafeArea(edges: linesUpWithBar ? .all : [])
         .animation(.easeInOut(duration: 0.2), value: viewModel.activeSpeedIndex)
         .animation(.easeInOut(duration: 0.2), value: viewModel.announcedVideoFormat)
         .allowsHitTesting(false)
     }
+
+    /// Over the film and episode bar the column ends where the bar does, level with the pause mark.
+    var linesUpWithBar: Bool { viewModel.isQuietTransport }
 
     var showsClockSlot: Bool {
         #if os(tvOS)
@@ -1003,7 +1102,8 @@ private struct SubtitleLayer: View {
                 videoSize: viewModel.videoSize,
                 pixelAspect: viewModel.videoPixelAspect,
                 pictureMode: viewModel.pictureMode,
-                role: role
+                role: role,
+                menuWidth: role == .all ? viewModel.menuClearance : 0
             )
         }
     }

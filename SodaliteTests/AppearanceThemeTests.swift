@@ -4,20 +4,17 @@ import Testing
 
 @Suite("Appearance theme")
 struct AppearanceThemeTests {
-    @Test("catalog has three free and twenty supporter accents")
+    @Test("the catalog has twenty-five accents, each in its category")
     func catalogMembership() {
-        #expect(AccentPreset.allCases.filter { $0.tier == .free }.count == 4)
-        #expect(AccentPreset.allCases.filter { $0.tier == .supporter }.count == 20)
-        #expect(Set(AccentPreset.allCases.map(\.rawValue)).count == 24)
+        #expect(Set(AccentPreset.allCases.map(\.rawValue)).count == 25)
         for preset in AccentPreset.allCases {
             #expect(preset.category.presets.contains(preset))
         }
     }
 
-    @Test("background catalog has two free and two supporter choices")
+    @Test("the background catalog has four choices, two of them moving")
     func backgroundCatalogMembership() {
-        #expect(BackgroundStyle.allCases.filter { $0.tier == .free }.count == 2)
-        #expect(BackgroundStyle.allCases.filter { $0.tier == .supporter }.count == 2)
+        #expect(BackgroundStyle.allCases.filter(\.isAnimated) == [.accentAurora, .cinemaNoir])
         #expect(BackgroundStyle.allCases.map(\.rawValue) == [
             "graphiteGlass", "oledBlack", "accentAurora", "cinemaNoir"
         ])
@@ -25,6 +22,7 @@ struct AppearanceThemeTests {
 
     @Test("legacy raw identifiers resolve to approved presets", arguments: [
         ("system", AccentPreset.systemBlue),
+        ("nexus", .nexusOrange),
         ("gold", .champagne),
         ("sunset", .apricot),
         ("rose", .blush),
@@ -107,39 +105,22 @@ struct AppearanceThemeTests {
         }
     }
 
-    @Test("entitlement fallback is independent per axis")
-    func entitlementResolution() {
-        let free = AppearanceThemeResolver.resolve(
-            storedAccent: .violet,
-            storedBackground: .oledBlack,
-            isSupporter: false
-        )
-        #expect(free.accent == .violet)
-        #expect(free.background == .oledBlack)
+    @Test("every accent and background is drawn as chosen, by everyone")
+    @MainActor
+    func nothingIsLocked() {
+        let suite = "AppearanceThemeTests.open.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let preferences = AppearancePreferences(store: defaults)
+        #expect(preferences.resolvedTheme == .default)
 
-        let premiumAccent = AppearanceThemeResolver.resolve(
-            storedAccent: .ultraviolet,
-            storedBackground: .oledBlack,
-            isSupporter: false
-        )
-        #expect(premiumAccent.accent == .systemBlue)
-        #expect(premiumAccent.background == .oledBlack)
-
-        let premiumBackground = AppearanceThemeResolver.resolve(
-            storedAccent: .orange,
-            storedBackground: .cinemaNoir,
-            isSupporter: false
-        )
-        #expect(premiumBackground.accent == .orange)
-        #expect(premiumBackground.background == .graphiteGlass)
-
-        let supporter = AppearanceThemeResolver.resolve(
-            storedAccent: .ultraviolet,
-            storedBackground: .cinemaNoir,
-            isSupporter: true
-        )
-        #expect(supporter.accent == .ultraviolet)
-        #expect(supporter.background == .cinemaNoir)
+        for accent in AccentPreset.allCases {
+            for background in BackgroundStyle.allCases {
+                preferences.accentChoice = accent
+                preferences.backgroundStyle = background
+                #expect(preferences.resolvedTheme == ResolvedAppearanceTheme(accent: accent, background: background))
+            }
+        }
     }
 
     @Test("background defaults to graphite and persists")
@@ -180,6 +161,7 @@ struct AppearanceThemeTests {
             String(localized: "appearance.category.cinematic", defaultValue: "Cinematic")
         ])
         #expect(AccentPreset.allCases.map(\.title) == [
+            String(localized: "appearance.accent.nexusOrange", defaultValue: "Nexus Orange"),
             String(localized: "appearance.accent.system", defaultValue: "System Blue"),
             String(localized: "appearance.accent.orange", defaultValue: "Orange"),
             String(localized: "appearance.accent.violet", defaultValue: "Violet"),

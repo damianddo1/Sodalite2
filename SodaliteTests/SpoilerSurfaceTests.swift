@@ -36,12 +36,27 @@ struct SpoilerSurfaceTests {
     /// paint an unblurred episode still.
     @Test("Home hands the spoiler decision to both the URL chain and the row")
     func homePassesSeriesArtwork() throws {
+        let rules = try sourceFile("Sodalite/Features/Home/HomeRowRules.swift")
+        #expect(rules.contains("func needsSpoilerSafeArtwork("))
+        // The picture and its fallback.
+        #expect(rules.components(separatedBy: "spoilerSafe: needsSpoilerSafeArtwork(").count == 3)
         let source = try sourceFile("Sodalite/Features/Home/HomeView.swift")
-        #expect(source.contains("func needsSpoilerSafeArtwork("))
-        #expect(source.contains("spoilerSafe: needsSpoilerSafeArtwork("))
-        #expect(source.contains("showsSeriesArtwork: cwImage != .still"))
+        #expect(source.contains("showsSeriesArtwork: rules.image(row.type) != .still"))
+        #expect(source.contains("rules.picture(of: $0, in: row.type)"))
         let row = try sourceFile("Sodalite/Components/HorizontalMediaRow.swift")
         #expect(row.contains("showsSeriesArtwork: showsSeriesArtwork"))
+    }
+
+    /// Apple TV draws Home's rows itself, so the veil is a line of its own there.
+    @Test("Home's own cards on Apple TV veil an episode's picture")
+    func homeCardsVeiled() throws {
+        let page = try sourceFile("Sodalite/Features/Home/HomeRowsPage.swift")
+        #expect(page.contains("let veils = rules.image(row.type) == .still"))
+        #expect(page.contains("card.isVeiled = veils && policy.isHidden(item, surface: .artwork)"))
+        #expect(page.contains("images.parentBackdropURL(for: item, maxWidth: 960)"))
+        let cell = try sourceFile("Sodalite/Features/Rows/CardCell.swift")
+        #expect(cell.contains("isVeiled ? VeiledArtwork.known("))
+        #expect(cell.contains("? await VeiledArtwork.make("))
     }
 
     @Test("the expandable text box takes an optional spoiler item and reveals first")

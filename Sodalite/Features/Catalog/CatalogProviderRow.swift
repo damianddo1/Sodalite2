@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Horizontal scroller of network/studio tiles (TMDB logo on a dark card); tap pushes a CatalogFilteredGridView. Mirrors Jellyseerr web's CompanyCard slider.
 struct CatalogProviderRow: View {
-    let titleKey: LocalizedStringKey
+    let titleKey: LocalizedStringResource
     /// A heading the user typed, shown as is instead of `titleKey`.
     var verbatimTitle: String? = nil
     let providers: [CatalogProvider]
@@ -19,8 +19,7 @@ struct CatalogProviderRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             (verbatimTitle.map { Text(verbatim: $0) } ?? Text(titleKey))
-                .font(.title3)
-                .fontWeight(.semibold)
+                .rowTitleStyle()
                 .padding(.leading, leadingInset)
                 .padding(.trailing, metrics.rowInset)
 
@@ -106,6 +105,7 @@ private struct ProviderTile: View {
                     isFocused: isFocused
                 )
             )
+            .artworkLight(ArtworkSource(backdropURL), isFocused: isFocused)
         }
     }
 

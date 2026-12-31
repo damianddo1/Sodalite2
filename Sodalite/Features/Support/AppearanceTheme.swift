@@ -1,10 +1,5 @@
 import SwiftUI
 
-enum AppearanceTier: Sendable {
-    case free
-    case supporter
-}
-
 enum AccentCategory: String, CaseIterable, Identifiable, Sendable {
     case basic
     case pastel
@@ -99,10 +94,12 @@ struct AccentPalette: Equatable, Sendable {
     let control: RGBColor
     let navigation: RGBColor
     let focus: RGBColor
+    /// The accent's own dark for what is drawn on it, where plain black would look foreign.
+    var ink: RGBColor? = nil
 
-    /// What a label or glyph drawn on a `control` fill is painted in. Derived from the fill instead
-    /// of authored per preset, so a new accent cannot ship without one.
-    var foreground: RGBColor { control.legibleForeground }
+    /// What a label or glyph drawn on a `control` fill is painted in. Derived from the fill unless
+    /// the preset names its own ink, so a new accent cannot ship without one.
+    var foreground: RGBColor { ink ?? control.legibleForeground }
 
     /// What an always-accent-filled control wears while it is NOT focused (Sodalite#112, the Now
     /// Playing Play/Pause circle). Focus then brightens the fill to `control` itself, which is the
@@ -118,6 +115,8 @@ struct AccentPalette: Equatable, Sendable {
 }
 
 enum AccentPreset: String, CaseIterable, Identifiable, Sendable {
+    /// The orange of the Nexus logo, and the default.
+    case nexusOrange = "nexus"
     case systemBlue = "system"
     case orange
     case violet
@@ -155,7 +154,7 @@ enum AccentPreset: String, CaseIterable, Identifiable, Sendable {
 
     var category: AccentCategory {
         switch self {
-        case .systemBlue, .orange, .violet, .silver: .basic
+        case .nexusOrange, .systemBlue, .orange, .violet, .silver: .basic
         case .sky, .mint, .blush, .apricot, .lavender: .pastel
         case .cobalt, .emerald, .ruby, .amber, .royalViolet: .bold
         case .cyan, .magenta, .lime, .ultraviolet, .solarOrange: .electric
@@ -163,12 +162,12 @@ enum AccentPreset: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    var tier: AppearanceTier {
-        category == .basic ? .free : .supporter
-    }
-
     var palette: AccentPalette {
         switch self {
+        case .nexusOrange: .init(
+            control: .init(hex: NexusPalette.orange), navigation: .init(hex: NexusPalette.deepOrange),
+            focus: .init(hex: NexusPalette.orange), ink: .init(hex: NexusPalette.ink)
+        )
         case .systemBlue: .init(control: .init(hex: 0x007AFF), navigation: .init(hex: 0x006ADE), focus: .init(hex: 0x007AFF))
         case .orange: .init(control: .init(hex: 0xFF9500), navigation: .init(hex: 0xA15E00), focus: .init(hex: 0xFF9500))
         case .violet: .init(control: .init(hex: 0xAF52DE), navigation: .init(hex: 0x9C49C6), focus: .init(hex: 0xAF52DE))
@@ -204,6 +203,7 @@ enum AccentPreset: String, CaseIterable, Identifiable, Sendable {
 extension AccentPreset {
     var title: String {
         switch self {
+        case .nexusOrange: String(localized: "appearance.accent.nexusOrange", defaultValue: "Nexus Orange")
         case .systemBlue: String(localized: "appearance.accent.system", defaultValue: "System Blue")
         case .orange: String(localized: "appearance.accent.orange", defaultValue: "Orange")
         case .violet: String(localized: "appearance.accent.violet", defaultValue: "Violet")
@@ -239,12 +239,8 @@ enum BackgroundStyle: String, CaseIterable, Identifiable, Sendable {
     case cinemaNoir
 
     var id: String { rawValue }
-    var tier: AppearanceTier {
-        switch self {
-        case .graphiteGlass, .oledBlack: .free
-        case .accentAurora, .cinemaNoir: .supporter
-        }
-    }
+    /// The two that move, and so preview themselves under focus.
+    var isAnimated: Bool { self == .accentAurora || self == .cinemaNoir }
 }
 
 extension BackgroundStyle {
@@ -264,23 +260,7 @@ struct ResolvedAppearanceTheme: Equatable, Sendable {
     var palette: AccentPalette { accent.palette }
 
     static let `default` = ResolvedAppearanceTheme(
-        accent: .systemBlue,
+        accent: .nexusOrange,
         background: .graphiteGlass
     )
-}
-
-enum AppearanceThemeResolver {
-    static func resolve(
-        storedAccent: AccentPreset,
-        storedBackground: BackgroundStyle,
-        isSupporter: Bool
-    ) -> ResolvedAppearanceTheme {
-        let accent = isSupporter || storedAccent.tier == .free
-            ? storedAccent
-            : .systemBlue
-        let background = isSupporter || storedBackground.tier == .free
-            ? storedBackground
-            : .graphiteGlass
-        return ResolvedAppearanceTheme(accent: accent, background: background)
-    }
 }

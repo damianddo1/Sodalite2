@@ -46,12 +46,19 @@ enum SeerrMediaStatus: Int, Codable, Sendable {
     var color: Color {
         switch self {
         case .unknown: .gray
-        case .pending: .orange
-        case .processing: .blue
-        case .partiallyAvailable: .teal
+        case .pending, .processing: Color.Theme.nexusOrange
+        case .partiallyAvailable: Color.Theme.nexusAmber
         case .available: .green
         case .deleted: .gray
         case .failed: .red
+        }
+    }
+
+    /// What is drawn on a solid `color`.
+    var labelColor: Color {
+        switch self {
+        case .pending, .processing, .partiallyAvailable: Color.Theme.nexusInk
+        case .unknown, .available, .deleted, .failed: .white
         }
     }
 }

@@ -8,11 +8,17 @@ struct FocusableCard<Content: View>: View {
     let action: () -> Void
     var highlightsOnPress = false
     var exposesButtonSemantics = false
+    /// Apple TV only: the card has no `MediaFocusRing`, which otherwise brings the lift's shadow along
+    /// as a finished picture, so the shadow has to be drawn live.
+    var castsLiveShadow = false
     @ViewBuilder let content: (_ isFocused: Bool) -> Content
 
-    @Environment(\.cardMenuWillOpen) private var cardMenuWillOpen
     @FocusState private var isFocused: Bool
+    /// For the lift, which is a distance: a wide card scales less than a poster.
+    /// Boxed: as plain state it drew every card a second time the moment a scroll brought it in.
+    @State private var measured = MeasuredSize()
     @GestureState private var isPressed = false
+    @Environment(\.holdsMenu) private var holdsMenu
 
     @ViewBuilder
     var body: some View {
@@ -26,11 +32,30 @@ struct FocusableCard<Content: View>: View {
     }
 
     private var baseCard: some View {
-        content(isHighlighted)
+        card
             .focusableSurface()
             .focused($isFocused)
-            .stableTap(isFocused: isFocused, longPressOpensMenu: opensMenuOnHold, onHold: opensMenuOnHold ? cardMenuWillOpen : nil) { action() }
-            .focusResponse(.card, isFocused: isHighlighted)
+            .stableTap(isFocused: isFocused, longPressOpensMenu: opensMenuOnHold) { action() }
+            #if os(tvOS)
+            .onGeometryChange(for: CGSize.self) { $0.size } action: { measured.size = $0 }
+            #endif
+            .focusResponse(response, isFocused: isHighlighted)
+    }
+
+    private var response: FocusResponse {
+        let lifted = FocusResponse.card.lifted(width: measured.size.width)
+        #if os(tvOS)
+        return castsLiveShadow ? lifted : lifted.flat
+        #else
+        return lifted
+        #endif
+    }
+
+    private var card: some View {
+        content(isHighlighted)
+            #if os(tvOS)
+            .environment(\.ringCastsShadow, !castsLiveShadow)
+            #endif
     }
 
     @ViewBuilder
@@ -56,7 +81,30 @@ struct FocusableCard<Content: View>: View {
         #if os(iOS)
         isFocused || (highlightsOnPress && isPressed)
         #else
-        isFocused
+        isFocused || holdsMenu
+        #endif
+    }
+}
+
+/// Read when focus changes, which redraws the card anyway.
+@MainActor private final class MeasuredSize {
+    var size: CGSize = .zero
+}
+
+extension EnvironmentValues {
+    /// Whether a `MediaFocusRing` also draws the shadow its card lifts over (Apple TV).
+    @Entry var ringCastsShadow = false
+}
+
+extension View {
+    /// The lift of a card that wears a `MediaFocusRing` but has its own button style. On Apple TV the
+    /// ring brings the shadow along as a finished picture.
+    @ViewBuilder
+    func ringedCardLift(isFocused: Bool) -> some View {
+        #if os(tvOS)
+        focusResponse(.card.flat, isFocused: isFocused).environment(\.ringCastsShadow, true)
+        #else
+        focusResponse(.card, isFocused: isFocused)
         #endif
     }
 }

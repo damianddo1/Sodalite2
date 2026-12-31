@@ -56,6 +56,17 @@ final class SeerrRequestOptions {
         return tagIDs.sorted()
     }
 
+    /// Where the pickers open: Seerr's own choice, where this server still has it.
+    var standardProfileID: Int? {
+        guard let details else { return nil }
+        return details.profiles.first { $0.id == implicit?.profileID }?.id ?? details.profiles.first?.id
+    }
+
+    var standardRootFolder: String? {
+        guard let details else { return nil }
+        return details.rootFolders.first { $0.path == implicit?.rootFolder }?.path ?? details.rootFolders.first?.path
+    }
+
     var availableTags: [SeerrTag] {
         details?.tags ?? []
     }
@@ -99,6 +110,10 @@ final class SeerrRequestDraft {
 
     private(set) var isSubmitting = false
     private(set) var didSubmit = false
+    /// Seerr's answer to the submit.
+    private(set) var sent: SeerrRequest?
+    /// What the library has or is already getting. It can be picked, but All Seasons leaves it alone.
+    private(set) var held: Set<Int> = []
     var error: String?
 
     /// One-shot, so reopening the sheet does not wipe a selection the user has since adjusted.
@@ -128,8 +143,8 @@ final class SeerrRequestDraft {
     }
 
     var allSeasonsSelected: Bool {
-        guard !seasons.isEmpty else { return false }
-        return seasons.allSatisfy { selectedSeasons.contains($0.seasonNumber) }
+        let wanted = allSeasons
+        return !wanted.isEmpty && wanted.isSubset(of: selectedSeasons)
     }
 
     func isSelected(_ seasonNumber: Int) -> Bool {
@@ -144,8 +159,14 @@ final class SeerrRequestDraft {
         }
     }
 
+    /// Every season that is not there yet, or simply every one where there is none missing.
+    private var allSeasons: Set<Int> {
+        let all = Set(seasons.map(\.seasonNumber)), missing = all.subtracting(held)
+        return missing.isEmpty ? all : missing
+    }
+
     func selectAll() {
-        selectedSeasons = Set(seasons.map(\.seasonNumber))
+        selectedSeasons = allSeasons
     }
 
     func clearSelection() {
@@ -158,6 +179,7 @@ final class SeerrRequestDraft {
     /// still names the count, so a wide selection is never silent.
     func seed(seasons: [SeerrSeason], status: (Int) -> SeerrMediaStatus?) {
         self.seasons = seasons
+        held = Set(seasons.map(\.seasonNumber).filter { !Self.isWorthRequesting(status($0)) })
         guard !didSeed else { return }
         didSeed = true
         selectedSeasons = Set(
@@ -188,7 +210,7 @@ final class SeerrRequestDraft {
         error = nil
         defer { isSubmitting = false }
         do {
-            _ = try await service.createRequest(
+            sent = try await service.createRequest(
                 mediaType: mediaType,
                 tmdbID: tmdbID,
                 seasons: seasonsPayload,
@@ -201,7 +223,7 @@ final class SeerrRequestDraft {
             didSubmit = true
             return true
         } catch {
-            self.error = ErrorText.user(for: error)
+            self.error = RequestFailure.text(for: error)
             return false
         }
     }

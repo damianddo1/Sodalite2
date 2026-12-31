@@ -64,10 +64,12 @@ struct CatalogFilteredGridView: View {
                         // stableKey not id: TMDB ids collide across movie/tv and streaming-service grids concatenate both result sets.
                         ForEach(items, id: \.stableKey) { media in
                             FocusableCard(
+                                opensMenuOnHold: RequestMenu.isOffered(for: RequestTitle(media)),
                                 action: { selectedMedia = media }
                             ) { focused in
                                 SeerrMediaCard(media: media, isFocused: focused)
                             }
+                            .requestContextMenu(for: RequestTitle(media)) { selectedMedia = media }
                             .onAppear {
                                 if shouldPaginate(after: media) {
                                     Task { await loadMore() }
@@ -81,7 +83,7 @@ struct CatalogFilteredGridView: View {
                     if isLoadingMore && !items.isEmpty {
                         HStack {
                             Spacer()
-                            ProgressView()
+                            NexusLoader(.inline)
                             Spacer()
                         }
                         .padding(.vertical, 24)
@@ -247,7 +249,7 @@ struct CatalogFilteredGridView: View {
     /// Loading state with an invisible focusable button so a Menu press during the initial fetch pops back instead of quitting the app.
     private var loadingState: some View {
         VStack(spacing: 16) {
-            ProgressView()
+            NexusLoader(.page)
             Button("") { dismiss() }
                 .opacity(0)
         }

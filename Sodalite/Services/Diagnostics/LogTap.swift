@@ -37,7 +37,7 @@ final class LogTap: ObservableObject {
         let info = Bundle.main.infoDictionary
         let version = info?["CFBundleShortVersionString"] as? String ?? "?"
         let build = info?["CFBundleVersion"] as? String ?? "?"
-        return "Sodalite \(version) (\(build)) | AetherEngine \(AetherEngine.version)"
+        return "Nexus \(version) (\(build)) | AetherEngine \(AetherEngine.version)"
             + " | \(ProcessInfo.processInfo.operatingSystemVersionString)"
     }
 

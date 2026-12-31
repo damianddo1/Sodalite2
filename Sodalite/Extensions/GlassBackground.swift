@@ -13,6 +13,10 @@ struct GraphiteGlassBackground: View {
                 )
             }
             .ignoresSafeArea()
+        #elseif os(tvOS)
+        // What the material below makes of its one plain base, measured. The material itself is a live
+        // blur of the whole 4K screen, worked out again for every frame that something moves over it.
+        Color(white: 19 / 255).ignoresSafeArea()
         #else
         // Graphite is the only theme that is not opaque on its own, so its tone used to come from
         // whatever each surface happened to leave behind it: the system backdrop on the tab shell,

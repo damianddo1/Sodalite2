@@ -18,6 +18,9 @@ struct SeriesDetailView: View {
     @State private var navigateToItem: JellyfinItem?
     @State private var navigateToPerson: PersonRoute?
     @State private var navigateToSeerrRequest: SeerrMedia?
+    #if os(tvOS)
+    @State private var seasonRequest: TitleRequest?
+    #endif
     @State private var backdropURL: URL?
     @State private var tallBackdropURL: URL?
     @State private var showPlayer = false
@@ -136,12 +139,14 @@ struct SeriesDetailView: View {
     /// The card the last player return aimed focus at, so an advance that lands after it knows the
     /// viewer came back through the row and not through Play.
     @State private var returnFocusEpisodeID: String?
-    /// Bridge episode→season synopsis. Plain @State for the same reason as pendingEpisodeFocus: the box owns its own @FocusState and defers the write itself.
-    @State private var pendingSeasonOverviewFocus = false
     /// Which card the episode row aims at, so a return from above lands there instead of scrolling the row back to the start. Fed by the way OUT of the row and by the player's in-session item switches; see EpisodeRowAim for why it is never fed on the way in.
     @State private var episodeAim = EpisodeRowAim()
     /// The episode the player session is on while it sits in front of the page. The row scrolls to it behind the modal, so the card the return restore aims at is already rendered when the player closes.
     @State private var episodeRowFollowID: String?
+    #if os(tvOS)
+    /// Seerr's schedule by season number, for the episodes that are not out yet.
+    @State private var schedules: [Int: [SeerrEpisode]] = [:]
+    #endif
     /// Which cast card holds focus, for the row's entry aim (Sodalite#146 round 2). Same rule as the
     /// movie page: the first entry lands on the first card, after that the row remembers.
     @FocusState private var focusedCastID: String?
@@ -150,6 +155,15 @@ struct SeriesDetailView: View {
     @State private var episodeRowPosition = ScrollPosition()
     /// Gates the isLoading crossfade so it stays inert during the cover's present transition (the viewModel is built lazily in onAppear, so isLoading flips while the fullScreenCover dissolves in and animating those flips reads as an ugly top-left fly-in). Same fix as MovieDetailView.
     @State private var didSettleIn = false
+    #if os(tvOS)
+    /// See `MovieDetailView`: the discovery service's part of a page that is complete without it.
+    @State private var extras = TitleExtras()
+    @State private var isDeep = false
+    /// Play has had the focus once.
+    @State private var hasOpened = false
+    @State private var light = ArtworkLight.neutral
+    @State private var navigateToDiscovery: DiscoveryEntry?
+    #endif
 
     let item: JellyfinItem
     /// Seeds the preselected episode for an episode-route open (DetailRouterView .episode) so the panel paints from snapshot and the VM lands on the right season. nil for a normal series open.
@@ -238,6 +252,7 @@ struct SeriesDetailView: View {
             // Solid black behind the spinner; backdrop held back until content is ready to crossfade over it.
             Color.black.ignoresSafeArea()
 
+            #if !os(tvOS)
             if let vm = viewModel, !vm.isLoading {
                 DetailBackdrop(
                     imageURL: backdropURL,
@@ -247,13 +262,19 @@ struct SeriesDetailView: View {
                     .ignoresSafeArea()
                     .transition(.opacity)
             }
+            #endif
 
             if let vm = viewModel, !vm.isLoading {
+                #if os(tvOS)
+                titlePage(vm: vm)
+                    .transition(.opacity)
+                #else
                 contentOverlay(vm: vm)
+                #endif
             } else {
                 // Centred spinner; gating on isLoading avoids the field-fill repaint storm (play title + subtitle + progress all change in a 300ms window) and lands the user on one finished render.
                 ZStack {
-                    ProgressView()
+                    NexusLoader(.page)
                     // Invisible focus anchor, else Menu on the loading screen propagates past the nav stack and quits the app instead of popping back.
                     Button("") { dismiss() }
                         .opacity(0)
@@ -344,9 +365,7 @@ struct SeriesDetailView: View {
         .menuPresentation(item: $ratingPrompt) { prompt in
             RatingPickerSheet(
                 rating: currentRating(for: prompt),
-                tintColor: dependencies.appearancePreferences.effectiveTint(
-                    isSupporter: dependencies.storeKitService.isSupporter
-                )
+                tintColor: dependencies.appearancePreferences.effectiveTint
             ) { value in
                 ratingPrompt = nil
                 guard let vm = viewModel else { return }
@@ -360,17 +379,13 @@ struct SeriesDetailView: View {
         .menuPresentation(item: $trackChoice) { choice in
             TrackPickerSheet(
                 choice: choice,
-                tintColor: dependencies.appearancePreferences.effectiveTint(
-                    isSupporter: dependencies.storeKitService.isSupporter
-                )
+                tintColor: dependencies.appearancePreferences.effectiveTint
             ) { trackPick = $0 }
         }
         .menuPresentation(item: $versionChoice) { choice in
             VersionPickerSheet(
                 sources: choice.sources,
-                tintColor: dependencies.appearancePreferences.effectiveTint(
-                    isSupporter: dependencies.storeKitService.isSupporter
-                ),
+                tintColor: dependencies.appearancePreferences.effectiveTint,
                 selectedID: choice.selectedID,
                 order: dependencies.playbackPreferences.versionOrder
             ) { source in
@@ -481,6 +496,12 @@ struct SeriesDetailView: View {
                 }
             }
         }
+        #if os(tvOS)
+        .navigationDestination(item: $navigateToDiscovery) { entry in
+            DiscoveryDestination(entry: entry)
+                .detailCoverPush()
+        }
+        #endif
         .navigationDestination(item: $navigateToItem) { item in
             DetailRouterView(item: item)
                 .detailCoverPush()
@@ -543,7 +564,13 @@ struct SeriesDetailView: View {
         // It also explains why the defect came and went. A push racing the first focus evaluation is
         // either redundant or a move, depending on which lands first, and that is decided by how fast
         // the detail fetch returns.
+        #if os(tvOS)
+        // Only while the page opens. Coming back to it, focus belongs where it was left.
+        .defaultFocus($focusedAction, hasOpened ? nil : .play)
+        .onChange(of: focusedAction) { _, action in if action != nil { hasOpened = true } }
+        #else
         .defaultFocus($playButtonFocused, true)
+        #endif
         .onChange(of: selectedEpisode?.id) { _, newID in
             updateBackdropURL()
             // Episode lists are slim (no MediaStreams/MediaSources, or placeholder sources on a lazy server); on opening into episode mode pull full detail and swap in (same id) so the TechInfoBox and the version button see the real files.
@@ -676,6 +703,207 @@ struct SeriesDetailView: View {
         return nil
     }
 
+    #if os(tvOS)
+    // MARK: - Apple TV page
+
+    private func titlePage(vm: DetailViewModel) -> some View {
+        let groups = credits(vm: vm)
+        let hasEpisodes = !vm.seasons.isEmpty || vm.isLoadingSeasons
+        return TitlePage(
+            backdropURL: backdropURL,
+            posterURL: vm.seriesHeroPosterURL(for: vm.item, episode: initialEpisode),
+            rest: pageRest,
+            peek: hasEpisodes ? 128 : 0,
+            onDeep: { isDeep = $0 },
+            onLight: { light = $0 }
+        ) {
+            titleHero(vm: vm, groups: groups, bottomInset: hasEpisodes ? 70 : 104)
+        } rows: {
+            ScrollViewReader { proxy in
+                VStack(alignment: .leading, spacing: 30) {
+                    titleRows(vm: vm, groups: groups, hasEpisodes: hasEpisodes)
+                }
+                .onAppear { episodeRowScrollProxy = proxy }
+            }
+        }
+        .task(id: vm.item.tmdbID) { await findMissingSeasons(of: vm.item) }
+        .loadsTitleExtras(
+            extras, key: DiscoveryKey.make(for: vm.item), isDeep: isDeep, isInPeople: focusedCastID != nil)
+    }
+
+    private func findMissingSeasons(of item: JellyfinItem) async {
+        guard appState.isSeerrConnected, let id = item.tmdbID, seasonRequest?.title.key.tmdbID != id,
+              appState.activeSeerrUser?.canRequest(.tv) == true else { return }
+        // Nothing on the first screen waits for it.
+        try? await Task.sleep(for: .milliseconds(900))
+        guard !Task.isCancelled else { return }
+        let request = TitleRequest(
+            RequestTitle(type: .tv, tmdbID: id, name: item.name, year: item.productionYear.map(String.init)),
+            dependencies, appState)
+        await request.load()
+        if request.hasLoaded { seasonRequest = request }
+    }
+
+    private var pageRest: TitlePageRest? {
+        if focusedAction != nil { return .hero }
+        if focusedSeasonID != nil || focusedEpisodeID != nil { return .episodes }
+        return focusedCastID == nil ? nil : .people
+    }
+
+    private func titleHero(vm: DetailViewModel, groups: [CreditGroup], bottomInset: CGFloat) -> some View {
+        let prefs = dependencies.appearancePreferences
+        let policy = dependencies.spoilerPolicy(userID: appState.activeUser?.id)
+        let size = isShowingEpisode
+            ? displayItem.effectiveMediaSource(id: versionSelection.preferredSourceID(for: displayItem))?.size
+                .map(TechFacts.formatFileSize)
+            : nil
+        let length = isShowingEpisode
+            ? episodeMetadataLine(vm: vm)
+            : vm.item.childCount.flatMap { $0 > 0 ? String(localized: "detail.seasonCount \($0)") : nil }
+        return TitleHero(
+            scores: .resolve(
+                discovery: extras.shownTitle?.item, title: extras.shownTitle, item: vm.item,
+                external: vm.externalRatings,
+                isWaiting: !extras.hasSettled || vm.isAwaitingExternalRatings,
+                showsCommunity: prefs.showCommunityRating, showsCritics: prefs.showCriticRating
+            ),
+            details: formatBadgePills() + [size].compactMap { $0 },
+            bottomInset: bottomInset,
+            posterURL: vm.seriesHeroPosterURL(for: vm.item, episode: initialEpisode),
+            posterIcon: "tv",
+            facts: TitleFacts.line(for: vm.item, discovery: extras.shownTitle?.item, seasons: length),
+            eyebrow: selectedEpisode.map {
+                EpisodeMetadataFormatter.label(
+                    season: $0.parentIndexNumber, episode: $0.indexNumber, title: policy.visibleTitle(of: $0))
+            },
+            story: displayOverview ?? (isShowingEpisode ? nil : extras.shownTitle?.item.overview),
+            storyItem: displayItem,
+            credits: TitleCreditLine.lines(for: groups),
+            focus: $focusedAction,
+            onStory: openMoreDetails
+        ) {
+            DetailHeroLogo(viewModel: vm)
+        } buttons: {
+            TitleButtonBar {
+                primaryActionButton(vm: vm)
+            } actions: {
+                secondaryActionButtons(vm: vm)
+                    .focusSuppressed(focusedAction == nil || focusedAction == .story)
+            }
+        }
+    }
+
+    /// Up out of the first row is sent to Play; the season tabs do that for themselves.
+    @ViewBuilder
+    private func titleRows(vm: DetailViewModel, groups: [CreditGroup], hasEpisodes: Bool) -> some View {
+        Group {
+            if !vm.seasons.isEmpty {
+                seasonSection(vm: vm)
+            } else if vm.isLoadingSeasons {
+                seasonSectionSkeleton(vm: vm)
+            }
+        }
+        .id("episodeRow")
+        .titlePageSection(.episodes)
+
+        if let season = vm.selectedSeason, !vm.selectedSeasonExtras.isEmpty {
+            seasonExtrasRow(season, vm: vm)
+                .titlePageSection(.titles("seasonExtras"))
+        }
+        if !groups.isEmpty {
+            CastCrewRow(groups: groups, light: light, focusedID: $focusedCastID) { person in
+                handlePersonTap(CastMember(person))
+            } logo: {
+                DetailHeroLogo(viewModel: vm, isSmall: true)
+            }
+            .onFocusMoveUp(active: !hasEpisodes) { playButtonFocused = true }
+        }
+        let showsExtras = !isShowingEpisode && vm.hasTrailersOrExtras
+        if showsExtras {
+            showExtrasRow(vm: vm)
+                .onFocusMoveUp(active: !hasEpisodes && groups.isEmpty) { playButtonFocused = true }
+                .titlePageSection(.titles("extras"))
+        }
+        let isFirst = !hasEpisodes && groups.isEmpty && !showsExtras
+        if let similar = extras.shownSimilar {
+            TitleSimilarRow(shelf: similar) { navigateToDiscovery = $0 }
+                .onFocusMoveUp(active: isFirst) { playButtonFocused = true }
+        } else {
+            jellyfinSimilarRows(vm: vm, isFirst: isFirst)
+        }
+    }
+
+    private func credits(vm: DetailViewModel) -> [CreditGroup] {
+        TitleCredits.groups(
+            crew: extras.shownTitle?.crew ?? [], cast: extras.shownTitle?.cast ?? [],
+            people: vm.item.people ?? [], isSeries: true
+        ) { person in
+            dependencies.jellyfinImageService.personImageURL(
+                personID: person.id, tag: person.primaryImageTag,
+                maxWidth: Int(CreditCardSize.photo.width * 2), serverID: vm.item.serverID
+            )
+        }
+    }
+    #endif
+
+    private func seasonExtrasRow(_ season: JellyfinItem, vm: DetailViewModel) -> some View {
+        TrailersAndExtrasRow(
+            localTrailers: [],
+            youTubeTrailers: [],
+            extras: vm.selectedSeasonExtras,
+            title: "detail.seasonExtras \(season.name)",
+            imageURLProvider: { dependencies.jellyfinImageService.episodeThumbnailURL(for: $0) },
+            fallbackURLProvider: { _ in vm.backdropURL(for: vm.item) },
+            onItemSelected: { playExtra($0) },
+            onYouTubeSelected: { _ in }
+        )
+        .id("seasonExtras-\(season.id)")
+    }
+
+    private func showExtrasRow(vm: DetailViewModel) -> some View {
+        TrailersAndExtrasRow(
+            localTrailers: vm.localTrailers,
+            youTubeTrailers: vm.remoteTrailers,
+            extras: vm.specialFeatures,
+            imageURLProvider: { dependencies.jellyfinImageService.episodeThumbnailURL(for: $0) },
+            fallbackURLProvider: { _ in vm.backdropURL(for: vm.item) },
+            onItemSelected: { playExtra($0) },
+            onYouTubeSelected: { trailer in
+                #if !os(tvOS)
+                youTubeTrailer = trailer
+                #endif
+            }
+        )
+    }
+
+    /// The library's own similar titles, then what the catalog would have to fetch.
+    @ViewBuilder
+    private func jellyfinSimilarRows(vm: DetailViewModel, isFirst: Bool) -> some View {
+        if !vm.similarItems.isEmpty {
+            HorizontalMediaRow(
+                title: "detail.similar",
+                items: vm.similarItems,
+                imageURLProvider: { vm.posterURL(for: $0) },
+                onItemSelected: { navigateToItem = $0 },
+                cardStyle: .poster
+            )
+            .onFocusMoveUp(active: isFirst) { playButtonFocused = true }
+            .titlePageSection(.titles("similar"))
+        }
+
+        // Same split the search screen teaches: what the server has on top, what it
+        // would have to fetch below, under the header the catalog already uses.
+        if !vm.catalogSimilar.isEmpty {
+            SeerrHorizontalMediaRow(
+                title: "search.section.catalog",
+                items: vm.catalogSimilar,
+                onItemSelected: { navigateToSeerrRequest = $0 }
+            )
+            .onFocusMoveUp(active: isFirst && vm.similarItems.isEmpty) { playButtonFocused = true }
+            .titlePageSection(.titles("catalog"))
+        }
+    }
+
     /// The whole scrolling page. Extracted from `body` because the type checker gave up on it as one
     /// expression once the overlay took another argument, which is the usual signal that a SwiftUI
     /// body has grown past what it should hold. Same shape MovieDetailView already has.
@@ -732,17 +960,7 @@ struct SeriesDetailView: View {
                     // so it follows the season bar and sits right under its episodes, apart from the
                     // show's own extras further down.
                     if let season = vm.selectedSeason, !vm.selectedSeasonExtras.isEmpty {
-                        TrailersAndExtrasRow(
-                            localTrailers: [],
-                            youTubeTrailers: [],
-                            extras: vm.selectedSeasonExtras,
-                            title: "detail.seasonExtras \(season.name)",
-                            imageURLProvider: { dependencies.jellyfinImageService.episodeThumbnailURL(for: $0) },
-                            fallbackURLProvider: { _ in vm.backdropURL(for: vm.item) },
-                            onItemSelected: { playExtra($0) },
-                            onYouTubeSelected: { _ in }
-                        )
-                        .id("seasonExtras-\(season.id)")
+                        seasonExtrasRow(season, vm: vm)
                     }
 
                     // Cast above Related (Sodalite#47): with the season/episode block over
@@ -768,7 +986,7 @@ struct SeriesDetailView: View {
                         )
                         .onFocusMoveUp(active: !seasonBlockIsFirst) { playButtonFocused = true }
                         .onChange(of: focusedCastID) { _, newID in
-                            aimFirstCastEntry(at: newID, in: cast)
+                            aimFirstCastEntry(at: newID, first: cast.first?.id)
                         }
                     }
 
@@ -776,45 +994,11 @@ struct SeriesDetailView: View {
                     // they leave with the Trailer button when an episode takes the page.
                     let showsExtras = !isShowingEpisode && vm.hasTrailersOrExtras
                     if showsExtras {
-                        TrailersAndExtrasRow(
-                            localTrailers: vm.localTrailers,
-                            youTubeTrailers: vm.remoteTrailers,
-                            extras: vm.specialFeatures,
-                            imageURLProvider: { dependencies.jellyfinImageService.episodeThumbnailURL(for: $0) },
-                            fallbackURLProvider: { _ in vm.backdropURL(for: vm.item) },
-                            onItemSelected: { playExtra($0) },
-                            onYouTubeSelected: { trailer in
-                                #if !os(tvOS)
-                                youTubeTrailer = trailer
-                                #endif
-                            }
-                        )
+                        showExtrasRow(vm: vm)
                         .onFocusMoveUp(active: !seasonBlockIsFirst && !hasCast) { playButtonFocused = true }
                     }
 
-                    if !vm.similarItems.isEmpty {
-                        HorizontalMediaRow(
-                            title: "detail.similar",
-                            items: vm.similarItems,
-                            imageURLProvider: { vm.posterURL(for: $0) },
-                            onItemSelected: { navigateToItem = $0 },
-                            cardStyle: .poster
-                        )
-                        .onFocusMoveUp(active: !seasonBlockIsFirst && !hasCast && !showsExtras) { playButtonFocused = true }
-                    }
-
-                    // Same split the search screen teaches: what the server has on top, what it
-                    // would have to fetch below, under the header the catalog already uses.
-                    if !vm.catalogSimilar.isEmpty {
-                        SeerrHorizontalMediaRow(
-                            title: "search.section.catalog",
-                            items: vm.catalogSimilar,
-                            onItemSelected: { navigateToSeerrRequest = $0 }
-                        )
-                        .onFocusMoveUp(active: !seasonBlockIsFirst && !hasCast && !showsExtras && vm.similarItems.isEmpty) {
-                            playButtonFocused = true
-                        }
-                    }
+                    jellyfinSimilarRows(vm: vm, isFirst: !seasonBlockIsFirst && !hasCast && !showsExtras)
 
                     // Sodalite#146: one non-focusable line closing the page with what the
                     // file actually is, in place of the strip that cost a third of a screen
@@ -1069,7 +1253,7 @@ struct SeriesDetailView: View {
 
     // MARK: - Spoiler rule (Sodalite#50 follow-up)
 
-    private func spoilerRuleTitle(_ rule: SpoilerSeriesRule) -> LocalizedStringKey {
+    private func spoilerRuleTitle(_ rule: SpoilerSeriesRule) -> String.LocalizationValue {
         switch rule {
         case .hidden: "detail.spoiler.rule.hidden"
         case .shown: "detail.spoiler.rule.shown"
@@ -1085,6 +1269,19 @@ struct SeriesDetailView: View {
         }
     }
 
+    #if os(tvOS)
+    /// The check stands on where the show is now.
+    private func spoilerRuleMenu(seriesID: String, title: String) -> GlassMenu {
+        let current = dependencies.spoilerSeriesRules.rule(
+            for: SpoilerPolicy.seriesKey(userID: appState.activeUser?.id ?? "", seriesID: seriesID))
+        return GlassMenu(title: title, groups: [SpoilerSeriesRule.allCases.map { rule in
+            GlassMenu.Item(String(localized: spoilerRuleTitle(rule)), symbol: spoilerRuleSymbol(rule), isChecked: rule == current) {
+                setSpoilerRule(rule, seriesID: seriesID)
+            }
+        }])
+    }
+    #endif
+
     @ViewBuilder
     private func spoilerRuleMenu(seriesID: String) -> some View {
         let key = SpoilerPolicy.seriesKey(userID: appState.activeUser?.id ?? "", seriesID: seriesID)
@@ -1095,7 +1292,7 @@ struct SeriesDetailView: View {
             } label: {
                 // Checkmark on the active rule, its own symbol otherwise: the menu has to show
                 // where the show stands, not just what can be picked.
-                Label(spoilerRuleTitle(rule), systemImage: rule == current ? "checkmark" : spoilerRuleSymbol(rule))
+                Label(String(localized: spoilerRuleTitle(rule)), systemImage: rule == current ? "checkmark" : spoilerRuleSymbol(rule))
             }
         }
     }
@@ -1196,7 +1393,7 @@ struct SeriesDetailView: View {
             // and its focus across the switch and the round trip is a press each way.
             // `tv`, not `xmark` (Sodalite#146): the glyph said "close this panel" while the
             // label said "show the series", and only one of the two is what pressing it does.
-            if isShowingEpisode || playTarget(vm: vm) != nil {
+            if isShowingEpisode || (DetailAction.showsExtrasOnTitles && playTarget(vm: vm) != nil) {
                 GlassActionButton(
                     title: isShowingEpisode ? "detail.showSeries" : "detail.showEpisode",
                     systemImage: isShowingEpisode ? "tv" : "play.tv",
@@ -1237,6 +1434,9 @@ struct SeriesDetailView: View {
             }
 
             if !isShowingEpisode {
+                WatchlistButton(
+                    title: appState.cacheIdentity.flatMap { WatchlistTitle(vm.item, serverID: $0.serverID) },
+                    focus: $focusedAction)
                 GlassActionButton(
                     title: vm.isFavorite ? "detail.unfavorite" : "detail.favorite",
                     systemImage: vm.isFavorite ? "heart.fill" : "heart",
@@ -1255,7 +1455,7 @@ struct SeriesDetailView: View {
             }
 
             // Sodalite#48: Jellyfin keeps a rating per item, the series' own as well as each episode's.
-            if !isShowingEpisode {
+            if !isShowingEpisode, DetailAction.showsExtrasOnTitles {
                 GlassActionButton(
                     title: vm.rating == nil ? "detail.rate" : "detail.rating",
                     systemImage: vm.rating == nil ? "star" : "star.fill",
@@ -1283,7 +1483,11 @@ struct SeriesDetailView: View {
                     action: { setSpoilerRule(hidesNow ? .shown : .hidden, seriesID: seriesID) }
                 )
                 .focused($focusedAction, equals: .spoiler)
+                #if os(tvOS)
+                .holdMenu { spoilerRuleMenu(seriesID: seriesID, title: vm.item.name) }
+                #else
                 .contextMenu { spoilerRuleMenu(seriesID: seriesID) }
+                #endif
             }
 
             // Deliberately selectedEpisode, not playTarget: playTarget also resolves to an episode
@@ -1311,19 +1515,30 @@ struct SeriesDetailView: View {
                 )
                 .focused($focusedAction, equals: .watched)
 
-                GlassActionButton(
-                    title: vm.rating(of: ep) == nil ? "detail.rate" : "detail.rating",
-                    systemImage: vm.rating(of: ep) == nil ? "star" : "star.fill",
-                    subtitle: vm.rating(of: ep).map(RatingPickerSheet.label),
-                    action: { ratingPrompt = RatingPrompt(itemID: ep.id) }
-                )
-                .focused($focusedAction, equals: .rating)
+                if DetailAction.showsExtrasOnTitles {
+                    GlassActionButton(
+                        title: vm.rating(of: ep) == nil ? "detail.rate" : "detail.rating",
+                        systemImage: vm.rating(of: ep) == nil ? "star" : "star.fill",
+                        subtitle: vm.rating(of: ep).map(RatingPickerSheet.label),
+                        action: { ratingPrompt = RatingPrompt(itemID: ep.id) }
+                    )
+                    .focused($focusedAction, equals: .rating)
+                }
 
                 #if os(iOS)
                 DownloadActionButton(item: ep, sourceID: versionSelection.preferredSourceID(for: ep), target: $downloadTarget)
                 #endif
             }
 
+            #if os(tvOS)
+            // Where Seerr knows of seasons that are neither here nor on their way.
+            if !isShowingEpisode, let seasonRequest, appState.isSeerrConnected, seasonRequest.hasMissingSeasons {
+                GlassActionButton(title: "request.moreSeasons", systemImage: "tray.and.arrow.down") {
+                    RequestDesk.ask(seasonRequest, dependencies)
+                }
+                .focused($focusedAction, equals: .request)
+            }
+            #else
             if !isShowingEpisode,
                appState.isSeerrConnected,
                let tmdbID = vm.item.tmdbID,
@@ -1337,25 +1552,47 @@ struct SeriesDetailView: View {
                 )
                 .focused($focusedAction, equals: .request)
             }
+            #endif
 
-            // Last of the informational controls, and the page's only route to the full synopsis
-            // and the technical detail (Sodalite#146).
-            GlassActionButton(
-                title: isSynopsisVeiled ? "spoiler.reveal" : "detail.moreDetails",
-                systemImage: isSynopsisVeiled ? "eye.circle" : "info.circle",
-                action: {
-                    // One label, one meaning at a time. While the synopsis is veiled this is what
-                    // lifts it, which is the job the focusable box below the fold used to do; the
-                    // reader would otherwise be a way around the spoiler rule (Sodalite#50).
-                    //
-                    // `eye.circle`, not `eye`: the series row already carries a plain `eye` for the
-                    // per-SERIES rule, and two identical glyphs in one row would be a one-off reveal
-                    // and a standing setting wearing the same face. Circular, so it reads as this
-                    // button in another state rather than as a different control.
-                    openMoreDetails()
+            // Last of the informational controls. The route to the full synopsis and the technical detail
+            // (Sodalite#146), which on Apple TV the story above the buttons opens too.
+            if DetailAction.showsExtrasOnTitles {
+                GlassActionButton(
+                    title: isSynopsisVeiled ? "spoiler.reveal" : "detail.moreDetails",
+                    systemImage: isSynopsisVeiled ? "eye.circle" : "info.circle",
+                    action: {
+                        // One label, one meaning at a time. While the synopsis is veiled this is what
+                        // lifts it, which is the job the focusable box below the fold used to do; the
+                        // reader would otherwise be a way around the spoiler rule (Sodalite#50).
+                        //
+                        // `eye.circle`, not `eye`: the series row already carries a plain `eye` for the
+                        // per-SERIES rule, and two identical glyphs in one row would be a one-off reveal
+                        // and a standing setting wearing the same face. Circular, so it reads as this
+                        // button in another state rather than as a different control.
+                        openMoreDetails()
+                    }
+                )
+                .focused($focusedAction, equals: .moreDetails)
+            }
+
+            #if os(tvOS)
+            if ArtworkDesk.isOffered(for: displayItem, dependencies) && !isShowingEpisode {
+                GlassActionButton(title: "artwork.change", systemImage: "photo") {
+                    ArtworkDesk.open(displayItem, dependencies) {
+                        // The system puts the focus on Play once the page is gone.
+                        Task {
+                            try? await Task.sleep(for: .milliseconds(60))
+                            focusedAction = .artwork
+                        }
+                    }
                 }
-            )
-            .focused($focusedAction, equals: .moreDetails)
+                .focused($focusedAction, equals: .artwork)
+                .onReceive(NotificationCenter.default.publisher(for: .artworkDidChange)) { note in
+                    guard note.object as? String == vm.item.id else { return }
+                    Task { await vm.refreshArtwork() }
+                }
+            }
+            #endif
 
             // Delete last, matching MovieDetailView, so the destructive action sits furthest from Play.
             if canDelete(displayItem) && !isShowingEpisode {
@@ -1457,7 +1694,13 @@ struct SeriesDetailView: View {
     private func playTitle(vm: DetailViewModel) -> LocalizedStringKey {
         guard let target = playTarget(vm: vm) else { return "detail.play" }
         switch playState(for: target, vm: vm) {
-        case .resume: return "detail.resume"
+        case .resume:
+            #if os(tvOS)
+            let shorthand = episodeShorthand(for: target)
+            return shorthand.isEmpty ? "detail.resume" : "detail.resume.episode.named \(shorthand)"
+            #else
+            return "detail.resume"
+            #endif
         case .again: return "detail.playAgain"
         case .fresh:
             let shorthand = episodeShorthand(for: target)
@@ -1474,7 +1717,13 @@ struct SeriesDetailView: View {
 
         var parts: [String] = []
         let episodeLabel = episodeShorthand(for: target)
-        if !episodeLabel.isEmpty {
+        #if os(tvOS)
+        // The title already names the episode it resumes.
+        let isNamed = playState(for: target, vm: vm) == .resume
+        #else
+        let isNamed = false
+        #endif
+        if !episodeLabel.isEmpty, !isNamed {
             parts.append(episodeLabel)
         }
         if vm.effectiveState(of: target).positionTicks > 0,
@@ -1508,8 +1757,13 @@ struct SeriesDetailView: View {
     }
 
     private func episodeShorthand(for episode: JellyfinItem) -> String {
-        EpisodeMetadataFormatter.seasonEpisode(season: episode.parentIndexNumber,
-                                               episode: episode.indexNumber)
+        let text = EpisodeMetadataFormatter.seasonEpisode(season: episode.parentIndexNumber,
+                                                          episode: episode.indexNumber)
+        #if os(tvOS)
+        return text.replacingOccurrences(of: ", ", with: " ")
+        #else
+        return text
+        #endif
     }
 
     /// "Request in Seerr" only for series that may still grow (status "Continuing" vs "Ended"). Missing status stays permissive and shows the button.
@@ -1520,10 +1774,10 @@ struct SeriesDetailView: View {
 
     /// Where a move down into the cast row lands; see `MovieDetailView.aimFirstCastEntry` for why the
     /// geometric landing is arbitrary here and why only the first entry is corrected.
-    private func aimFirstCastEntry(at newID: String?, in cast: [CastMember]) {
+    private func aimFirstCastEntry(at newID: String?, first: String?) {
         guard let newID, !castEntryAimed else { return }
         castEntryAimed = true
-        guard let first = cast.first?.id, newID != first else { return }
+        guard let first, newID != first else { return }
         DispatchQueue.main.async { focusedCastID = first }
     }
 
@@ -1538,42 +1792,82 @@ struct SeriesDetailView: View {
 
     // MARK: - Season Section
 
-    /// The selected season's synopsis, when the library has one. The box and the focus routing read the same accessor, so an up-move can never be aimed at a box that is not on screen.
-    /// Metadata providers often copy the series plot onto a single season, and the panel above
-    /// already carries that text, so a season overview equal to the series one counts as none.
-    private func seasonOverview(vm: DetailViewModel) -> String? {
-        guard let overview = vm.selectedSeason?.overview?.trimmingCharacters(in: .whitespacesAndNewlines),
-              !overview.isEmpty,
-              overview != vm.item.overview?.trimmingCharacters(in: .whitespacesAndNewlines) else { return nil }
-        return overview
+    /// "Show Details" on an episode: the page above turns to it, and the focus goes to Play.
+    private func showDetails(of episode: JellyfinItem) {
+        withAnimation(.easeInOut(duration: 0.3)) {
+            selectedEpisode = episode
+        }
+        episodeOrigin.openedFromSeries()
+        #if os(tvOS)
+        // The menu gives the focus back to this card; flag it so the focusedEpisodeID observer bounces focus up to Play (a fixed delay lost the race against the restore). The delayed write is a fallback when focus never visibly cycles.
+        pendingPlayFocusAfterMenu = true
+        deferOnMain(by: 0.6) {
+            guard pendingPlayFocusAfterMenu else { return }
+            pendingPlayFocusAfterMenu = false
+            playButtonFocused = false
+            DispatchQueue.main.async { playButtonFocused = true }
+        }
+        #else
+        // Touch has no focus engine, so the focus bounce above (the only thing that
+        // scrolls the episode panel into view on tvOS) is inert here: the state flipped
+        // correctly but the panel sits a viewport up and the tech info far below, so the
+        // action read as a no-op. Scroll there explicitly instead. The defer rides out
+        // the context menu's dismiss morph, which otherwise fights the scroll.
+        scrollToEpisodePanel()
+        #endif
     }
 
+    #if os(tvOS)
+    private func seasonHoldMenu(_ season: JellyfinItem, vm: DetailViewModel) -> GlassMenu {
+        let isPlayed = vm.isPlayed(season)
+        return GlassMenu(title: season.name, groups: [[
+            GlassMenu.Item(
+                isPlayed ? "detail.season.markUnwatched" : "detail.season.markWatched",
+                isPlayed ? "eye.slash" : "checkmark.circle"
+            ) { Task { await vm.setSeasonPlayed(seasonID: season.id, isPlayed: !isPlayed) } },
+        ]])
+    }
+
+    private func episodeHoldMenu(_ episode: JellyfinItem, vm: DetailViewModel) -> GlassMenu {
+        let isPlayed = vm.isPlayed(episode), isFavorite = vm.isFavorite(episode)
+        // No Resume: a click on the card already resumes it (Blexbi).
+        let opens = [
+            GlassMenu.Item("detail.episode.showDetails", "info.circle") { showDetails(of: episode) },
+            GlassMenu.Item("contextMenu.playFromBeginning", "arrow.counterclockwise") {
+                requestPlay(episode, fromBeginning: true, fromPlayButton: false)
+            },
+        ]
+        var changes = [
+            GlassMenu.Item(
+                isPlayed ? "contextMenu.markUnwatched" : "contextMenu.markWatched", isPlayed ? "eye.slash" : "checkmark.circle"
+            ) { Task { await vm.setEpisodePlayed(episode, isPlayed: !isPlayed) } },
+            GlassMenu.Item(
+                isFavorite ? "contextMenu.unfavorite" : "contextMenu.favorite", isFavorite ? "heart.slash" : "heart"
+            ) { Task { await vm.setEpisodeFavorite(episode, isFavorite: !isFavorite) } },
+            GlassMenu.Item("detail.rate", vm.rating(of: episode) == nil ? "star" : "star.fill") {
+                ratingPrompt = RatingPrompt(itemID: episode.id)
+            },
+        ]
+        // Sodalite#50. For an episode without a synopsis the box is not focusable, so this is the only way
+        // to uncover its still. Sodalite#222: only a reveal by hand can be taken back.
+        if SpoilerReveal.isHidden(episode, dependencies: dependencies, appState: appState) {
+            changes.append(.init("spoiler.reveal", "eye") {
+                SpoilerReveal.reveal(episode, dependencies: dependencies, appState: appState)
+            })
+        } else if SpoilerReveal.canHide(episode, dependencies: dependencies, appState: appState) {
+            changes.append(.init("spoiler.hideAgain", "eye.slash") {
+                SpoilerReveal.hide(episode, dependencies: dependencies, appState: appState)
+            })
+        }
+        return GlassMenu(title: episode.name, groups: [opens, changes])
+    }
+    #else
     /// The long-press menu on an episode card. A function because the two platforms attach it
     /// differently: only touch gets a preview, and only because of the ring (see the call site).
     @ViewBuilder
     private func episodeContextMenu(_ episode: JellyfinItem, vm: DetailViewModel) -> some View {
         Button {
-            withAnimation(.easeInOut(duration: 0.3)) {
-                selectedEpisode = episode
-            }
-            episodeOrigin.openedFromSeries()
-            #if os(tvOS)
-            // Context menu restores focus to this card on dismiss; flag it so the focusedEpisodeID observer bounces focus up to Play (a fixed delay lost the race against the restore). The delayed write is a fallback when focus never visibly cycles.
-            pendingPlayFocusAfterMenu = true
-            deferOnMain(by: 0.6) {
-                guard pendingPlayFocusAfterMenu else { return }
-                pendingPlayFocusAfterMenu = false
-                playButtonFocused = false
-                DispatchQueue.main.async { playButtonFocused = true }
-            }
-            #else
-            // Touch has no focus engine, so the focus bounce above (the only thing that
-            // scrolls the episode panel into view on tvOS) is inert here: the state flipped
-            // correctly but the panel sits a viewport up and the tech info far below, so the
-            // action read as a no-op. Scroll there explicitly instead. The defer rides out
-            // the context menu's dismiss morph, which otherwise fights the scroll.
-            scrollToEpisodePanel()
-            #endif
+            showDetails(of: episode)
         } label: {
             Label("detail.episode.showDetails", systemImage: "info.circle")
         }
@@ -1661,6 +1955,7 @@ struct SeriesDetailView: View {
             }
         }
     }
+    #endif
 
     /// One card, built once, so the row and the long-press preview cannot drift apart.
     private func episodeCard(_ episode: JellyfinItem, vm: DetailViewModel, playTargetID: String?) -> some View {
@@ -1677,18 +1972,18 @@ struct SeriesDetailView: View {
 
     /// Where a move down into the episode row lands. Every entry path (the focus bridge, the one-shot redirect below it, the return from the player) reads this one resolver so they cannot aim at different cards.
     private func episodeEntryTarget(vm: DetailViewModel) -> String? {
-        episodeAim.target(in: vm.episodes.map(\.id), currentEpisodeID: vm.currentEpisodeID)
+        var ids = shownEpisodes(vm: vm).map(\.id)
+        #if os(tvOS)
+        ids += upcomingEpisodes(vm: vm).map(\.id)
+        #endif
+        return episodeAim.target(in: ids, currentEpisodeID: vm.currentEpisodeID)
     }
 
-    /// Up out of the episode row. It used to go straight to the season bar, which skipped the season synopsis sitting between the two (reachable downwards, unreachable upwards). Now the synopsis takes the first stop when there is one, and its own up-move carries on to the season bar.
+    /// Up out of the episode row, to the season bar.
     private func focusUpFromEpisodeRow(vm: DetailViewModel) {
-        if seasonOverview(vm: vm) != nil {
-            pendingSeasonOverviewFocus = true
-        } else {
-            // Deferred for the bridge's sake: a @FocusState write on the tick that just committed the bridge's own focus is swallowed.
-            let target = vm.selectedSeasonID
-            deferOnMain(by: 0.03) { focusedSeasonID = target }
-        }
+        // Deferred for the bridge's sake: a @FocusState write on the tick that just committed the bridge's own focus is swallowed.
+        let target = vm.selectedSeasonID
+        deferOnMain(by: 0.03) { focusedSeasonID = target }
     }
 
     private func seasonSection(vm: DetailViewModel) -> some View {
@@ -1720,10 +2015,14 @@ struct SeriesDetailView: View {
                                 // happen, and the page is a dead end until the viewer walks back to the
                                 // leftmost tab (Sodalite#146 round 2, reported on a device). On the tab
                                 // and not on the block around it: an `onMoveCommand` out there would
-                                // also catch the up-moves out of the episode row and the season
-                                // synopsis, which have their own, nearer destinations.
+                                // also catch the up-moves out of the episode row, which have their own,
+                                // nearer destination.
                                 .onFocusMoveUp(active: true) { playButtonFocused = true }
+                                #if os(tvOS)
+                                .holdMenu { seasonHoldMenu(season, vm: vm) }
+                                #else
                                 .contextMenu { seasonActions(season, vm: vm) }
+                                #endif
                             }
                         }
                         // Focus scale 1.05 needs vertical slack or the halo clips against the scroll-view edges.
@@ -1766,35 +2065,6 @@ struct SeriesDetailView: View {
                 }
             }
 
-            // Season synopsis, same box as the series overview. Jellyfin fills Season.Overview from the
-            // metadata provider, so it renders only where the library actually has one. Placed below the
-            // bar (it describes the season the tabs just selected) and above the focus bridge, so an
-            // up-swipe out of the episode row still hits the bridge first and its redirect is unchanged.
-            if let season = vm.selectedSeason, let seasonOverview = seasonOverview(vm: vm) {
-                ExpandableTextBox(
-                    text: seasonOverview,
-                    spoilerItem: season,
-                    // Carry on to the selected tab rather than whatever the geographic picker finds above.
-                    onFocusMovedUp: {
-                        let target = vm.selectedSeasonID
-                        deferOnMain(by: 0.03) { focusedSeasonID = target }
-                    },
-                    // Reading the synopsis counts as coming from above, so the next down-move crosses the bridge into the episode row instead of being bounced back up here.
-                    onFocusChanged: { focused in
-                        if focused { lastFocusedArea = .season }
-                    },
-                    focusRequest: $pendingSeasonOverviewFocus
-                )
-                .padding(.horizontal, metrics.rowInset)
-                // Starts where the first episode card would without a synopsis, below the hero's fade
-                // rather than on it: the bridge and its gap (tvOS only) plus the episode row's own padding.
-                #if os(tvOS)
-                .padding(.top, 24 + 20 + 16)
-                #else
-                .padding(.top, 16)
-                #endif
-            }
-
             // Full-width invisible focus bridge between the season bar and episode row: an up-swipe from a far-right episode lands here before tvOS's picker continues up into the overview/tech-info cards, then redirects by which row the user came from on the next cycle.
             // Height 24pt: tvOS's geographic picker weights frame size on proximity ties and skips sub-10pt focusables near larger ones (1pt missed often, 8pt flaky on fast season-tab→down). 24pt is reliable.
             // tvOS only: touch has no focus picker to redirect, so on iOS the bridge is 24pt of dead
@@ -1835,7 +2105,7 @@ struct SeriesDetailView: View {
                 ScrollViewReader { episodeProxy in
                     ScrollView(.horizontal, showsIndicators: false) {
                         LazyHStack(spacing: hSizeClass == .compact ? metrics.itemSpacing : 24) {
-                            ForEach(vm.episodes) { episode in
+                            ForEach(shownEpisodes(vm: vm)) { episode in
                                 VStack(alignment: .leading, spacing: 10) {
                                     Button {
                                         requestPlay(episode, fromBeginning: false, fromPlayButton: false)
@@ -1859,7 +2129,11 @@ struct SeriesDetailView: View {
                                     // grey platter (2026-09-14). What the snapshot cannot do is
                                     // reach outside the card's bounds, which is why the ring now
                                     // lives inside them (see EpisodeCardStroke.ringMargin).
+                                    #if os(tvOS)
+                                    .holdMenu { episodeHoldMenu(episode, vm: vm) }
+                                    #else
                                     .contextMenu { episodeContextMenu(episode, vm: vm) }
+                                    #endif
 
                                     // Per-card synopsis box; reserves a fixed three-line height even when empty so every column stays the same height.
                                     EpisodeSynopsisBox(
@@ -1869,6 +2143,20 @@ struct SeriesDetailView: View {
                                 }
                                 .id(episode.id)
                             }
+                            #if os(tvOS)
+                            ForEach(upcomingEpisodes(vm: vm)) { episode in
+                                // The same style and focus as the cards before it. The room under a card
+                                // is its neighbors' synopsis box.
+                                Button {} label: {
+                                    UpcomingEpisodeCard(episode: episode, isFocused: focusedEpisodeID == episode.id)
+                                }
+                                .buttonStyle(EpisodeCardButtonStyle())
+                                .focused($focusedEpisodeID, equals: episode.id)
+                                .onMoveCommand { if $0 == .up { focusUpFromEpisodeRow(vm: vm) } }
+                                .frame(maxHeight: .infinity, alignment: .top)
+                                .id(episode.id)
+                            }
+                            #endif
                         }
                         .padding(.horizontal, metrics.rowInset)
                         .padding(.vertical, 16)
@@ -1935,7 +2223,43 @@ struct SeriesDetailView: View {
             }
         }
         .focusSectionCompat()
+        #if os(tvOS)
+        .task(id: scheduleNeeded(vm: vm)) {
+            guard let needed = scheduleNeeded(vm: vm), let tmdbID = vm.item.tmdbID else { return }
+            let found = try? await dependencies.seerrMediaService.tvSeasonDetail(tmdbID: tmdbID, seasonNumber: needed)
+            if let found { schedules[needed] = found.episodes ?? [] }
+        }
+        #endif
     }
+
+    /// Without those Jellyfin only announces, which have cards of their own on Apple TV.
+    private func shownEpisodes(vm: DetailViewModel) -> [JellyfinItem] {
+        #if os(tvOS)
+        let now = Date.now
+        return vm.episodes.filter { !UpcomingEpisode.isAnnounced($0, now: now, calendar: .current) }
+        #else
+        return vm.episodes
+        #endif
+    }
+
+    #if os(tvOS)
+    private func seasonNumber(vm: DetailViewModel) -> Int? {
+        vm.seasons.first { $0.id == vm.selectedSeasonID }?.indexNumber
+    }
+
+    private func upcomingEpisodes(vm: DetailViewModel) -> [UpcomingEpisode] {
+        let schedule = seasonNumber(vm: vm).flatMap { schedules[$0] } ?? []
+        return UpcomingEpisode.list(library: vm.episodes, schedule: schedule, now: .now, calendar: .current)
+    }
+
+    /// The season Seerr is still to be asked about, once its episodes are here. A show that has ended has
+    /// nothing to come, and specials have no schedule worth the name.
+    private func scheduleNeeded(vm: DetailViewModel) -> Int? {
+        guard appState.isSeerrConnected, HomeUpcoming.isLookupCandidate(vm.item), !vm.episodes.isEmpty,
+              let number = seasonNumber(vm: vm), number > 0, schedules[number] == nil else { return nil }
+        return number
+    }
+    #endif
 
     /// An upright iPhone's season bar showed three tabs that filled the width exactly, so nothing said
     /// there were 27 more (Blexbi). There the bar becomes one menu naming the season on screen, with the

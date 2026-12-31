@@ -66,9 +66,7 @@ private struct GenreTile: View {
 
     private var fallbackBackground: some View {
         // LinearGradient(colors:) needs concrete Colors, so resolve the effective control-role palette here.
-        let tint = dependencies.appearancePreferences.resolvedTheme(
-            isSupporter: dependencies.storeKitService.isSupporter
-        ).palette.control.color
+        let tint = dependencies.appearancePreferences.resolvedTheme.palette.control.color
         return LinearGradient(
             colors: [tint.opacity(0.5), tint.opacity(0.2)],
             startPoint: .topLeading,

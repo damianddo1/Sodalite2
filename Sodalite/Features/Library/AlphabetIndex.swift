@@ -51,6 +51,36 @@ enum AlphabetIndex {
         }
     }
 
+    /// The letters some title starts with, from the first slot of every letter and the length of the
+    /// list: a letter whose slot is also the next one's has nothing in it.
+    static func lettersInUse(slots: [String: Int], total: Int, descending: Bool) -> Set<String> {
+        let order = railLetters(descending: descending)
+        var inUse = Set<String>()
+        for (index, letter) in order.enumerated() {
+            guard let start = slots[letter] else { continue }
+            let end = index + 1 < order.count ? slots[order[index + 1]] ?? total : total
+            if end > start { inUse.insert(letter) }
+        }
+        return inUse
+    }
+
+    /// The letter a slot falls under, where its title has not been read yet.
+    static func letter(atSlot slot: Int, in slots: [String: Int], descending: Bool) -> String? {
+        railLetters(descending: descending).last { slots[$0].map { $0 <= slot } ?? false }
+    }
+
+    /// The same for titles in memory. With more to come, nothing is known about the letters behind the
+    /// last one loaded, so they count as used.
+    static func lettersInUse(sortNames: [String], hasMore: Bool, descending: Bool) -> Set<String> {
+        var inUse = Set(sortNames.map(letter(for:)))
+        if hasMore {
+            let order = railLetters(descending: descending)
+            let last = sortNames.last.flatMap { order.firstIndex(of: letter(for: $0)) } ?? 0
+            inUse.formUnion(order[last...])
+        }
+        return inUse
+    }
+
     /// Descending puts a letter after every title at or past the NEXT letter; `{` follows `z`, and
     /// `#` (digits, symbols) sorts below `a`.
     private static func queryValue(after letter: String) -> String {
@@ -96,5 +126,23 @@ final class AlphabetJumpResolver {
         guard !Task.isCancelled, let result = try? await count(query), !Task.isCancelled else { return nil }
         cache[key] = result
         return result
+    }
+
+    /// The first slot of every letter, a few requests at a time. Nil when one of them failed. What is
+    /// learned here also makes every later jump instant.
+    func slots(base: ItemQuery, descending: Bool) async -> [String: Int]? {
+        var slots: [String: Int] = [:]
+        let letters = AlphabetIndex.letters
+        for start in stride(from: 0, to: letters.count, by: 4) {
+            let batch = letters[start..<min(letters.count, start + 4)]
+            await withTaskGroup(of: (String, Int?).self) { group in
+                for letter in batch {
+                    group.addTask { (letter, await self.slot(for: letter, base: base, descending: descending)) }
+                }
+                for await (letter, slot) in group { slots[letter] = slot }
+            }
+            guard !Task.isCancelled, batch.allSatisfy({ slots[$0] != nil }) else { return nil }
+        }
+        return slots
     }
 }

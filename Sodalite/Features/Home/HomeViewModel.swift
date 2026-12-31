@@ -24,6 +24,17 @@ final class HomeViewModel {
     /// silence, and `HomeView.blockingState`, which asks the same question one level up.
     private(set) var isShowingCachedFeed = false
     var rowConfigs: [HomeRowConfig] = []
+    /// The discovery service's rows are on Home: of its own, only Continue Watching, Next Up and what
+    /// the viewer added stay, straight from Jellyfin. The others are not fetched either.
+    var hasDiscoveryRows = false
+    var discoveryLayout = HomeDiscoveryLayout()
+    /// The rows Home draws and fetches, in order.
+    var activeConfigs: [HomeRowConfig] { activeConfigs(of: rowConfigs) }
+    private func activeConfigs(of configs: [HomeRowConfig]) -> [HomeRowConfig] {
+        configs
+            .filter { hasDiscoveryRows ? discoveryLayout.shows($0) : $0.isEnabled }
+            .sorted { $0.sortOrder < $1.sortOrder }
+    }
     /// My Media order and hidden libraries (Sodalite#85).
     var libraryLayout = LibraryLayout(entries: [])
     /// Sample backdrop per provider TMDB id from a one-shot Studios query so each provider tile shows a real library hero; nil falls back to logo-only.
@@ -69,6 +80,12 @@ final class HomeViewModel {
     var nextAiringLookup: (@Sendable (Int) async throws -> SeerrEpisode?)?
     /// Answers from `nextAiringLookup`, so a refetch of Home does not ask Seerr about every show again.
     var nextAiringCache: [Int: HomeUpcoming.CachedAiring] = [:]
+    /// `feedIdentity` for a screen that has the servers but not this model.
+    static func feedIdentity(sources: [HomeSource], active: CacheIdentity?) -> CacheIdentity? {
+        guard let active else { return nil }
+        return sources.count > 1 ? combinedIdentity(for: sources, userID: active.userID) : active
+    }
+
     /// The home feed's cache slot: the profile's own with one source, a combined one otherwise.
     var feedIdentity: CacheIdentity {
         sources.count > 1 ? Self.combinedIdentity(for: sources, userID: userID) : cacheIdentity
@@ -193,8 +210,10 @@ final class HomeViewModel {
         discoverService: SeerrDiscoverServiceProtocol? = nil,
         userID: String,
         serverID: String,
-        sources: [HomeSource]? = nil
+        sources: [HomeSource]? = nil,
+        hasDiscoveryRows: Bool = false
     ) {
+        self.hasDiscoveryRows = hasDiscoveryRows
         self.libraryService = libraryService
         self.imageService = imageService
         self.discoverService = discoverService
@@ -206,6 +225,7 @@ final class HomeViewModel {
         )]
         self.rowConfigs = HomeRowConfig.loadFromStorage(scope: ProfileKey(serverID: serverID, userID: userID).storageScope)
         self.libraryLayout = LibraryLayout.load(scope: ProfileKey(serverID: serverID, userID: userID).storageScope)
+        self.discoveryLayout = HomeDiscoveryLayout.load(scope: ProfileKey(serverID: serverID, userID: userID).storageScope)
         hydrateFeedFromCache()
         recallHero()
     }
@@ -366,12 +386,10 @@ final class HomeViewModel {
     /// not produce, and in merged mode Next Up rides inside Continue Watching (see loadRow), so its
     /// standalone row goes while its config stays enabled and the toggle still restores it.
     func plannedRows(from configs: [HomeRowConfig]) -> [RowFetch] {
-        configs
-            .filter(\.isEnabled)
-            .sorted { $0.sortOrder < $1.sortOrder }
+        activeConfigs(of: configs)
             .compactMap { config in
                 if config.type.isDiscoverProviderRow || config.type.isTraktRow { return nil }
-                if config.type == .myMedia { return nil }
+                if config.type == .myMedia || config.type == .watchlist { return nil }
                 if config.type == .libraryLatest, let id = config.libraryID,
                    libraryLayout.hidesLatestRow(libraryID: id) {
                     return nil
@@ -555,9 +573,7 @@ final class HomeViewModel {
         guard loadGeneration == myGen else { return }
         unreachableServerNames = pendingUnreachable
 
-        let enabledRows = rowConfigs
-            .filter(\.isEnabled)
-            .sorted { $0.sortOrder < $1.sortOrder }
+        let enabledRows = activeConfigs
 
         // Total-failure path: loadRow/loadTagRow swallow errors and return nil, so "all nils" looks like "server unreachable". Surface the retry overlay only on first load; on refresh keep on-screen rows so a transient CDN hiccup doesn't wipe Home.
         //
@@ -635,7 +651,8 @@ final class HomeViewModel {
         for item: JellyfinItem,
         rowType: HomeRowType,
         cwImage: AppearancePreferences.ContinueWatchingImage = .still,
-        spoilerSafe: Bool = false
+        spoilerSafe: Bool = false,
+        width: Int = ImageWidth.wideCard
     ) -> URL? {
         if rowType == .upcoming {
             if item.type == .movie {
@@ -656,28 +673,28 @@ final class HomeViewModel {
         switch cwImage {
         case .still:
             if item.type == .episode {
-                return imageService.episodeThumbnailURL(for: item)
+                return imageService.episodeThumbnailURL(for: item, maxWidth: width)
             }
-            return imageService.backdropURL(for: item, maxWidth: ImageWidth.wideCard)
-                ?? imageService.posterURL(for: item, maxWidth: ImageWidth.wideCard)
+            return imageService.backdropURL(for: item, maxWidth: width)
+                ?? imageService.posterURL(for: item, maxWidth: width)
         case .backdrop:
             if spoilerSafe {
-                return imageService.seriesArtworkURL(for: item)
+                return imageService.seriesArtworkURL(for: item, maxWidth: width)
             }
-            return imageService.backdropURL(for: item, maxWidth: ImageWidth.wideCard)
-                ?? imageService.episodeThumbnailURL(for: item)
-                ?? imageService.posterURL(for: item, maxWidth: ImageWidth.wideCard)
+            return imageService.backdropURL(for: item, maxWidth: width)
+                ?? imageService.episodeThumbnailURL(for: item, maxWidth: width)
+                ?? imageService.posterURL(for: item, maxWidth: width)
         case .thumb:
             // Series Thumb by series id (tagless); paired with fallbackImageURL so a Thumb-less show degrades.
             let seriesID = item.type == .episode ? item.seriesId : nil
             if spoilerSafe {
                 // Without a series id the item's own Thumb is the still again, so show art only.
-                guard let seriesID else { return imageService.seriesArtworkURL(for: item) }
+                guard let seriesID else { return imageService.seriesArtworkURL(for: item, maxWidth: width) }
                 return imageService.imageURL(
-                    itemID: seriesID, serverID: item.serverID, imageType: .thumb, maxWidth: ImageWidth.wideCard)
+                    itemID: seriesID, serverID: item.serverID, imageType: .thumb, maxWidth: width)
             }
             return imageService.imageURL(
-                itemID: seriesID ?? item.id, serverID: item.serverID, imageType: .thumb, maxWidth: ImageWidth.wideCard)
+                itemID: seriesID ?? item.id, serverID: item.serverID, imageType: .thumb, maxWidth: width)
         }
     }
 
@@ -685,15 +702,16 @@ final class HomeViewModel {
     func fallbackImageURL(
         for item: JellyfinItem,
         cwImage: AppearancePreferences.ContinueWatchingImage,
-        spoilerSafe: Bool = false
+        spoilerSafe: Bool = false,
+        width: Int = ImageWidth.wideCard
     ) -> URL? {
         guard cwImage == .thumb else { return nil }
         if spoilerSafe {
-            return imageService.seriesArtworkURL(for: item)
+            return imageService.seriesArtworkURL(for: item, maxWidth: width)
         }
-        return imageService.backdropURL(for: item, maxWidth: ImageWidth.wideCard)
-            ?? imageService.episodeThumbnailURL(for: item)
-            ?? imageService.posterURL(for: item, maxWidth: ImageWidth.wideCard)
+        return imageService.backdropURL(for: item, maxWidth: width)
+            ?? imageService.episodeThumbnailURL(for: item, maxWidth: width)
+            ?? imageService.posterURL(for: item, maxWidth: width)
     }
 
     /// The heading the user gave a row in Customize Home; `id` is the row's config id.
@@ -704,6 +722,7 @@ final class HomeViewModel {
     func reloadConfig() {
         rowConfigs = HomeRowConfig.loadFromStorage(scope: homeScope)
         libraryLayout = LibraryLayout.load(scope: homeScope)
+        discoveryLayout = HomeDiscoveryLayout.load(scope: homeScope)
     }
 
     /// On active-server change: clear in-memory carousels (so the old server's posters don't linger) and reset the throttle guards so precompute reruns for the new library, then reload.
@@ -734,17 +753,25 @@ final class HomeViewModel {
     }
 
     /// Returns the ordered list of all sections (media rows + tag rows + discover) in config order
-    func orderedSections() -> [HomeSection] {
-        let enabledConfigs = rowConfigs
-            .filter(\.isEnabled)
-            .sorted { $0.sortOrder < $1.sortOrder }
+    func orderedSections(watchlist: DiscoveryShelf? = nil) -> [HomeSection] {
+        activeConfigs.flatMap { sections(for: $0, watchlist: watchlist) }
+    }
 
-        return enabledConfigs.flatMap { config -> [HomeSection] in
-            if config.type.isTraktRow {
-                return traktRows.filter { $0.type == config.type }.map(HomeSection.trakt)
-            }
-            return section(for: config).map { [$0] } ?? []
+    /// The same with the discovery service's rows among them, the way the viewer arranged both.
+    func orderedSections(with shelves: [DiscoveryShelf], watchlist: DiscoveryShelf? = nil) -> [HomeSection] {
+        guard hasDiscoveryRows else { return orderedSections(watchlist: watchlist) }
+        let own = activeConfigs.map { (key: $0.id, sections: sections(for: $0, watchlist: watchlist)) }
+        let service = shelves.filter { $0.row != nil && discoveryLayout.shows(shelf: $0.id) }
+            .map { (key: HomeDiscoveryLayout.key(shelf: $0.id), sections: [HomeSection.discovery($0)]) }
+        return discoveryLayout.arrange(own + service, key: \.key).flatMap(\.sections)
+    }
+
+    private func sections(for config: HomeRowConfig, watchlist: DiscoveryShelf?) -> [HomeSection] {
+        if config.type == .watchlist { return watchlist.map { [.watchlist($0)] } ?? [] }
+        if config.type.isTraktRow {
+            return traktRows.filter { $0.type == config.type }.map(HomeSection.trakt)
         }
+        return section(for: config).map { [$0] } ?? []
     }
 
     private func section(for config: HomeRowConfig) -> HomeSection? {

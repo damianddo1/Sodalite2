@@ -55,6 +55,17 @@ struct ServerManagementView: View {
                     combineSection
                 }
 
+                if DiscoveryStore.isSupported, let active = servers.first(where: { $0.id == activeID }) {
+                    SettingsTile(
+                        icon: "sparkles",
+                        title: "settings.discovery.title",
+                        subtitle: LocalizedStringKey(discoverySubtitle(for: active))
+                    ) {
+                        DiscoveryAddressView(server: active)
+                    }
+                    .padding(.top, 24)
+                }
+
                 AddServerSettingsRow(onTap: { showAddServerFlow = true })
                     .padding(.top, 16)
             }
@@ -198,6 +209,11 @@ struct ServerManagementView: View {
         }
     }
 
+    private func discoverySubtitle(for server: JellyfinServer) -> String {
+        let entered = dependencies.discoveryStore.enteredAddress(serverID: server.id)
+        return entered.isEmpty ? String(localized: "settings.discovery.automatic") : entered
+    }
+
     private func onOffLabel(_ on: Bool) -> String {
         on ? String(localized: "common.on", defaultValue: "On")
            : String(localized: "common.off", defaultValue: "Off")
@@ -329,6 +345,17 @@ private struct ServerManagementRow: View {
         .stableTap(isFocused: focused, longPressOpensMenu: true) {
             if !isActive { onSwitch() }
         }
+        #if os(tvOS)
+        .holdMenu {
+            var opens = [GlassMenu.Item(
+                isDefault ? "multiServer.row.action.unsetDefault" : "multiServer.row.action.setDefault",
+                isDefault ? "star.slash" : "star", run: onToggleDefault)]
+            if !isActive { opens.append(.init("multiServer.row.action.switch", "arrow.left.arrow.right", run: onSwitch)) }
+            return GlassMenu(title: server.name, groups: [
+                opens, [.init("multiServer.row.action.remove", "trash", isDestructive: true, run: onRemove)],
+            ])
+        }
+        #else
         .contextMenu {
             Button {
                 onToggleDefault()
@@ -374,6 +401,7 @@ private struct ServerManagementRow: View {
                 }
             }
         }
+        #endif
     }
 
     @ViewBuilder

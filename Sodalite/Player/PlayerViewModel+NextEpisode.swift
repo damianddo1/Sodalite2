@@ -172,23 +172,9 @@ extension PlayerViewModel {
         nextEpisodeCountdown = max(1, seconds)
         nextEpisodeCountdownTotal = nextEpisodeCountdown
         isCountdownActive = true
-        nextEpisodeTimer?.cancel()
         LogTap.shared.note("[NextEp] countdown_start from=\(nextEpisodeCountdown)s nextId=\(nextEpisode?.id ?? "nil")")
-        // [weak self]: the engine outlives the VM, the countdown timer must not.
-        nextEpisodeTimer = Task { [weak self] in
-            while !Task.isCancelled {
-                guard let self, self.nextEpisodeCountdown > 0 else { break }
-                try? await Task.sleep(for: .seconds(1))
-                guard !Task.isCancelled else { return }
-                self.nextEpisodeCountdown -= 1
-            }
-            guard !Task.isCancelled, self != nil else { return }
-            LogTap.shared.note("[NextEp] countdown_fired")
-            // New task: calling playNextEpisode() directly would let a nextEpisodeTimer cancel propagate into player.load (CancellationError).
-            Task { @MainActor [weak self] in
-                await self?.advanceAfterCountdown()
-            }
-        }
+        nextEpisodeRun = NextEpisodeRun(seconds: nextEpisodeCountdown)
+        runNextEpisodeCountdown()
     }
 
     /// A countdown that ran out while the app was suspended or still asking the server what happened
@@ -219,6 +205,8 @@ extension PlayerViewModel {
         if isQueuePlayback {
             queueIndex += 1
         }
+        // The small picture must not grow back on the way out of its episode.
+        leavesNextUpForNext = isNextUpVisible
         nextEpisodeTimer?.cancel()
         nextEpisodeTimer = nil
         showNextEpisodeOverlay = false

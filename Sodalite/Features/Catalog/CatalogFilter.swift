@@ -12,6 +12,14 @@ enum CatalogFilter: Hashable, Sendable, Identifiable {
     /// TMDB watch-providers filter returning both movies and TV; preferred over `.tvNetwork` for cross-medium streamers (Disney+, Netflix, Apple TV+) so the tile doesn't hide movies behind a TV-only network filter.
     case streamingService(tmdbWatchProviderID: Int, name: String, region: String)
 
+    /// The watch-providers filter (films and shows) when the streamer has a TMDB id, and the endpoint for
+    /// shows only for broadcast networks (ABC, NBC, CBS) without one.
+    static func network(_ provider: CatalogProvider) -> CatalogFilter {
+        guard let id = provider.tmdbWatchProviderID else { return .tvNetwork(id: provider.id, name: provider.name) }
+        return .streamingService(
+            tmdbWatchProviderID: id, name: provider.name, region: Locale.current.region?.identifier ?? "US")
+    }
+
     var displayName: String {
         switch self {
         case .movieGenre(_, let name),
