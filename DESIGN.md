@@ -84,6 +84,7 @@ The approved look for Sodalite2, a fork of Sodalite for Apple TV. It was worked 
 - When bright artwork passes behind a bar, darken the glass slightly (about 40% black) so text stays readable.
 - Content scrolls **under** the bars, with a soft dark fade at the top of the screen.
 - Do not stack glass on glass.
+- Where a piece lies on a page's own quiet ground and nothing passes behind it (Settings tiles, page tiles, the top bar at the top of a page), paint the glass (`appGlass(isDrawn: true)`). Each live piece makes the graphics chip read the screen behind it again on every frame.
 
 ## Top bar
 
@@ -92,6 +93,15 @@ The approved look for Sodalite2, a fork of Sodalite for Apple TV. It was worked 
 - The droplet slides between tabs over about 0.46 s with a slight stretch.
 - Clock and profile picture at the top right, without a container.
 - The app already has a top bar style: `App/TopBar/TopBarShell.swift`, `TopBarItem.swift` and `TopBarMetrics.swift`. Build on it.
+
+- The droplet is moved by the system's animator. The page follows once it has settled: a still of the old page dissolves over the finished new one (`PageDissolve`). Never fade through the ground, it reads as a black flash.
+
+## Menus
+
+- One menu for everything that opens beside something: `GlassMenu`. Holding a card or a row opens it beside the card, a button's list opens under the button.
+- Groups in this order: opens, the viewer's own marks, changes for everyone on the server, removals in red.
+- Short lists and menus go around: a new press past the last entry lands on the first. A held press stops at the end.
+- The page behind stands still while a menu is open.
 
 ## Background
 
