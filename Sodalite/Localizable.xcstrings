@@ -76309,6 +76309,138 @@
         }
       }
     },
+    "changelog.nexus_1_0_0.devices.body" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Every page has a layout of its own for iPhone and for iPad, down to small windows. A film can play on in a small window while you browse."
+          }
+        }
+      }
+    },
+    "changelog.nexus_1_0_0.devices.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "At Home on iPhone and iPad"
+          }
+        }
+      }
+    },
+    "changelog.nexus_1_0_0.jumps.body" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skipping several times no longer leaves the picture stuck or out of step with the sound."
+          }
+        }
+      }
+    },
+    "changelog.nexus_1_0_0.jumps.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skipping in a Film"
+          }
+        }
+      }
+    },
+    "changelog.nexus_1_0_0.look.body" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Home, Discover, Search, title pages and Settings are rebuilt around the artwork of what you watch."
+          }
+        }
+      }
+    },
+    "changelog.nexus_1_0_0.look.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A New Look"
+          }
+        }
+      }
+    },
+    "changelog.nexus_1_0_0.player.body" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New controls, quicker skipping, and a brightness and a volume bar on iPhone and iPad."
+          }
+        }
+      }
+    },
+    "changelog.nexus_1_0_0.player.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A Calmer Player"
+          }
+        }
+      }
+    },
+    "changelog.nexus_1_0_0.upcoming.body" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A show lists the episodes that are still to come, with their dates."
+          }
+        }
+      }
+    },
+    "changelog.nexus_1_0_0.upcoming.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Upcoming Episodes"
+          }
+        }
+      }
+    },
+    "changelog.nexus_1_0_0.watchlist.body" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keep movies and shows for later, and see where they can be watched. It needs the optional discovery service."
+          }
+        }
+      }
+    },
+    "changelog.nexus_1_0_0.watchlist.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Watchlist"
+          }
+        }
+      }
+    },
     "cloudSync.discovery.failed" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -243783,6 +243915,39 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "播放器控制項"
+          }
+        }
+      }
+    },
+    "settings.privacy.scan" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scan the code with your phone, or open this address:"
+          }
+        }
+      }
+    },
+    "settings.privacy.subtitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "What Nexus keeps on this device, and what it sends where"
+          }
+        }
+      }
+    },
+    "settings.privacy.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Privacy Policy"
           }
         }
       }

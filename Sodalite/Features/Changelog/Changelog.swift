@@ -4,6 +4,47 @@ import Foundation
 /// WhatsNewView fires once on first launch after an update that has notes here; group highlights by kind (.new / .improve / .fix).
 enum Changelog {
     static let entries: [ChangelogEntry] = [
+        // MARK: Nexus 1.0.0
+        ChangelogEntry(
+            version: "1.0.0",
+            highlights: [
+                ChangelogHighlight(
+                    .new,
+                    "changelog.nexus_1_0_0.look.title",
+                    "changelog.nexus_1_0_0.look.body",
+                    icon: "paintpalette"
+                ),
+                ChangelogHighlight(
+                    .new,
+                    "changelog.nexus_1_0_0.devices.title",
+                    "changelog.nexus_1_0_0.devices.body",
+                    icon: "ipad.and.iphone"
+                ),
+                ChangelogHighlight(
+                    .new,
+                    "changelog.nexus_1_0_0.watchlist.title",
+                    "changelog.nexus_1_0_0.watchlist.body",
+                    icon: "bookmark"
+                ),
+                ChangelogHighlight(
+                    .new,
+                    "changelog.nexus_1_0_0.upcoming.title",
+                    "changelog.nexus_1_0_0.upcoming.body",
+                    icon: "calendar"
+                ),
+                ChangelogHighlight(
+                    .improve,
+                    "changelog.nexus_1_0_0.player.title",
+                    "changelog.nexus_1_0_0.player.body",
+                    icon: "play.circle"
+                ),
+                ChangelogHighlight(
+                    .fix,
+                    "changelog.nexus_1_0_0.jumps.title",
+                    "changelog.nexus_1_0_0.jumps.body"
+                ),
+            ]
+        ),
         // MARK: 1.1.1
         ChangelogEntry(
             app: .sodalite,
