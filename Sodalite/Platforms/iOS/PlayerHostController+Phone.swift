@@ -17,9 +17,22 @@ extension PlayerHostController {
             applyVideoGravity(for: viewModel.pictureMode)
             if before.map({ $0.isOpen != layout.isOpen }) == true { PlayerOrientation.screenChanged() }
         }
+        placePhoneGround()
         // A turn animates by itself. The fold moves nothing but the picture, so that is done here.
         let folds = before.map { ($0.mode == .folded) != (layout.mode == .folded) } == true
         placePhonePicture(animated: folds && view.window != nil)
+    }
+
+    /// Apple's view brings its own black and moves with the picture, so the rest of the screen needs some too.
+    private func placePhoneGround() {
+        let ground = view.subviews.lazy.compactMap { $0 as? PhonePlayerGround }.first ?? {
+            let ground = PhonePlayerGround()
+            ground.backgroundColor = .black
+            ground.isUserInteractionEnabled = false
+            return ground
+        }()
+        if view.subviews.first !== ground { view.insertSubview(ground, at: 0) }
+        if ground.frame != view.bounds { ground.frame = view.bounds }
     }
 
     func placePhonePicture(animated: Bool) {
@@ -48,6 +61,9 @@ extension PlayerHostController {
         }
     }
 }
+
+/// The black behind the picture.
+final class PhonePlayerGround: UIView {}
 
 enum PhonePlayerMotion {
     /// How long the picture takes from one place to another.

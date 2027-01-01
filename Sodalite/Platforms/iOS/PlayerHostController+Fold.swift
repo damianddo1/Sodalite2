@@ -30,7 +30,7 @@ extension PlayerHostController {
     /// inside them) into the upright half, and back to where AVKit had them once the fold goes. Nothing
     /// is touched while the player is not split, so every other device keeps AVKit's layout as is.
     func placeVideo(in area: CGRect?, corner: CGFloat = 0) {
-        let avkitViews = view.subviews.filter { $0 !== overlayHostingView }
+        let avkitViews = view.subviews.filter { $0 !== overlayHostingView && !($0 is PhonePlayerGround) }
         guard let area else {
             for sub in avkitViews {
                 // A view that filled the screen fills it again, at today's size: the device may have

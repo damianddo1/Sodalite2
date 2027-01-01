@@ -997,6 +997,7 @@ final class PlayerHostController: AVPlayerViewController {
     override var preferredInterfaceOrientationForPresentation: UIInterfaceOrientation {
         PlayerOrientation.presentationOrientation
     }
+    override var prefersInterfaceOrientationLocked: Bool { PlayerOrientation.isLockedByViewer }
     override var prefersStatusBarHidden: Bool { true }
     override var prefersHomeIndicatorAutoHidden: Bool { true }
     #endif
