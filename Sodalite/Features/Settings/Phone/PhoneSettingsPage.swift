@@ -107,6 +107,7 @@ private struct PhoneSettingsDestination: View {
 /// The ground of every settings page, and how tall its rows are.
 struct PhoneSettingsFrame: ViewModifier {
     @State private var metrics = PhoneMetrics(size: PhoneLayout.screen)
+    @Environment(\.phoneSettingsPath) private var path
 
     private static let light = ArtworkLight(
         one: .init(red: 1, green: 0.416, blue: 0.075), two: .init(red: 0.27, green: 0.31, blue: 0.58))
@@ -122,7 +123,11 @@ struct PhoneSettingsFrame: ViewModifier {
                 return PhoneMetrics(size: CGSize(
                     width: $0.size.width + insets.leading + insets.trailing,
                     height: $0.size.height + insets.top + insets.bottom))
-            } action: { metrics = $0 }
+            } action: {
+                metrics = $0
+                // The list is not measured while a page covers it, so the page in front tells it of an unfolding.
+                path?.isSplit = $0.shape == .openWide
+            }
             .themedNavigationDestination()
     }
 }
