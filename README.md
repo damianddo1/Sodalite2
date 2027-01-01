@@ -303,7 +303,7 @@ open Sodalite.xcodeproj
 
 Pick the `Sodalite-tvOS` or `Sodalite-iOS` scheme and a matching destination, then run. Xcode 26+ and Swift 6.0+ are required. AetherEngine is a Swift package pinned in `project.yml`; Xcode fetches it automatically.
 
-- This version is pinned to [a copy of AetherEngine 7.75.0](https://github.com/damianddo1/AetherEngine) with one playback fix.
+- This version is pinned to [a copy of AetherEngine 7.75.0](https://github.com/damianddo1/AetherEngine) with two playback fixes.
 - To work on the engine too, clone [AetherEngine](https://github.com/damianddo1/AetherEngine) next to this repo and point the package reference at your local copy.
 - The Xcode project is generated from `project.yml` with [XcodeGen](https://github.com/yonaskolb/XcodeGen). The generated project is committed, so a plain checkout builds. After changing `project.yml`, run `Scripts/generate-project.sh`.
 - AetherEngine has a macOS command line tool for testing playback without a device: see its [CLI docs](https://github.com/superuser404notfound/AetherEngine/blob/main/docs/cli.md).
