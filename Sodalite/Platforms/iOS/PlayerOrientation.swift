@@ -152,8 +152,9 @@ enum PlayerOrientation {
                 guard generation == restoreGeneration else { return }
             }
             guard generation == restoreGeneration, isRestoring else { return }
+            let held = isLockedByViewer
             endRestore()
-            releaseToSystem()
+            releaseToSystem(endsLock: held)
         }
     }
 
@@ -166,8 +167,8 @@ enum PlayerOrientation {
     /// is switched off or the app is backgrounded, which is the original Sodalite#54 report. The wide
     /// geometry request makes the system re-resolve, and it lands on the attitude or on the locked
     /// orientation depending on which of the two applies, without the app having to know which.
-    private static func releaseToSystem() {
-        refreshSupportedOrientations()
+    private static func releaseToSystem(endsLock: Bool) {
+        refreshSupportedOrientations(asksLock: endsLock)
         scene?.requestGeometryUpdate(.iOS(interfaceOrientations: .allButUpsideDown))
     }
 
@@ -270,12 +271,14 @@ enum PlayerOrientation {
 
     /// The player modal owns the orientation decision while presented, so the update must reach the
     /// top-most presented VC, not just the root (which sufficed when every mode change also forced a rotation).
-    private static func refreshSupportedOrientations() {
+    /// `asksLock` also asks again whether the direction is locked: iOS keeps the player's lock after the
+    /// player is gone until it is told to look.
+    private static func refreshSupportedOrientations(asksLock: Bool = isPhonePlayer) {
         guard let root = scene?.keyWindow?.rootViewController else { return }
         var top = root
         while let presented = top.presentedViewController { top = presented }
         top.setNeedsUpdateOfSupportedInterfaceOrientations()
-        if isPhonePlayer, #available(iOS 26.0, *) { top.setNeedsUpdateOfPrefersInterfaceOrientationLocked() }
+        if asksLock, #available(iOS 26.0, *) { top.setNeedsUpdateOfPrefersInterfaceOrientationLocked() }
         if top !== root { root.setNeedsUpdateOfSupportedInterfaceOrientations() }
     }
 }

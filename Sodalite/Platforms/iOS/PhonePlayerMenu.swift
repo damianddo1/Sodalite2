@@ -69,7 +69,8 @@ struct PhonePlayerMenu: View {
             needed += CGFloat(rows.count + (menu.page == .more(.video) ? locks.count : 0)) * Self.rowHeight
                 + (options > 0 ? Self.lineHeight : 0)
         }
-        return min(area.height, needed)
+        // Upright it stays under the picture, whose subtitles are read while they are being chosen.
+        return min(layout.isWide ? area.height : layout.menu(isTall: true).height, needed)
     }
 
     // MARK: - Title and tabs
@@ -142,7 +143,9 @@ struct PhonePlayerMenu: View {
                     }
                 }
                 .scrollBounceBehavior(.basedOnSize)
-                .scrollIndicators(.hidden)
+                // Whole rows can hide that there are more; the pictures always show a cut one.
+                .scrollIndicators(page.isPictures ? .hidden : .automatic)
+                .scrollIndicatorsFlash(onAppear: !page.isPictures)
                 // Opens where the film is, or at what is picked.
                 .onAppear {
                     guard let at = viewModel.menu?.row, viewModel.menuRows(on: page).indices.contains(at) else { return }
