@@ -192,6 +192,85 @@ struct PhoneMarksTests {
         #expect(marks.mark(of: item) == .init(isFavorite: true))
     }
 
+    @Test("made on a page that reads its titles once, a mark stays until that page closes")
+    func heldByPage() async throws {
+        let marks = PhoneMarks(stays: .milliseconds(40)), item = try item()
+        var page: PhoneMarks.Page? = .init()
+        marks.appeared(page!)
+        marks.set(item, { $0.isPlayed = true }) { true }
+        // Another page over it, or another tab, does not close it.
+        marks.disappeared(page!)
+        try await Task.sleep(for: .milliseconds(250))
+        #expect(marks.mark(of: item) == .init(isPlayed: true))
+        page = nil
+        try await until { marks.mark(of: item) == nil }
+    }
+
+    @Test("a mark made where the page is not on screen does not wait for it")
+    func notHeldElsewhere() async throws {
+        let marks = PhoneMarks(stays: .milliseconds(40)), item = try item(), page = PhoneMarks.Page()
+        marks.appeared(page)
+        marks.disappeared(page)
+        marks.set(item, { $0.isPlayed = true }) { true }
+        try await until { marks.mark(of: item) == nil }
+        withExtendedLifetime(page) {}
+    }
+
+    @Test("a new search lets the marks of the old one go")
+    func reread() async throws {
+        let marks = PhoneMarks(stays: .milliseconds(40)), item = try item(), page = PhoneMarks.Page()
+        marks.appeared(page)
+        marks.set(item, { $0.isFavorite = true }) { true }
+        try await Task.sleep(for: .milliseconds(150))
+        #expect(marks.mark(of: item) != nil)
+        marks.reread(page)
+        try await until { marks.mark(of: item) == nil }
+    }
+
+    @Test("what the title's own page says, and what was played since, goes into a held mark")
+    func corrected() async throws {
+        let marks = PhoneMarks(stays: .milliseconds(40)), item = try item(), page = PhoneMarks.Page()
+        marks.appeared(page)
+        marks.correct(item) { $0.isPlayed = true }
+        #expect(marks.mark(of: item) == nil)
+        marks.set(item, { $0.isPlayed = true }) { true }
+        try await Task.sleep(for: .milliseconds(100))
+        marks.correct(item) { $0.isPlayed = false }
+        #expect(marks.mark(of: item)?.isPlayed == false)
+        marks.played(item.id)
+        #expect(marks.mark(of: item) == nil)
+    }
+
+    @Test("a collection saves through its page, which shows it and which Play asks")
+    func collection() async throws {
+        let item = try item(), service = DetailViewModelFavoriteTests.MockItemService()
+        let vm = DetailViewModel(
+            item: try JSONDecoder().decode(JellyfinItem.self, from: Data(#"{"Id":"c1","Name":"Set","Type":"BoxSet"}"#.utf8)),
+            itemService: service, imageService: JellyfinImageService(baseURLProvider: { nil }), userID: "u1")
+        #expect(vm.shown(item) == item)
+        await vm.setEpisodePlayed(item, isPlayed: true)
+        await vm.setEpisodeFavorite(item, isFavorite: true)
+        #expect(vm.shown(item).userData?.played == true && vm.shown(item).userData?.isFavorite == true)
+        #expect(CollectionPlaybackQueue.startIndex(playedFlags: [item, try other()].map { vm.isPlayed($0) }) == 1)
+
+        // The menu goes the page's way, and offers the opposite once the mark is on.
+        let container = DependencyContainer(keychainService: InMemoryKeychain(), httpClient: ProfileSwitchBoundaryTests.HookedHTTPClient())
+        var said: [Bool] = []
+        var ways = RowCardMenu.Ways(open: { _ in })
+        ways.setPlayed = { _, isPlayed in said.append(isPlayed) }
+        for title in [item, vm.shown(item)] {
+            RowCardMenu.menu(for: title, container, ways: ways).groups.joined().first {
+                guard case .symbol(let name) = $0.icon else { return false }
+                return ["eye.slash", "checkmark.circle"].contains(name)
+            }?.run()
+        }
+        #expect(said == [true, false])
+    }
+
+    private func other() throws -> JellyfinItem {
+        try JSONDecoder().decode(JellyfinItem.self, from: Data(#"{"Id":"m2","Name":"Film 2","Type":"Movie"}"#.utf8))
+    }
+
     @Test("a profile switch clears them")
     func switched() throws {
         let item = try item()

@@ -126,6 +126,7 @@ struct PhoneGridPage<Bar: View>: View {
         .environment(\.phonePicturesAhead, ahead)
         .onAppear { ahead.start(ImageAuth.snapshot(dependencies.sessionRegistry)) }
         .onDisappear { ahead.rest() }
+        .keepsPhoneMarks()
         .environment(\.colorScheme, .dark)
         .dynamicTypeSize(...DynamicTypeSize.accessibility2)
         .tint(.white)

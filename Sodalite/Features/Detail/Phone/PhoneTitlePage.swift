@@ -159,6 +159,7 @@ struct PhoneTitlePage<Hero: View, Rows: View>: View {
         .environment(\.phonePicturesAhead, ahead)
         .onAppear { ahead.start(ImageAuth.snapshot(dependencies.sessionRegistry)) }
         .onDisappear { ahead.rest() }
+        .keepsPhoneMarks()
         .environment(\.colorScheme, .dark)
         .dynamicTypeSize(...DynamicTypeSize.accessibility2)
         // Menus and alerts of the system, which would take the app's accent.

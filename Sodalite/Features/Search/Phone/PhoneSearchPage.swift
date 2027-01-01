@@ -43,6 +43,7 @@ struct PhoneSearchPage: View {
         // The keyboard covers the page; it does not make it another shape.
         .ignoresSafeArea(.keyboard)
         .hidesToolbarBackground()
+        .keepsPhoneMarks(until: vm.query)
         .onChange(of: vm.query) { _, _ in vm.scheduleSearch() }
         .onChange(of: isEditing) { _, isEditing in if isFocused != isEditing { isFocused = isEditing } }
         .onChange(of: isFocused) { _, isFocused in if isEditing != isFocused { isEditing = isFocused } }
