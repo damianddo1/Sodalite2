@@ -68,7 +68,8 @@ final class PlayerViewModel {
         #endif
     }
     /// The iPhone's own player. Live TV keeps the touch controls it shares with the iPad.
-    var usesPhonePlayer: Bool { PhoneLayout.isOn && !isLiveSession }
+    // The iPad keeps the player it had until its own layout is there.
+    var usesPhonePlayer: Bool { PhoneLayout.isOn && !PhoneLayout.isPad && !isLiveSession }
     /// Where the iPhone's player puts things, for the space it has right now. Set by the host.
     var phoneLayout: PhonePlayerLayout?
     /// A finger rests on the picture and the title runs at double speed (iPhone).

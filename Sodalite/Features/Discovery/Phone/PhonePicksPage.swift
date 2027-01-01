@@ -37,7 +37,7 @@ struct PhonePicksPage: View {
             if picks.isEmpty, isLoading {
                 NexusLoader(.page).frame(maxWidth: .infinity, minHeight: max(200, space.size.height * 0.45))
             } else {
-                let layout = space.metrics.shape == .openWide
+                let layout = space.metrics.isWide
                     ? AnyLayout(HStackLayout(alignment: .top, spacing: 24))
                     : AnyLayout(VStackLayout(alignment: .leading, spacing: metrics.isSmall ? 13 : 18))
                 layout {
@@ -100,7 +100,7 @@ struct PhonePicksPage: View {
     private func card(
         _ pick: DiscoveryEntry, _ artwork: DiscoveryArtwork, _ space: PhonePageSpace, _ metrics: PhonePickMetrics
     ) -> some View {
-        let isWide = space.metrics.shape == .openWide, isOpen = space.metrics.isOpen
+        let isWide = space.metrics.isWide, isOpen = space.metrics.isOpen
         let width: CGFloat = isWide ? 216 : isOpen ? 138 : 112
         let layout = isWide
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 14))

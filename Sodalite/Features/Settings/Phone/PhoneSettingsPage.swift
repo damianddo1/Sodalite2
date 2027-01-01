@@ -34,7 +34,7 @@ struct PhoneSettingsPage: View {
     var body: some View {
         GeometryReader { geometry in
             let space = PhonePageSpace(geometry)
-            let isSplit = space.metrics.shape == .openWide
+            let isSplit = space.metrics.isWide
             HStack(spacing: 0) {
                 PhoneSettingsList()
                     .modifier(PhoneSettingsScroll())
@@ -126,7 +126,7 @@ struct PhoneSettingsFrame: ViewModifier {
             } action: {
                 metrics = $0
                 // The list is not measured while a page covers it, so the page in front tells it of an unfolding.
-                path?.isSplit = $0.shape == .openWide
+                path?.isSplit = $0.isWide
             }
             .themedNavigationDestination()
     }

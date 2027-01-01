@@ -58,7 +58,7 @@ struct PhoneTitleHero<Buttons: View>: View {
             }
             lines
             buttons()
-            storyLine
+            storyLine(hero)
             creditLines
         }
         .padding(.leading, space.metrics.margin)
@@ -72,7 +72,7 @@ struct PhoneTitleHero<Buttons: View>: View {
             VStack(alignment: .leading, spacing: hero.gap) {
                 heading(hero)
                 lines
-                storyLine
+                storyLine(hero)
                 creditLines
                 buttons()
             }
@@ -131,9 +131,9 @@ struct PhoneTitleHero<Buttons: View>: View {
     }
 
     @ViewBuilder
-    private var storyLine: some View {
-        if let story, !story.isEmpty { PhoneStory(text: story, isHidden: isStoryHidden, reveal: reveal) }
-        else if awaited.contains(.story) { PhoneStory(text: " \n ").hidden() }
+    private func storyLine(_ hero: PhoneHeroMetrics) -> some View {
+        if let story, !story.isEmpty { PhoneStory(text: story, lines: hero.story, isHidden: isStoryHidden, reveal: reveal) }
+        else if awaited.contains(.story) { PhoneStory(text: Array(repeating: " ", count: hero.story).joined(separator: "\n"), lines: hero.story).hidden() }
     }
 
     @ViewBuilder

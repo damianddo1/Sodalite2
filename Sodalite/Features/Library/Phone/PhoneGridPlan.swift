@@ -73,6 +73,11 @@ nonisolated struct PhoneGridMetrics: Equatable, Sendable {
             self.bar = bar(margin, 20, to: size.width - rail - 10, 40)
             (title, plainTitle) = (84, 24)
             strip = EdgeInsets(top: 88, leading: 0, bottom: 22, trailing: rail)
+        case .padTall, .padWide:
+            // Under the tabs and the Back button, which share the top of the screen.
+            self.bar = bar(margin, insets.top + 8, to: min(size.width - margin, margin + 700), 48)
+            (title, plainTitle) = (insets.top + 72, insets.top + 12)
+            strip = EdgeInsets(top: insets.top + 72, leading: 0, bottom: insets.bottom + 22, trailing: 2)
         case .openWide:
             self.bar = bar(margin, 22, to: min(size.width - rail - 20, margin + 700), 48)
             (title, plainTitle) = (88, 28)

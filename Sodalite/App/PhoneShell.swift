@@ -81,6 +81,8 @@ struct PhoneAvatarButton: View {
         switch PhoneMetrics.shape(of: screen) {
         case .tall: return CGSize(width: 16, height: max(insets.top - 4, 20))
         case .openTall: return CGSize(width: 22, height: max(insets.top, 46))
+        // On a line with the tabs, which are at the top.
+        case .padTall, .padWide: return CGSize(width: 28, height: max(insets.top - 44, 32))
         case .short, .openWide:
             // In the column of the clock and the signal, below both.
             // A phone on its side keeps both edges clear instead.

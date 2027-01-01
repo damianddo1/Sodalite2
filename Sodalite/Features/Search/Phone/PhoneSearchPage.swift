@@ -57,6 +57,8 @@ struct PhoneSearchPage: View {
             x: margin, y: isAside ? 18 : max(window, 14), width: space.size.width - margin - max(space.rail + 8, 74), height: 42)
         // Up to the clock.
         case .openTall: CGRect(x: margin, y: 45, width: space.size.width - margin - 132, height: 46)
+        case .padTall, .padWide:
+            CGRect(x: margin, y: space.insets.top + 8, width: min(620, space.size.width - 2 * margin), height: 48)
         // Up to the fold.
         case .openWide: CGRect(x: margin, y: 22, width: space.size.width / 2 - margin, height: 46)
         }
