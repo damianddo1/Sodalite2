@@ -18,6 +18,13 @@ enum SiriRemoteRestingTouch {
     /// so the two recognizers agree on where a rest ends and a swipe begins.
     static let slop: CGFloat = 40
 
+    /// How long after a button went down a touch is still part of that click: a thumb that bounces off
+    /// the ring must not raise the bar over the skip it just made.
+    static let pressEcho: TimeInterval = 0.5
+
+    /// Whether a touch that ended before `dwell`, without a swipe or a press, is a deliberate tap.
+    static func isTap(sinceLastPress: TimeInterval) -> Bool { sinceLastPress > pressEcho }
+
     /// Whether a resting touch should raise the transport. Only from hidden, which is also what keeps
     /// focus on the progress bar (hiding resets it there), so a click after the reveal still pauses and
     /// a horizontal swipe still scrubs. Everything that owns the remote on its own keeps it.
@@ -31,15 +38,18 @@ enum SiriRemoteRestingTouch {
 }
 
 /// Fires once when an indirect touch has rested for `SiriRemoteRestingTouch.dwell` without moving past
-/// the slop and without a press. It never recognizes, so it can neither delay nor cancel the pan and
+/// the slop and without a press, or as a tap when it lifts before that. It never recognizes, so it can neither delay nor cancel the pan and
 /// press recognizers that share the view: it only watches.
 final class RestingTouchGestureRecognizer: UIGestureRecognizer {
     private let onRest: @MainActor () -> Void
+    private let onTap: @MainActor () -> Void
+    private var lastPress = -TimeInterval.infinity
     private var start: CGPoint?
     private var timer: Timer?
 
-    init(onRest: @escaping @MainActor () -> Void) {
+    init(onRest: @escaping @MainActor () -> Void, onTap: @escaping @MainActor () -> Void) {
         self.onRest = onRest
+        self.onTap = onTap
         super.init(target: nil, action: nil)
         allowedTouchTypes = [NSNumber(value: UITouch.TouchType.indirect.rawValue)]
         // Every press, so a click on the pad or a press anywhere else ends the rest before it fires.
@@ -72,9 +82,17 @@ final class RestingTouchGestureRecognizer: UIGestureRecognizer {
         if hypot(p.x - start.x, p.y - start.y) > SiriRemoteRestingTouch.slop { fail() }
     }
 
-    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) { fail() }
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) {
+        // The timer still runs only if the touch neither moved away, rested nor became a press.
+        let taps = timer != nil && SiriRemoteRestingTouch.isTap(sinceLastPress: CACurrentMediaTime() - lastPress)
+        fail()
+        if taps { onTap() }
+    }
     override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) { fail() }
-    override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent) { fail() }
+    override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent) {
+        lastPress = CACurrentMediaTime()
+        fail()
+    }
 
     /// UIKit calls `reset()` only once the whole touch sequence is over, so the timer has to stop here:
     /// a swipe that failed the rest would otherwise still reveal the bar when the dwell ran out.

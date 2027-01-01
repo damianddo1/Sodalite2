@@ -532,7 +532,8 @@ final class PlayerHostController: AVPlayerViewController {
         view.addGestureRecognizer(pan)
         ourGestureRecognizers.append(pan)
 
-        let rest = RestingTouchGestureRecognizer { [weak self] in self?.surfaceRested() }
+        let rest = RestingTouchGestureRecognizer(onRest: { [weak self] in self?.surfaceRested() },
+                                                 onTap: { [weak self] in self?.surfaceTouched() })
         view.addGestureRecognizer(rest)
         ourGestureRecognizers.append(rest)
 
@@ -2097,9 +2098,14 @@ final class PlayerHostController: AVPlayerViewController {
     #if os(tvOS)
     /// Sodalite#167: a thumb resting on the clickpad lands on Up's reveal from hidden.
     private func surfaceRested() {
-        // A thumb on the way to Play/Pause must not raise the bar either: Select or an arrow does.
+        // A thumb on the way to Play/Pause must not raise the bar: a tap, Select or an arrow does.
         guard !viewModel.isQuietTransport else { return }
-        guard SiriRemoteRestingTouch.revealsTransport(
+        surfaceTouched()
+    }
+
+    /// A light tap on the clickpad brings the bar, and playback goes on.
+    private func surfaceTouched() {
+        guard !viewModel.isNextUpVisible, SiriRemoteRestingTouch.revealsTransport(
             showControls: viewModel.showControls,
             overlayCapturesInput: viewModel.isSubtitleDeletePromptVisible || viewModel.subtitleSearchVisible
                 || viewModel.errorMessage != nil || statsOverlayCapturesPresses || viewModel.isDropdownOpen,
