@@ -70,7 +70,11 @@ struct PhonePlayerMenu: View {
                 + (options > 0 ? Self.lineHeight : 0)
         }
         // Upright it stays under the picture, whose subtitles are read while they are being chosen.
-        return min(layout.isWide ? area.height : layout.menu(isTall: true).height, needed)
+        let most = layout.isWide ? area.height : layout.menu(isTall: true).height
+        guard needed > most else { return needed }
+        // A list that goes on ends in half a row, or nothing would say that there is more.
+        let hidden = ((needed - most) / Self.rowHeight - 0.45).rounded(.up) + 0.45
+        return needed - hidden * Self.rowHeight
     }
 
     // MARK: - Title and tabs
@@ -143,13 +147,11 @@ struct PhonePlayerMenu: View {
                     }
                 }
                 .scrollBounceBehavior(.basedOnSize)
-                // Whole rows can hide that there are more; the pictures always show a cut one.
-                .scrollIndicators(page.isPictures ? .hidden : .automatic)
-                .scrollIndicatorsFlash(onAppear: !page.isPictures)
+                .scrollIndicators(.hidden)
                 // Opens where the film is, or at what is picked.
                 .onAppear {
                     guard let at = viewModel.menu?.row, viewModel.menuRows(on: page).indices.contains(at) else { return }
-                    reader.scrollTo(viewModel.menuRows(on: page)[at], anchor: .center)
+                    reader.scrollTo(viewModel.menuRows(on: page)[at], anchor: page.isPictures ? .center : nil)
                 }
             }
             .id(page)
