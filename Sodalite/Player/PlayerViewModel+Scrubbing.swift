@@ -133,9 +133,11 @@ struct SeekBrowse: Equatable {
     var wasPlaying: Bool
     /// Steps one move takes, more once a hold speeds up. The filmstrip's pictures stand this far apart.
     var holdSteps = 1
+    /// The first click already moved the picture, so Back has to seek to return to the origin.
+    var hasLeftOrigin = false
 
-    /// Two clicks closer together than this are rapid and open the thumbnails. A single click waits
-    /// this long before it seeks, because until then it may still be the first of several.
+    /// Two clicks closer together than this are rapid and open the thumbnails. The first has already
+    /// skipped by then: no click waits to find out whether another one follows.
     static let rapidClickWindow: Double = 0.45
 
     /// Seconds between two moves while a direction is held. At 10-second steps, 0.1 crosses 100
@@ -155,6 +157,18 @@ struct SeekBrowse: Equatable {
     }
 }
 
+/// The last single skip, kept for as long as a second click or a hold may still turn it into browsing.
+struct RecentSkip {
+    let originSeconds: Double
+    let target: Float
+    let seconds: Int
+    let direction: Int
+    let wasPlaying: Bool
+    let at: ContinuousClock.Instant
+
+    var mayGrow: Bool { at.duration(to: .now) < .seconds(SeekBrowse.rapidClickWindow) }
+}
+
 /// "10" in a turning arrow: all a single skip shows on the Apple TV.
 struct SkipMark: Equatable {
     static let stays: Duration = .milliseconds(650)
@@ -166,6 +180,14 @@ struct SkipMark: Equatable {
     /// Every press turns the arrow, also when the number stays the same.
     var presses = 0
     var isShown = false
+
+    /// The mark as the left (-1) or right (1) side draws it.
+    func on(side: Int) -> SkipMark {
+        var mark = self
+        mark.direction = side
+        mark.isShown = isShown && direction == side
+        return mark
+    }
 }
 
 extension PlayerViewModel {
@@ -252,11 +274,14 @@ extension PlayerViewModel {
     /// Live TV keeps its own seeking, and a pre-roll has nothing to seek.
     private var canSeekBrowse: Bool { !isLiveSession && scrubReferenceDuration > 0 }
 
-    /// Pause and show the thumbnail. A click still waiting to seek is folded in: its distance stays
-    /// on the thumbnail, and the origin is where that click started.
+    /// Pause and show the thumbnail. A click just made is folded in: its distance stays on the
+    /// thumbnail, and the origin is where that click started.
     func beginSeekBrowse() {
         guard canSeekBrowse, !isSeekBrowsing else { return }
         let dur = scrubReferenceDuration
+        let skip = recentSkip.flatMap { $0.mayGrow && !isScrubbing ? $0 : nil }
+        recentSkip = nil
+        if let skip { progress = skip.target }
         skipCommitTask?.cancel()
         skipCommitTask = nil
         controlsTimer?.cancel()
@@ -265,29 +290,50 @@ extension PlayerViewModel {
             scrubStartProgress = progress
             scrubProgress = progress
         }
-        seekBrowse = SeekBrowse(originSeconds: Double(progress) * dur, wasPlaying: isPlaying)
+        // While a skip is landing the title may not count as playing, though it is about to.
+        let wasPlaying = skip?.wasPlaying ?? isPlaying
+        seekBrowse = SeekBrowse(originSeconds: skip?.originSeconds ?? Double(progress) * dur,
+                                wasPlaying: wasPlaying, hasLeftOrigin: skip != nil)
+        if let skip { seekReadout = .press(seconds: skip.seconds, count: 1, direction: skip.direction) }
         showControls = true
         scrubTime = formatSeconds(Double(scrubProgress) * dur)
         hideSkipMark()
         scrubPreview.prewarm()
         updateBrowsePreview(duration: dur)
-        if isPlaying {
+        if wasPlaying {
             resumePressPending = false
             player.pause()
             reportProgressIfNeeded()
         }
     }
 
-    /// A left or right click. The first one jumps and keeps playing; one that lands while the first is
-    /// still waiting to seek opens the thumbnails, and from there each click is one step.
+    /// A left or right click. The first one jumps at once and keeps playing; one that follows closely
+    /// opens the thumbnails, and from there each click is one step.
     func remoteSeekClick(direction: Int) {
         guard canSeekBrowse else {
             seekJumpByConfiguredInterval(direction: direction)
             return
         }
-        if skipCommitTask != nil, isScrubbing { beginSeekBrowse() }
-        if isSeekBrowsing { seekBrowse?.holdSteps = 1 }
-        seekJumpByConfiguredInterval(direction: direction, commitDelay: SeekBrowse.rapidClickWindow)
+        if recentSkip?.mayGrow == true { beginSeekBrowse() }
+        if isSeekBrowsing {
+            seekBrowse?.holdSteps = 1
+            seekJumpByConfiguredInterval(direction: direction)
+            return
+        }
+        // Until the last skip has landed the clock may still say where it came from.
+        if let skipLanding, !isScrubbing { progress = skipLanding }
+        let origin = progress
+        let wasPlaying = isPlaying || (skipLanding != nil && skipWasPlaying)
+        seekJumpByConfiguredInterval(direction: direction)
+        // Nowhere to go at the very beginning or end.
+        guard skipCommitTask != nil, isScrubbing else { return }
+        let target = scrubProgress
+        skipLanding = target
+        skipWasPlaying = wasPlaying
+        commitScrub()
+        recentSkip = RecentSkip(originSeconds: Double(origin) * scrubReferenceDuration, target: target,
+                                seconds: preferences.skipSeconds(direction: direction),
+                                direction: direction, wasPlaying: wasPlaying, at: .now)
     }
 
     func remoteSeekHoldBegan(direction: Int) {
@@ -368,6 +414,24 @@ extension PlayerViewModel {
         scrubStartProgress = scrubProgress
     }
 
+    /// The iPhone's bar: the thumbnail for this moment, while browsing.
+    func browse(toSeconds seconds: Double) {
+        let dur = scrubReferenceDuration
+        guard isSeekBrowsing, dur > 0 else { return }
+        let target = clampedScrubProgress(Float(seconds / dur))
+        guard target != scrubProgress else { return }
+        scrubProgress = target
+        scrubTime = formatSeconds(Double(target) * dur)
+        updateBrowsePreview(duration: dur)
+    }
+
+    /// The remote's ring, clockwise positive. From where the thumbnail stands, so turning back at
+    /// either end answers at once.
+    func browse(byTurns turns: Double) {
+        browse(toSeconds: Double(scrubProgress) * scrubReferenceDuration
+            + turns * preferences.ringSensitivity.secondsPerTurn)
+    }
+
     #if !os(tvOS)
     /// Absolute pointer scrub: drag the progress bar to a 0...1 fraction (vs the delta-based
     /// touchpad path the Siri Remote drives).
@@ -423,7 +487,9 @@ extension PlayerViewModel {
     /// pending scrub: go there and play. The resume is AFTER the seek deliberately, so the engine
     /// anchors the parked clock on the target and resumes from it rather than from the position the
     /// picture still stands on (Sodalite#104 round 2).
-    func commitScrub(thenPlay: Bool = false) {
+    ///
+    /// `keepsPause`: a title that was paused before its thumbnails were browsed stays paused (iPhone).
+    func commitScrub(thenPlay: Bool = false, keepsPause: Bool = false) {
         // Sodalite#104: whichever path ends the scrub, the pending idle and the readout are spent.
         stopContinuousSeek()
         skipCommitTask?.cancel()
@@ -444,7 +510,7 @@ extension PlayerViewModel {
         }
         let targetTime = Double(scrubProgress) * dur
         // Choosing a thumbnail means watch from there, whatever the title was doing before.
-        let resumes = thenPlay || browse != nil
+        let resumes = thenPlay || browse.map { $0.wasPlaying || !keepsPause } == true
         if let browse {
             // Steps go both ways while browsing, so only where it ended says whether it was a skip back.
             pendingSkipBackOrigin = targetTime < browse.originSeconds ? browse.originSeconds : nil
@@ -454,16 +520,20 @@ extension PlayerViewModel {
         progress = scrubProgress
         isScrubbing = false
         scrubPreview.clear()
+        recentSkip = nil
+        let landing = progress
         openSkipBackSubtitlesIfNeeded(targetTime: targetTime)
         // Immediate, or the seek waits until the controls have been drawn again for the state above.
         Task.immediate {
             await player.seek(to: targetTime)
+            if skipLanding == landing { skipLanding = nil }
             if resumes {
                 // Seeking again before this landed: stay paused, and let Back do the resuming.
                 if isSeekBrowsing { seekBrowse?.wasPlaying = true } else { player.play() }
             }
             reportProgressIfNeeded()
-            scheduleControlsHide()
+            // The thumbnails opened while this was landing: they wait for the remote, not for a timer.
+            if !isSeekBrowsing { scheduleControlsHide() }
         }
     }
 
@@ -477,8 +547,10 @@ extension PlayerViewModel {
     }
 
     func cancelScrub() {
-        // Browsing never moved the playhead, so going back is just playing on from it.
+        // Browsing never moved the playhead, so going back is just playing on from it, unless the
+        // click that opened it had already skipped.
         let resumes = seekBrowse?.wasPlaying == true
+        let origin = seekBrowse.flatMap { $0.hasLeftOrigin ? $0.originSeconds : nil }
         stopContinuousSeek()
         skipCommitTask?.cancel()
         skipCommitTask = nil
@@ -487,6 +559,20 @@ extension PlayerViewModel {
         pendingSkipBackOrigin = nil
         skipBackBurstOrigin = nil
         scrubPreview.clear()
+        skipLanding = nil
+        if let origin, effectiveDuration > 0 {
+            let back = Float(origin / effectiveDuration)
+            progress = back
+            skipLanding = back
+            Task.immediate {
+                await player.seek(to: origin)
+                if skipLanding == back { skipLanding = nil }
+                if resumes, !isSeekBrowsing { player.play() }
+                reportProgressIfNeeded()
+                if !isSeekBrowsing { scheduleControlsHide() }
+            }
+            return
+        }
         if resumes { player.play() }
         scheduleControlsHide()
     }

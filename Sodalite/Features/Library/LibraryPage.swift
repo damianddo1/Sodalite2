@@ -86,7 +86,7 @@ struct LibraryPage: View {
             switch choice {
             case .item(let item): self.item = item
             case .shelf(.collections, _): collections = CollectionsRef()
-            case .shelf(let kind, let tile): grid = Self.grid(for: kind, tile: tile, studios: studios)
+            case .shelf(let kind, let tile): grid = .behind(kind, tile: tile, studios: studios)
             case .entry(let entry): self.entry = entry
             case .watchlist: watchlist = WatchlistRef()
             case .genre, .list, .libraryRow: break
@@ -105,42 +105,6 @@ struct LibraryPage: View {
         .padding(.vertical, 14)
         .frame(maxWidth: .infinity, alignment: .leading)
         .focusSection()
-    }
-
-    /// The full grid a row or one of its tiles opens, with what it stands for already set in the bar.
-    static func grid(for kind: LibraryShelf.Kind, tile: String?, studios: [String] = []) -> LibraryGridRef {
-        var ref = LibraryGridRef(tab: .library, sort: LibraryShelf.sort(for: kind), filters: LibraryFilterSelection())
-        switch kind {
-        case .recentlyAdded, .collections: break
-        case .genres: ref.filters?.genres = tile.map { [$0] } ?? []
-        case .notWatched: ref.watch = .unwatched
-        case .favorites: ref.filters?.states = [.favorites]
-        case .decades: ref.filters?.years = tile.flatMap { Int($0) }.map(LibraryFilterSelection.years(ofDecade:)) ?? []
-        case .studios:
-            ref.filters?.studios = tile.map { [$0] } ?? []
-            ref.studios = studios
-        }
-        return ref
-    }
-}
-
-/// Every collection of every combined server, by name.
-private struct CollectionsGridPage: View {
-    @Environment(\.appState) private var appState
-    @Environment(\.dependencies) private var dependencies
-
-    var body: some View {
-        let sources = dependencies.homeSources(activeUserID: appState.activeUser?.id ?? "")
-        FilteredGridView(
-            title: LibraryShelf.Kind.collections.title,
-            query: ItemQuery(
-                includeItemTypes: [.boxSet], sortBy: "SortName", sortOrder: "Ascending", limit: 50,
-                fields: JellyfinEndpoint.homeRowFields),
-            cacheScope: HomeViewModel.feedIdentity(sources: sources, active: appState.cacheIdentity).map {
-                FilterCacheScope(key: FilterCacheKey.Home.row("collections"), identity: $0)
-            },
-            sources: sources.count > 1 ? sources : nil,
-            showsWatchFilter: false)
     }
 }
 #endif

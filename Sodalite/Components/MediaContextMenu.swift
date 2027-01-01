@@ -220,29 +220,42 @@ private struct MediaContextMenu: View {
 @MainActor
 enum MediaMarks {
     static func setPlayed(_ played: Bool, _ item: JellyfinItem, _ dependencies: DependencyContainer) {
-        let session = dependencies.sessionRegistry.session(for: item)
-        let itemID = item.id
-        Task {
-            try? await session.itemService.setPlayed(userID: session.userID, itemID: itemID, isPlayed: played)
-            NotificationCenter.default.post(name: .homePlayedDidChange, object: nil)
+        send(item, dependencies, .homePlayedDidChange, shows: {
+            $0.isPlayed = played
+            $0.hasNoPosition = false
+        }) {
+            try await $0.setPlayed(userID: $1, itemID: item.id, isPlayed: played)
         }
     }
 
     static func setFavorite(_ favorite: Bool, _ item: JellyfinItem, _ dependencies: DependencyContainer) {
-        let session = dependencies.sessionRegistry.session(for: item)
-        let itemID = item.id
-        Task {
-            try? await session.itemService.setFavorite(userID: session.userID, itemID: itemID, isFavorite: favorite)
-            NotificationCenter.default.post(name: .homeFavoritesDidChange, object: nil)
+        send(item, dependencies, .homeFavoritesDidChange, shows: { $0.isFavorite = favorite }) {
+            try await $0.setFavorite(userID: $1, itemID: item.id, isFavorite: favorite)
         }
     }
 
     static func clearPosition(_ item: JellyfinItem, _ dependencies: DependencyContainer) {
+        send(item, dependencies, .homePlayedDidChange, shows: { $0.hasNoPosition = true }) {
+            try await $0.clearPlaybackPosition(userID: $1, itemID: item.id)
+        }
+    }
+
+    private static func send(
+        _ item: JellyfinItem, _ dependencies: DependencyContainer, _ changed: Notification.Name,
+        shows: (inout PhoneMarks.Mark) -> Void,
+        _ call: @escaping (JellyfinItemServiceProtocol, _ userID: String) async throws -> Void
+    ) {
         let session = dependencies.sessionRegistry.session(for: item)
-        let itemID = item.id
-        Task {
-            try? await session.itemService.clearPlaybackPosition(userID: session.userID, itemID: itemID)
-            NotificationCenter.default.post(name: .homePlayedDidChange, object: nil)
+        func perform() async -> Bool {
+            var took = true
+            do { try await call(session.itemService, session.userID) } catch { took = false }
+            NotificationCenter.default.post(name: changed, object: nil)
+            return took
+        }
+        if PhoneLayout.isOn {
+            PhoneMarks.shared.set(item, shows, send: perform)
+        } else {
+            Task { _ = await perform() }
         }
     }
 }

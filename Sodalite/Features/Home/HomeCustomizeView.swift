@@ -38,34 +38,10 @@ struct HomeCustomizeView: View {
     }
 
     /// tvOS 10-foot row inset; iPhone compact needs phone scale or the row content overflows.
-    private var hInset: CGFloat { hSizeClass == .compact ? 16 : 50 }
+    private var hInset: CGFloat { PhoneLayout.isOn ? 0 : hSizeClass == .compact ? 16 : 50 }
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: 28) {
-                header
-                #if os(tvOS)
-                // The rows first, they are what the page is for. The switch that combines two of
-                // them is one page up, on Home and Tabs.
-                rowList
-                librarySection
-                heroRow
-                heroLibrarySection
-                rewatchRowToggle
-                collectionGroupingRow
-                #else
-                heroRow
-                heroLibrarySection
-                mergeRowToggle
-                rewatchRowToggle
-                collectionGroupingRow
-                rowList
-                librarySection
-                #endif
-                droppedSeriesSection
-            }
-            .padding(.vertical, 40)
-        }
+        page
         .hidesNavigationBarChrome()
         .hidesShellTabBar()
         .alert("settings.arrange.reset.title", isPresented: $confirmsReset) {
@@ -98,6 +74,43 @@ struct HomeCustomizeView: View {
             droppedSeries = DroppedSeriesStore.load(scope: scope)
             // Per-library rows are otherwise discovered only on Home load, so Customize showed a stale list right after a server add/switch. Reconcile here too.
             Task { await reconcileLibraries() }
+        }
+    }
+
+    @ViewBuilder
+    private var page: some View {
+        #if os(iOS)
+        if PhoneLayout.isOn { phonePage } else { tilePage }
+        #else
+        tilePage
+        #endif
+    }
+
+    private var tilePage: some View {
+        ScrollView {
+            VStack(spacing: 28) {
+                header
+                #if os(tvOS)
+                // The rows first, they are what the page is for. The switch that combines two of
+                // them is one page up, on Home and Tabs.
+                rowList
+                librarySection
+                heroRow
+                heroLibrarySection
+                rewatchRowToggle
+                collectionGroupingRow
+                #else
+                heroRow
+                heroLibrarySection
+                mergeRowToggle
+                rewatchRowToggle
+                collectionGroupingRow
+                rowList
+                librarySection
+                #endif
+                droppedSeriesSection
+            }
+            .padding(.vertical, 40)
         }
     }
 
@@ -892,6 +905,154 @@ struct HomeCustomizeView: View {
         layout.save(scope: scope)
         NotificationCenter.default.post(name: .homeConfigDidChange, object: nil)
     }
+
+    #if os(iOS)
+    // MARK: - iPhone
+
+    /// A row of Home, whoever fills it.
+    private struct PhoneRow: Identifiable {
+        let id: String
+        let title: Text
+        var detail: Text?
+        let isShown: Bool
+        var isRenamable = false
+        let toggle: () -> Void
+    }
+
+    private var phoneRows: [PhoneRow] {
+        func own(_ config: HomeRowConfig, isShown: Bool, toggle: @escaping () -> Void) -> PhoneRow {
+            PhoneRow(
+                id: config.id, title: config.customTitle.map(Text.init(verbatim:)) ?? originalTitle(config),
+                detail: config.customTitle == nil ? nil : originalTitle(config), isShown: isShown,
+                isRenamable: isShown && config.isRenamable, toggle: toggle)
+        }
+        guard let serviceRows else {
+            return enabledRows.map { row in own(row, isShown: true) { toggle(id: row.id) } }
+                + disabledRows.map { row in own(row, isShown: false) { toggle(id: row.id) } }
+        }
+        let rows = arrangedRows(serviceRows)
+        func item(_ row: ArrangedRow, isShown: Bool) -> PhoneRow {
+            let flip = { toggleArranged(row, isShown: isShown) }
+            return switch row {
+            case .own(let config): own(config, isShown: isShown, toggle: flip)
+            case .service(let service):
+                PhoneRow(id: row.key, title: Text(verbatim: service.title), isShown: isShown, toggle: flip)
+            }
+        }
+        return rows.shown.map { item($0, isShown: true) } + rows.hidden.map { item($0, isShown: false) }
+    }
+
+    private func movePhoneRow(_ source: IndexSet, to destination: Int) {
+        let shown = phoneRows.filter(\.isShown).map(\.id)
+        guard let from = source.first, shown.indices.contains(from) else { return }
+        // Dropped among the rows that are off, it stays the last one that is on.
+        let to = min(PhoneArrange.target(from: from, to: destination), shown.count - 1)
+        guard to != from else { return }
+        if serviceRows == nil {
+            placeRow(id: shown[from], at: to)
+        } else {
+            var next = shown
+            next.insert(next.remove(at: from), at: to)
+            discoveryLayout.order = next
+            saveArrangement()
+        }
+    }
+
+    private func movePhoneLibrary(_ source: IndexSet, to destination: Int) {
+        let shown = visibleLibraries
+        guard let from = source.first, shown.indices.contains(from) else { return }
+        let to = min(PhoneArrange.target(from: from, to: destination), shown.count - 1)
+        guard to != from else { return }
+        layout = layout.moving(shown[from], toIndexAmongVisible: to, in: libraries, fallbackServerID: activeServerID)
+        saveLayout()
+    }
+
+    private func serverName(_ library: JellyfinLibrary) -> Text? {
+        CustomizeLibraryList.serverLabel(for: library, in: libraries, sources: librarySources).map(Text.init(verbatim:))
+    }
+
+    private func phoneHeading(_ title: LocalizedStringKey, note: LocalizedStringKey) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title).phoneText(.rowTitle).accessibilityAddTraits(.isHeader)
+            Text(note).phoneText(.cardDetail).opacity(0.66)
+        }
+        .phoneArrangeNote()
+    }
+
+    private var phonePage: some View {
+        PhoneArrangePage {
+            Section {
+                ForEach(phoneRows) { row in
+                    PhoneArrangeItem(
+                        title: row.title, detail: row.detail, isOn: row.isShown,
+                        rename: row.isRenamable ? { renaming = HomeRowRenameTarget(id: row.id) } : nil, toggle: row.toggle)
+                        .moveDisabled(!row.isShown)
+                        .phoneArrangeRow()
+                }
+                .onMove(perform: movePhoneRow)
+            } header: {
+                VStack(alignment: .leading, spacing: 8) {
+                    SettingsPageTitle("settings.homeRows.title")
+                    SettingsScopeCaption()
+                    Text("settings.homeRows.phoneHint").phoneText(.cardDetail).opacity(0.66)
+                }
+                .phoneArrangeNote()
+            }
+            Section {
+                mergeRowToggle.phoneArrangeRow()
+                rewatchRowToggle.phoneArrangeRow()
+                collectionGroupingRow.phoneArrangeRow()
+            }
+            Section {
+                heroRow.phoneArrangeRow()
+                if heroMode != .off, heroLibraries.count > 1 {
+                    ForEach(heroLibraries, id: \.originKey) { library in
+                        PhoneArrangeItem(
+                            title: Text(verbatim: library.name), detail: serverName(library),
+                            isOn: !heroExcluded.contains(libraryKey(library))) { toggleHeroLibrary(library) }
+                            .phoneArrangeRow()
+                    }
+                }
+            } footer: {
+                if heroMode != .off, heroLibraries.count > 1 {
+                    Text("home.customize.heroLibraries.description").phoneText(.cardDetail).padding(.horizontal, 4)
+                }
+            }
+            if !libraries.isEmpty {
+                Section {
+                    ForEach(visibleLibraries + hiddenLibraries, id: \.originKey) { library in
+                        let isShown = !layout.isHidden(library, fallbackServerID: activeServerID)
+                        PhoneArrangeItem(
+                            title: Text(verbatim: library.name), detail: serverName(library), isOn: isShown
+                        ) { toggleLibrary(library) }
+                            .moveDisabled(!isShown)
+                            .phoneArrangeRow()
+                    }
+                    .onMove(perform: movePhoneLibrary)
+                } header: {
+                    phoneHeading("home.myMedia", note: "home.customize.libraries.description")
+                }
+            }
+            if !droppedSeries.isEmpty {
+                Section {
+                    ForEach(droppedSeries) { series in
+                        PhoneArrangeItem(title: Text(verbatim: series.name), isOn: false) { restore(series) }
+                            .phoneArrangeRow()
+                    }
+                } header: {
+                    phoneHeading("home.customize.hiddenShows", note: "home.customize.hiddenShows.phoneHint")
+                }
+            }
+            Section {
+                Button { confirmsReset = true } label: {
+                    PhoneSettingsRow(title: Text("settings.arrange.reset.action")) {}
+                }
+                .buttonStyle(PhoneSettingsPress())
+                .phoneArrangeRow()
+            }
+        }
+    }
+    #endif
 }
 
 // MARK: - Focusable Tile (no default tvOS button chrome)

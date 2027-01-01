@@ -69,6 +69,22 @@ struct DiscoveryGridView: View {
     }
 
     var body: some View {
+        page
+            .detailDestination(item: $selected) { DiscoveryDestination(entry: $0) }
+            .task { await start() }
+            .modifier(DiscoveryGridUpkeep(isCovered: selected != nil))
+    }
+
+    @ViewBuilder
+    private var page: some View {
+        #if os(iOS)
+        if PhoneLayout.isOn { phonePage } else { widePage }
+        #else
+        widePage
+        #endif
+    }
+
+    private var widePage: some View {
         scrolls {
             VStack(alignment: .leading, spacing: 24) {
                 Text(verbatim: list.title)
@@ -84,10 +100,38 @@ struct DiscoveryGridView: View {
         #endif
         .ignoresSafeArea(edges: .bottom)
         .hidesShellTabBar()
-        .detailDestination(item: $selected) { DiscoveryDestination(entry: $0) }
-        .task { await start() }
-        .modifier(DiscoveryGridUpkeep(isCovered: selected != nil))
     }
+
+    #if os(iOS)
+    private var phonePage: some View {
+        let entries = model?.shelf.entries ?? []
+        let status: AnyView? = if !entries.isEmpty {
+            nil
+        } else if let model, model.hasFailed {
+            AnyView(PhoneTrouble(text: Text("discovery.unavailable")) { await model.loadMore() })
+        } else if let model, model.hasLoaded, !model.isLoading {
+            AnyView(Text("search.empty.noResults").phoneText(.body).opacity(0.76))
+        } else {
+            AnyView(NexusLoader(.page))
+        }
+        return PhoneEntriesPage(
+            title: list.title, count: model?.isAtEnd == true ? entries.count : nil, entries: entries, status: status,
+            foot: phoneFoot(entries.isEmpty), appeared: { index in
+                guard let model, index >= entries.count - 12 else { return }
+                Task { await model.loadMore() }
+            }
+        ) { selected = $0 }
+        .task(id: FillKey(count: entries.count, revision: dependencies.discoveryStore.libraryRevision)) {
+            if let model { await dependencies.discoveryStore.fillIn(model.shelf) }
+        }
+    }
+
+    private func phoneFoot(_ isEmpty: Bool) -> AnyView? {
+        guard !isEmpty, let model else { return nil }
+        if model.isLoading { return AnyView(NexusLoader(.inline)) }
+        return model.hasFailed ? AnyView(PhoneTrouble(text: Text("discovery.unavailable")) { await model.loadMore() }) : nil
+    }
+    #endif
 
     private func scrolls(@ViewBuilder _ content: @escaping () -> some View) -> some View {
         #if os(tvOS)

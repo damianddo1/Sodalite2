@@ -18,12 +18,12 @@ enum RequestMenu {
         var symbol: String { self == .remove ? "xmark.circle" : "tray.and.arrow.down" }
     }
 
-    /// Apple TV only: iPhone and iPad ask from the title's page.
+    /// Apple TV and iPhone: iPad and Mac ask from the title's page.
     static func isOffered(for title: RequestTitle?) -> Bool {
         #if os(tvOS)
         title != nil
         #else
-        false
+        PhoneLayout.isOn && title != nil
         #endif
     }
 
@@ -39,22 +39,23 @@ enum RequestMenu {
         }
     }
 
-    #if os(tvOS)
-    static func perform(_ entry: Entry, _ title: RequestTitle, _ dependencies: DependencyContainer) {
-        guard let appState = dependencies.appState else { return }
-        let request = TitleRequest(title, dependencies, appState)
-        if entry == .remove { RequestDesk.confirmRemoval(request) } else { RequestDesk.ask(request, dependencies) }
-    }
-
+    #if !os(macOS)
     static func menu(for title: RequestTitle, _ dependencies: DependencyContainer, open: @escaping () -> Void) -> GlassMenu {
         let opens = [GlassMenu.Item("detail.episode.showDetails", "info.circle", run: open)]
         let watchlist = [WatchlistStore.menuItem(for: WatchlistTitle(title), dependencies)].compactMap { $0 }
-        guard let entry = entry(for: title, person: dependencies.appState?.activeSeerrUser, store: dependencies.requestStore)
+        guard let entry = entry(
+            for: title, person: dependencies.appState?.activeSeerrUser, store: dependencies.requestStore)
         else { return GlassMenu(title: title.name, groups: [opens, watchlist]) }
         let ask = GlassMenu.Item(entry.title, entry.symbol, isDestructive: entry == .remove) {
             perform(entry, title, dependencies)
         }
         return GlassMenu(title: title.name, groups: entry == .remove ? [opens, watchlist + [ask]] : [opens + [ask], watchlist])
+    }
+
+    static func perform(_ entry: Entry, _ title: RequestTitle, _ dependencies: DependencyContainer) {
+        guard let appState = dependencies.appState else { return }
+        let request = TitleRequest(title, dependencies, appState)
+        if entry == .remove { RequestDesk.confirmRemoval(request) } else { RequestDesk.ask(request, dependencies) }
     }
     #endif
 }
@@ -65,6 +66,8 @@ extension View {
     func requestContextMenu(for title: RequestTitle?, open: @escaping () -> Void) -> some View {
         #if os(tvOS)
         if let title { modifier(RequestHoldMenu(title: title, open: open)) } else { self }
+        #elseif os(iOS)
+        if let title, RequestMenu.isOffered(for: title) { modifier(PhoneRequestMenu(title: title, open: open)) } else { self }
         #else
         self
         #endif
@@ -80,6 +83,19 @@ private struct RequestHoldMenu: ViewModifier {
 
     func body(content: Content) -> some View {
         content.holdMenu { RequestMenu.menu(for: title, dependencies, open: open) }
+    }
+}
+#endif
+
+#if os(iOS)
+private struct PhoneRequestMenu: ViewModifier {
+    let title: RequestTitle
+    let open: () -> Void
+
+    @Environment(\.dependencies) private var dependencies
+
+    func body(content: Content) -> some View {
+        content.contextMenu { PhoneMenu { RequestMenu.menu(for: title, dependencies, open: open) } }
     }
 }
 #endif

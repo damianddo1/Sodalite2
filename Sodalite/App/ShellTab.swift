@@ -79,6 +79,15 @@ enum BrowseTab: String, Hashable, Sendable, CaseIterable {
         }
     }
 
+    /// What the iPhone calls its full grid.
+    var allTitle: String {
+        switch self {
+        case .library: title
+        case .movies: String(localized: "browse.all.movies")
+        case .shows: String(localized: "browse.all.shows")
+        }
+    }
+
     /// The line under Show All.
     var showAllDetail: LocalizedStringKey {
         switch self {

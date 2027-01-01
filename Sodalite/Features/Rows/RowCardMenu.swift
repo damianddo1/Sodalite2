@@ -1,7 +1,7 @@
-#if os(tvOS)
+#if !os(macOS)
 import UIKit
 
-/// The hold menu of a movie, a show or an episode on Apple TV, wherever its card stands.
+/// The hold menu of a movie, a show or an episode on Apple TV and iPhone, wherever its card stands.
 @MainActor
 enum RowCardMenu {
     /// What the page behind the card can do. Nil leaves the entry out.

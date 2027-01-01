@@ -17,10 +17,7 @@ struct TraktSettingsView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 32) {
-                Text("settings.trakt.title")
-                    .font(.largeTitle)
-                    .fontWeight(.bold)
-                    .frame(maxWidth: .infinity)
+                SettingsSubpageTitle("settings.trakt.title")
                     .padding(.bottom, 8)
 
                 if let session = trakt.session {

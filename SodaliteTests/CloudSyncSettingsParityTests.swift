@@ -46,14 +46,14 @@ struct CloudSyncSettingsParityTests {
     /// legacy record knows it, and its Stats half still goes out as `showStatsForNerds`. `versionOrder`
     /// and `playThemeSongs` (Sodalite#219), `autoSkipCommercials` (Sodalite#224), `musicNormalization`
     /// (Sodalite#242), `playPrerolls` (Sodalite#244) `showPlayerClock` (Sodalite#251),
-    /// `showChapterMarks` and `originalAudioForForeignTitles` postdate it the same way.
+    /// `showChapterMarks`, `originalAudioForForeignTitles` and `ringSensitivity` postdate it the same way.
     @Test func everyPlaybackSettingIsInThePayload() {
         let defaults = scratchDefaults("playback")
         let device = storedSettingNames(of: DevicePreferences(store: defaults))
         let profile = storedSettingNames(of: PlaybackPreferences(store: defaults))
             .subtracting(["playerControls", "versionOrder", "playThemeSongs", "autoSkipCommercials",
                           "musicNormalization", "playPrerolls", "showPlayerClock", "showChapterMarks",
-                          "originalAudioForForeignTitles"])
+                          "originalAudioForForeignTitles", "ringSensitivity"])
         let payload = payloadFieldNames(.playback)
             .subtracting(["skipIntervalSeconds", "showDiagnosticOverlay", "focusDiagnosticOverlayOnDV"])
         #expect(profile.isDisjoint(with: device))
@@ -76,14 +76,14 @@ struct CloudSyncSettingsParityTests {
     /// Named exemptions: the two streaming-quality rungs (Sodalite#87), the TrueHD Atmos heights
     /// switch (AetherEngine#731) and its bed layout, the live delay (AetherEngine 7.45.0) and the six audio shaping values
     /// (AetherEngine#923, #1044), the upscaling switches (AetherEngine#846, #1039, the 1080p one) and the audio delay
-    /// (AetherEngine#464) and the HDR10+ preference (Sodalite#245) postdate the legacy records.
+    /// (AetherEngine#464) and the HDR10+ preference (Sodalite#245) and the iPhone's Picture in Picture switch postdate the legacy records.
     /// Those records exist only for builds that already read them, and no such build knows any of them.
     @Test func everyDeviceValueTravelsInOneLegacyRecord() {
         let device = storedSettingNames(of: DevicePreferences(store: scratchDefaults("device")))
             .subtracting(["streamingQualityWifi", "streamingQualityCellular", "trueHDAtmosHeights", "objectAudioLayout", "liveDelay",
                           "speakerLayout", "dialogueBoost", "nightMode", "nightModeStartHour", "nightModeEndHour", "lfeInStereoDownmix",
                           "enhancedUpscaling", "lineArtUpscaling", "fullHDUpscaling", "audioDelayMilliseconds",
-                          "preferHDR10PlusOverForcedDolbyVision"])
+                          "preferHDR10PlusOverForcedDolbyVision", "startsPictureInPicture"])
         let playback = device.intersection(payloadFieldNames(.playback))
         let appearance = device.intersection(payloadFieldNames(.appearance))
         #expect(playback.isDisjoint(with: appearance))

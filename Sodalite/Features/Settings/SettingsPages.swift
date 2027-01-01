@@ -1,8 +1,8 @@
-#if os(tvOS)
+#if os(tvOS) || os(iOS)
 import AetherEngine
 import SwiftUI
 
-/// Every page Settings opens on Apple TV, with what its tile says. One list, so a page is named,
+/// Every page Settings opens on Apple TV and the iPhone, with what its tile says. One list, so a page is named,
 /// guarded and opened the same way wherever its tile stands.
 enum SettingsPage: Hashable {
     // The profile card
@@ -15,6 +15,9 @@ enum SettingsPage: Hashable {
     case homeRows, tabs
     case storedData, log
     case changelog, licenses
+    #if os(iOS)
+    case downloads
+    #endif
 
     var icon: String {
         switch self {
@@ -39,6 +42,9 @@ enum SettingsPage: Hashable {
         case .log: "text.alignleft"
         case .changelog: "sparkles"
         case .licenses: "doc.text"
+        #if os(iOS)
+        case .downloads: "arrow.down.circle"
+        #endif
         }
     }
 
@@ -60,11 +66,18 @@ enum SettingsPage: Hashable {
         case .trakt: "settings.trakt.title"
         case .playerControls: "settings.playerControls.title"
         case .homeRows: "settings.homeRows.title"
+        #if os(iOS)
+        case .tabs: "settings.shownPages.title"
+        #else
         case .tabs: "settings.tabs.title"
+        #endif
         case .storedData: "settings.cachedData.title"
         case .log: "settings.log.title"
         case .changelog: "settings.changelog.title"
         case .licenses: "settings.licenses.title"
+        #if os(iOS)
+        case .downloads: "settings.downloads.title"
+        #endif
         }
     }
 
@@ -86,11 +99,18 @@ enum SettingsPage: Hashable {
         case .trakt: isTraktConnected ? "settings.trakt.subtitle.connected" : "settings.trakt.subtitle.notConnected"
         case .playerControls: "settings.playerControls.subtitle"
         case .homeRows: "settings.homeRows.detail"
+        #if os(iOS)
+        case .tabs: "settings.shownPages.subtitle"
+        #else
         case .tabs: "settings.tabs.subtitle.order"
+        #endif
         case .storedData: "settings.cachedData.subtitle"
         case .log: "settings.log.subtitle"
         case .changelog: "settings.changelog.subtitle"
         case .licenses: "settings.licenses.subtitle"
+        #if os(iOS)
+        case .downloads: "settings.downloads.subtitle"
+        #endif
         }
     }
 
@@ -121,7 +141,14 @@ enum SettingsPage: Hashable {
         case .appearance: AppearanceSettingsView()
         case .playback: PlaybackSettingsView(part: .playback)
         case .subtitlesAndAudio: PlaybackSettingsView(part: .subtitlesAndAudio)
+        #if os(tvOS)
         case .homeAndTabs: HomeAndTabsPage()
+        case .tabs: TabVisibilitySettingsView()
+        #else
+        case .homeAndTabs: HomeCustomizeView()
+        case .tabs: PhoneShownPages()
+        case .downloads: DownloadSettingsView()
+        #endif
         case .stats: WatchStatsView()
         case .data: SettingsDataPage()
         case .about: SettingsAboutPage()
@@ -131,7 +158,6 @@ enum SettingsPage: Hashable {
         case .trakt: TraktSettingsView()
         case .playerControls: PlayerControlsSettingsView()
         case .homeRows: HomeCustomizeView()
-        case .tabs: TabVisibilitySettingsView()
         case .storedData: CachedDataView()
         case .log: DiagnosticLogView()
         case .changelog: ChangelogListView()
@@ -140,6 +166,7 @@ enum SettingsPage: Hashable {
     }
 }
 
+#if os(tvOS)
 // MARK: - Tiles
 
 /// Opens a settings page, past the PIN where the page has one.
@@ -263,6 +290,8 @@ extension View {
     func settingsBackdrop() -> some View { modifier(SettingsBackdrop()) }
 }
 
+#endif
+
 // MARK: - Groups
 
 struct SettingsGeneralPage: View {
@@ -274,6 +303,9 @@ struct SettingsGeneralPage: View {
             SettingsGlassTile(page: .parental)
             if dependencies.cloudSync != nil { SettingsGlassTile(page: .cloudSync) }
             if dependencies.trakt.isAvailable { SettingsGlassTile(page: .trakt) }
+            #if os(iOS)
+            SettingsGlassTile(page: .tabs)
+            #endif
         }
     }
 }
@@ -295,7 +327,8 @@ struct SettingsDataPage: View {
             SettingsGlassTile(page: .log)
             Button { reset?.ask() } label: {
                 SettingsTileLabel(
-                    icon: "arrow.counterclockwise", title: "settings.reset.button", detail: Text("settings.reset.detail")
+                    icon: "arrow.counterclockwise", title: "settings.reset.button",
+                    detail: Text(PhoneLayout.isOn ? "settings.reset.detail.phone" : "settings.reset.detail")
                 )
             }
             .buttonStyle(SettingsGlassTileStyle())
@@ -328,14 +361,41 @@ struct SettingsAboutPage: View {
         SettingsTilePage(title: "settings.group.about") {
             SettingsGlassTile(page: .changelog)
             SettingsGlassTile(page: .licenses)
+            #if os(tvOS)
             facts.padding(.top, 28)
             Text("settings.about.tmdbAttribution")
                 .font(AppType.cardSubtitle)
                 .foregroundStyle(.white.opacity(0.5))
                 .frame(maxWidth: 900, alignment: .leading)
+            #else
+            Color.clear.frame(height: 18).containerValue(\.isOutsideSettingsCard, true)
+            facts
+            Text("settings.about.tmdbAttribution")
+                .phoneText(.cardDetail)
+                .foregroundStyle(.white.opacity(0.55))
+                .padding(.top, 14)
+                .padding(.horizontal, 4)
+                .containerValue(\.isOutsideSettingsCard, true)
+            #endif
         }
     }
 
+    #if os(iOS)
+    @ViewBuilder
+    private var facts: some View {
+        fact("settings.about.version", "Nexus \(Self.info("CFBundleShortVersionString")) (\(Self.info("CFBundleVersion")))")
+        fact("settings.about.engine", "AetherEngine \(AetherEngine.version)")
+        if let server = appState.activeServer {
+            if let version = server.version { fact("settings.about.serverVersion", version) }
+            fact("settings.about.serverAddress", server.url.host ?? "")
+        }
+    }
+
+    private func fact(_ label: LocalizedStringKey, _ value: String) -> some View {
+        PhoneSettingsRow(title: Text(label)) { PhoneSettingsValue(text: value) }
+            .accessibilityElement(children: .combine)
+    }
+    #else
     private var facts: some View {
         HStack(alignment: .top, spacing: 64) {
             Image("Logo")
@@ -361,6 +421,8 @@ struct SettingsAboutPage: View {
         .lineLimit(1)
         .accessibilityElement(children: .combine)
     }
+
+    #endif
 
     private static func info(_ key: String) -> String {
         Bundle.main.infoDictionary?[key] as? String ?? "1"

@@ -18,6 +18,47 @@ extension View {
     }
 }
 
+/// "Director  Jane Doe": the label dimmer than the names.
+struct TitleCreditLine: Identifiable, Equatable {
+    let label: String
+    let names: String
+    var id: String { label }
+
+    /// Who made it and who is in it, for the space between the story and the buttons.
+    static func lines(for groups: [CreditGroup]) -> [TitleCreditLine] {
+        var lines: [TitleCreditLine] = []
+        if let makers = groups.first(where: { $0.kind == .directors || $0.kind == .creators }) {
+            lines.append(TitleCreditLine(
+                label: makers.kind.label(count: makers.people.count),
+                names: makers.people.prefix(3).map(\.name).joined(separator: ", ")))
+        }
+        if let cast = groups.first(where: { $0.kind == .cast }) {
+            lines.append(TitleCreditLine(
+                label: String(localized: "detail.starring"),
+                names: cast.people.prefix(4).map(\.name).joined(separator: ", ")))
+        }
+        return lines
+    }
+}
+
+/// Letterboxd's three dots, white where they meet.
+struct LetterboxdMark: View {
+    let height: CGFloat
+
+    var body: some View {
+        // From one center to the next, as in the logo.
+        let step = height * 0.85
+        Canvas { context, _ in
+            let dots = (0..<3).map { Path(ellipseIn: CGRect(x: CGFloat($0) * step, y: 0, width: height, height: height)) }
+            let colors = [Color(red: 1, green: 0.5, blue: 0), Color(red: 0, green: 0.88, blue: 0.33),
+                          Color(red: 0.25, green: 0.74, blue: 0.96)]
+            for (dot, color) in zip(dots, colors) { context.fill(dot, with: .color(color)) }
+            for (one, next) in zip(dots, dots.dropFirst()) { context.fill(one.intersection(next), with: .color(.white)) }
+        }
+        .frame(width: height + 2 * step, height: height)
+    }
+}
+
 #if os(tvOS)
 /// Where on the page each of them begins. Only read when focus changes, so nothing redraws for it.
 @MainActor final class TitlePageAnchors {
@@ -324,29 +365,6 @@ struct TitleHero<Logo: View, Buttons: View>: View {
     }
 }
 
-/// "Director  Jane Doe": the label dimmer than the names.
-struct TitleCreditLine: Identifiable, Equatable {
-    let label: String
-    let names: String
-    var id: String { label }
-
-    /// Who made it and who is in it, for the space between the story and the buttons.
-    static func lines(for groups: [CreditGroup]) -> [TitleCreditLine] {
-        var lines: [TitleCreditLine] = []
-        if let makers = groups.first(where: { $0.kind == .directors || $0.kind == .creators }) {
-            lines.append(TitleCreditLine(
-                label: makers.kind.label(count: makers.people.count),
-                names: makers.people.prefix(3).map(\.name).joined(separator: ", ")))
-        }
-        if let cast = groups.first(where: { $0.kind == .cast }) {
-            lines.append(TitleCreditLine(
-                label: String(localized: "detail.starring"),
-                names: cast.people.prefix(4).map(\.name).joined(separator: ", ")))
-        }
-        return lines
-    }
-}
-
 /// A few lines of the story. Selected, it opens in full.
 struct TitleStory: View {
     let text: String
@@ -458,24 +476,6 @@ struct TitleDetailsLine: View {
                 Text(verbatim: detail)
             }
         }
-    }
-}
-
-/// Letterboxd's three dots, white where they meet.
-private struct LetterboxdMark: View {
-    let height: CGFloat
-
-    var body: some View {
-        // From one center to the next, as in the logo.
-        let step = height * 0.85
-        Canvas { context, _ in
-            let dots = (0..<3).map { Path(ellipseIn: CGRect(x: CGFloat($0) * step, y: 0, width: height, height: height)) }
-            let colors = [Color(red: 1, green: 0.5, blue: 0), Color(red: 0, green: 0.88, blue: 0.33),
-                          Color(red: 0.25, green: 0.74, blue: 0.96)]
-            for (dot, color) in zip(dots, colors) { context.fill(dot, with: .color(color)) }
-            for (one, next) in zip(dots, dots.dropFirst()) { context.fill(one.intersection(next), with: .color(.white)) }
-        }
-        .frame(width: height + 2 * step, height: height)
     }
 }
 

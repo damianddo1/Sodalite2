@@ -21,8 +21,82 @@ struct OnboardingScaffold<Mark: View, Content: View, Actions: View>: View {
     /// 2026-10-14). While the keyboard is up the mark steps aside and the title shrinks, the way
     /// the system's own setup screens make room.
     @State private var keyboardIsUp = false
+    @State private var phoneShape = PhoneMetrics.Shape.tall
 
     var body: some View {
+        Group {
+            if PhoneLayout.isOn { phonePage } else { page }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
+            withAnimation(.easeOut(duration: 0.25)) { keyboardIsUp = true }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
+            withAnimation(.easeOut(duration: 0.25)) { keyboardIsUp = false }
+        }
+    }
+
+    /// The iPhone: one column in the middle, and beside each other where the phone is wide, clear of the fold.
+    private var phonePage: some View {
+        let isWide = phoneShape == .openWide || phoneShape == .short
+        return GeometryReader { geometry in
+            ScrollView {
+                Group {
+                    if isWide, geometry.size.width > 560 {
+                        HStack(spacing: 0) {
+                            phoneColumn { phoneWords }.frame(width: geometry.size.width / 2)
+                            phoneColumn { phoneControls }.frame(width: geometry.size.width / 2)
+                        }
+                    } else {
+                        phoneColumn {
+                            phoneWords
+                            phoneControls.padding(.top, keyboardIsUp ? 16 : 24)
+                        }
+                    }
+                }
+                .padding(.vertical, 12)
+                .frame(maxWidth: .infinity, minHeight: geometry.size.height)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            .scrollDismissesKeyboard(.interactively)
+        }
+        .background {
+            PhoneGlowGround()
+                .ignoresSafeArea(.keyboard)
+                .onGeometryChange(for: PhoneMetrics.Shape.self) { PhoneMetrics.shape(of: $0.size) } action: { phoneShape = $0 }
+        }
+        .environment(\.colorScheme, .dark)
+    }
+
+    private func phoneColumn(@ViewBuilder _ column: () -> some View) -> some View {
+        VStack(spacing: 0, content: column)
+            .frame(maxWidth: PhoneNoticeMetrics.width)
+            .padding(.horizontal, 24)
+            .frame(maxWidth: .infinity)
+    }
+
+    @ViewBuilder
+    private var phoneWords: some View {
+        if !keyboardIsUp {
+            mark()
+                .padding(.bottom, 18)
+                .transition(.opacity.combined(with: .scale(scale: 0.8)))
+        }
+        VStack(spacing: 8) {
+            title.phoneText(.hero(26)).foregroundStyle(.white).accessibilityAddTraits(.isHeader)
+            if let subtitle { subtitle.phoneText(.body).foregroundStyle(.white.opacity(0.7)) }
+        }
+        .multilineTextAlignment(.center)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var phoneControls: some View {
+        VStack(spacing: 12) {
+            content()
+            actions()
+        }
+    }
+
+    private var page: some View {
         ScrollView {
             VStack(spacing: keyboardIsUp ? 20 : 28) {
                 VStack(spacing: 16) {
@@ -62,12 +136,6 @@ struct OnboardingScaffold<Mark: View, Content: View, Actions: View>: View {
             .frame(maxWidth: Self.columnWidth)
             .frame(maxWidth: .infinity)
         }
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
-            withAnimation(.easeOut(duration: 0.25)) { keyboardIsUp = true }
-        }
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
-            withAnimation(.easeOut(duration: 0.25)) { keyboardIsUp = false }
-        }
     }
 
     /// One column on an iPad too, the width of a form rather than of the screen.
@@ -88,7 +156,7 @@ extension OnboardingScaffold where Mark == OnboardingLogo {
 /// The app's mark. The artwork carries its own glow on a transparent ground, so it stands free
 /// rather than in an icon tile.
 struct OnboardingLogo: View {
-    var size: CGFloat = 112
+    var size: CGFloat = PhoneLayout.isOn ? 72 : 112
 
     var body: some View {
         Image("Logo")
@@ -108,10 +176,14 @@ struct OnboardingCard<Content: View>: View {
             content()
         }
         .frame(maxWidth: .infinity)
-        .background(Color.Theme.restFill, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .strokeBorder(Color.Theme.panelEdge, lineWidth: 1)
+        .background {
+            if PhoneLayout.isOn {
+                PhoneSettingsGlass(radius: 18)
+            } else {
+                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                    .fill(Color.Theme.restFill)
+                    .strokeBorder(Color.Theme.panelEdge, lineWidth: 1)
+            }
         }
     }
 }
@@ -140,7 +212,24 @@ struct OnboardingPrimaryButton: View {
     /// The accent's own foreground, as on every other accent fill (Sodalite#111).
     private var contentColor: Color { appearanceTheme.palette.foreground.color }
 
+    @ViewBuilder
     var body: some View {
+        if PhoneLayout.isOn { phoneButton } else { button }
+    }
+
+    private var phoneButton: some View {
+        Button(action: action) {
+            ZStack {
+                Text(title).opacity(isLoading ? 0 : 1)
+                if isLoading { NexusLoader(.button(.accent)).tint(PhoneMainButtonStyle.ink) }
+            }
+        }
+        .buttonStyle(PhoneMainButtonStyle(height: PhoneNoticeMetrics.button, grows: true))
+        .opacity(isEnabled || isLoading ? 1 : 0.45)
+        .disabled(isLoading)
+    }
+
+    private var button: some View {
         Button(action: action) {
             ZStack {
                 if isLoading {
@@ -165,7 +254,16 @@ struct OnboardingSecondaryButton: View {
     var isLoading: Bool = false
     let action: () -> Void
 
+    @ViewBuilder
     var body: some View {
+        if PhoneLayout.isOn {
+            PhoneWordsButton(title: title, isLoading: isLoading, action: action)
+        } else {
+            button
+        }
+    }
+
+    private var button: some View {
         Button(action: action) {
             HStack(spacing: 8) {
                 if isLoading { NexusLoader(.button()) }

@@ -1,4 +1,4 @@
-#if os(tvOS)
+#if !os(macOS)
 import CoreImage
 import SwiftUI
 
@@ -21,10 +21,10 @@ nonisolated enum ArtworkGlow {
     /// How large a selected card stands: `FocusResponse.card.lifted(width:)`, off the main thread.
     static func selectedScale(width: CGFloat) -> CGFloat { min(1.10, 1 + 2 * 11 / max(width, 1)) }
 
-    private static let space = CGColorSpace(name: CGColorSpace.sRGB)!
+    static let space = CGColorSpace(name: CGColorSpace.sRGB)!
     /// Composited in plain sRGB, like the browser the look was approved in, and in half floats: these
     /// gradients are long and dark, and 8 bits band visibly on a large TV.
-    private static let context = CIContext(options: [
+    static let context = CIContext(options: [
         .workingColorSpace: space, .workingFormat: CIFormat.RGBAh.rawValue, .cacheIntermediates: false,
     ])
 
@@ -104,6 +104,7 @@ nonisolated enum ArtworkGlow {
     }
 }
 
+#if os(tvOS)
 /// What has been read off one piece of artwork.
 nonisolated struct ArtworkReading: @unchecked Sendable {
     let light: ArtworkLight
@@ -171,4 +172,5 @@ nonisolated enum ArtworkReadings {
         return nil
     }
 }
+#endif
 #endif

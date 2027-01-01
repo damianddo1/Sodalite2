@@ -72,6 +72,9 @@ enum SearchMerge {
             .joined(separator: " ")
     }
 
+    /// Nobody types the sign in the middle of a name: "spiderman" is Spider-Man and "walle" is WALL·E.
+    private static func joined(_ folded: String) -> String { folded.filter { $0 != " " } }
+
     /// Jellyfin's titles and then the service's that Jellyfin did not find, such as those behind a
     /// typo. A title called exactly what was typed is always first, then those that begin with it.
     static func library(jellyfin: [JellyfinItem], service: [JellyfinItem], query: String) -> [JellyfinItem] {
@@ -94,8 +97,12 @@ enum SearchMerge {
         }
         let asked = folded(query)
         func rank(_ item: JellyfinItem) -> Int {
+            guard !asked.isEmpty else { return 4 }
             let name = folded(item.name)
-            return name == asked ? 0 : name.hasPrefix(asked) && !asked.isEmpty ? 1 : 2
+            if name == asked { return 0 }
+            if joined(name) == joined(asked) { return 1 }
+            if name.hasPrefix(asked) { return 2 }
+            return joined(name).hasPrefix(joined(asked)) ? 3 : 4
         }
         return merged.enumerated()
             .sorted { (rank($0.element), $0.offset) < (rank($1.element), $1.offset) }

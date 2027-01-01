@@ -43,7 +43,7 @@ private struct DiscoveryTitleBody: View {
     /// What stands in the way of asking, else what the card says, unless the button says it already.
     private var eyebrow: String? {
         guard let request else { return DiscoveryMark.text(for: item) }
-        return RequestButtons.notice(request, appState)
+        return request.notice(appState)
             ?? (request.state == .request ? DiscoveryMark.text(for: item, isRequested: false) : nil)
     }
     private var story: String? { [item.overview, entry.item.overview].compactMap { $0 }.first { !$0.isEmpty } }

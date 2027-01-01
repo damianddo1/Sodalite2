@@ -101,5 +101,10 @@
 		<string>Inter.ttf</string>
 		<string>Sora.ttf</string>
 	</array>
+	<key>UILaunchScreen~iphone</key>
+	<dict>
+		<key>UIColorName</key>
+		<string>PhoneLaunchGround</string>
+	</dict>
 </dict>
 </plist>

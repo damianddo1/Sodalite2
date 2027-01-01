@@ -27,6 +27,12 @@ nonisolated struct CreditPerson: Identifiable, Equatable, Sendable {
 enum TitleCredits {
     /// As many as anyone scrolls through; a long-running show can bring hundreds.
     static let castLimit = 30
+    #if os(tvOS)
+    static let photoWidth = Int(CreditCardSize.photo.width * 2)
+    #else
+    /// The widest poster card of an iPhone, at three pixels a point.
+    static let photoWidth = 426
+    #endif
 
     /// One person before they have a place in the row.
     private struct Entry {

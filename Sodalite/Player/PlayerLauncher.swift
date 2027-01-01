@@ -66,6 +66,15 @@ struct PlayerLauncher: UIViewControllerRepresentable {
 
     func updateUIViewController(_ host: PlayerLauncherHostVC, context: Context) {
         if isPresented, let item, host.presentedPlayer == nil, !host.isLaunching {
+            #if os(iOS)
+            if PiPSessionCoordinator.shared.bringBackIfPlaying(
+                itemID: item.id, sourceID: preferredMediaSourceID,
+                startFromBeginning: startFromBeginning, isQueue: !playQueue.isEmpty) {
+                let isPresentedBinding = _isPresented
+                DispatchQueue.main.async { isPresentedBinding.wrappedValue = false }
+                return
+            }
+            #endif
             // Latch the launch so a re-render while we wait for the presentation
             // context to settle can't build a second PlayerViewModel (each one
             // re-requests PlaybackInfo) -- the churn that crashed #31.
@@ -110,7 +119,8 @@ struct PlayerLauncher: UIViewControllerRepresentable {
                 // Engage the orientation mode BEFORE presenting: the system validates the player VC's
                 // supportedInterfaceOrientations against the app's allowed set at present time, so in
                 // locked mode the delegate must already permit landscape or it throws "no common orientation".
-                PlayerOrientation.engage(locked: preferences.appliesRotationLock, session: playerVC.orientationSession)
+                PlayerOrientation.engage(locked: preferences.appliesRotationLock, session: playerVC.orientationSession,
+                                         followsWhenOpen: playerVC.viewModel.usesPhonePlayer)
                 #endif
                 return playerVC
             }
@@ -213,9 +223,7 @@ final class PlayerLauncherHostVC: UIViewController {
         }
 
         // Second video while PiP runs: close the PiP session first (progress reported), Netflix behavior.
-        #if os(tvOS)
         PiPSessionCoordinator.shared.endActiveSession()
-        #endif
 
         let playerVC = build()
         presentedPlayer = playerVC

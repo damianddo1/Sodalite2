@@ -113,8 +113,8 @@ struct ServerAddressEntryView: View {
 
     private var touchScreen: some View {
         OnboardingScaffold(
-            title: Text("auth.server.title"),
-            subtitle: Text("auth.server.subtitle")
+            title: Text(PhoneLayout.isOn ? "phone.enterAddress" : "auth.server.title"),
+            subtitle: Text(PhoneLayout.isOn ? "phone.enterAddress.body" : "auth.server.subtitle")
         ) {
             if let vm = viewModel {
                 OnboardingCard {

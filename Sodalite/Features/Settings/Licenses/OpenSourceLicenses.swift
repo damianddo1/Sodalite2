@@ -20,8 +20,8 @@ enum OpenSourceLicenses {
         OpenSourceComponent(
             name: "AetherEngine",
             licenseName: "LGPL-3.0 with App Store / DRM Exception",
-            url: "https://github.com/superuser404notfound/AetherEngine",
-            notice: nil,
+            url: "https://github.com/damianddo1/AetherEngine",
+            notice: "This app uses a modified copy of AetherEngine 7.75.0. Its source is at the URL above; the original is at github.com/superuser404notfound/AetherEngine.",
             textResource: "LicenseText-AetherEngine"
         ),
         OpenSourceComponent(

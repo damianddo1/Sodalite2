@@ -54,7 +54,28 @@ struct CatalogMyRequestsView: View {
         selectedMedia = SeerrMedia.stub(tmdbID: tmdbID, mediaType: mediaType)
     }
 
+    #if os(iOS)
+    @Environment(\.phoneBrowse) private var phoneBrowse
+    #endif
+
+    @ViewBuilder
     private var emptyState: some View {
+        #if os(iOS)
+        if PhoneLayout.isOn {
+            PhoneEmpty(
+                symbol: "tray", title: "phone.empty.requests.title", detail: "phone.empty.requests.body",
+                button: "phone.empty.openDiscover"
+            ) { phoneBrowse?(.discover) }
+            .frame(maxHeight: .infinity)
+        } else {
+            noRequests
+        }
+        #else
+        noRequests
+        #endif
+    }
+
+    private var noRequests: some View {
         VStack(spacing: 16) {
             Image(systemName: "tray")
                 .font(.system(size: 48))

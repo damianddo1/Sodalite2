@@ -74,8 +74,9 @@ struct UserPickerView: View {
     #if os(iOS)
     private var touchScreen: some View {
         OnboardingScaffold(
-            title: Text(verbatim: server.name),
-            subtitle: Text(String(localized: "auth.users.title", defaultValue: "Who's watching?"))
+            title: PhoneLayout.isOn ? Text("profile.launch.subtitle") : Text(verbatim: server.name),
+            subtitle: PhoneLayout.isOn
+                ? Text(verbatim: server.name) : Text(String(localized: "auth.users.title", defaultValue: "Who's watching?"))
         ) {
             if isLoading {
                 NexusLoader(.page)
@@ -86,7 +87,9 @@ struct UserPickerView: View {
                 touchNotice(systemImage: "person.crop.circle.badge.questionmark", message: emptyMessage)
             } else {
                 LazyVGrid(
-                    columns: Array(repeating: GridItem(.flexible(), spacing: 16), count: min(3, users.count)),
+                    columns: Array(
+                        repeating: PhoneLayout.isOn ? GridItem(.fixed(92), spacing: 16) : GridItem(.flexible(), spacing: 16),
+                        count: min(3, users.count)),
                     spacing: 24
                 ) {
                     ForEach(users) { user in
@@ -106,7 +109,7 @@ struct UserPickerView: View {
             } else if users.isEmpty && !isLoading {
                 OnboardingPrimaryButton(title: "auth.users.signIn") { manualLogin = true }
             } else if !isLoading {
-                OnboardingSecondaryButton(title: "auth.users.manual") { manualLogin = true }
+                OnboardingSecondaryButton(title: PhoneLayout.isOn ? "phone.someoneElse" : "auth.users.manual") { manualLogin = true }
             }
         }
     }
@@ -317,7 +320,7 @@ private struct UserPickerCard: View {
     @Environment(\.horizontalSizeClass) private var hSizeClass
     @FocusState private var isFocused: Bool
 
-    private var diameter: CGFloat { hSizeClass == .compact ? 110 : 160 }
+    private var diameter: CGFloat { PhoneLayout.isOn ? 76 : hSizeClass == .compact ? 110 : 160 }
 
     var body: some View {
         Button(action: action) {
@@ -337,7 +340,7 @@ private struct UserPickerCard: View {
     private var avatar: some View {
         ProfileAvatar(
             name: user.name, url: profileImageURL, diameter: diameter,
-            font: .system(size: hSizeClass == .compact ? 38 : 52, weight: .semibold, design: .rounded)
+            font: .system(size: PhoneLayout.isOn ? 28 : hSizeClass == .compact ? 38 : 52, weight: .semibold, design: .rounded)
         )
         .overlay(
             // Not `.focusStroke`: padded outward, so it rings the avatar rather than sitting on its

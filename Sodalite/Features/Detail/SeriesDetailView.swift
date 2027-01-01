@@ -18,7 +18,7 @@ struct SeriesDetailView: View {
     @State private var navigateToItem: JellyfinItem?
     @State private var navigateToPerson: PersonRoute?
     @State private var navigateToSeerrRequest: SeerrMedia?
-    #if os(tvOS)
+    #if !os(macOS)
     @State private var seasonRequest: TitleRequest?
     #endif
     @State private var backdropURL: URL?
@@ -143,7 +143,7 @@ struct SeriesDetailView: View {
     @State private var episodeAim = EpisodeRowAim()
     /// The episode the player session is on while it sits in front of the page. The row scrolls to it behind the modal, so the card the return restore aims at is already rendered when the player closes.
     @State private var episodeRowFollowID: String?
-    #if os(tvOS)
+    #if !os(macOS)
     /// Seerr's schedule by season number, for the episodes that are not out yet.
     @State private var schedules: [Int: [SeerrEpisode]] = [:]
     #endif
@@ -155,14 +155,18 @@ struct SeriesDetailView: View {
     @State private var episodeRowPosition = ScrollPosition()
     /// Gates the isLoading crossfade so it stays inert during the cover's present transition (the viewModel is built lazily in onAppear, so isLoading flips while the fullScreenCover dissolves in and animating those flips reads as an ugly top-left fly-in). Same fix as MovieDetailView.
     @State private var didSettleIn = false
-    #if os(tvOS)
-    /// See `MovieDetailView`: the discovery service's part of a page that is complete without it.
+    #if !os(macOS)
+    /// See `MovieDetailView`.
     @State private var extras = TitleExtras()
+    @State private var navigateToDiscovery: DiscoveryEntry?
+    #endif
+    #if os(tvOS)
     @State private var isDeep = false
     /// Play has had the focus once.
     @State private var hasOpened = false
     @State private var light = ArtworkLight.neutral
-    @State private var navigateToDiscovery: DiscoveryEntry?
+    #elseif os(iOS)
+    @State private var phoneLight = PhoneTitleLight()
     #endif
 
     let item: JellyfinItem
@@ -247,13 +251,19 @@ struct SeriesDetailView: View {
             && !settledEpisodeDetailIDs.contains(episode.id)
     }
 
+    /// A title opened from a card is known well enough to stand at once. The rest comes to it.
+    private var standsAtOnce: Bool { PhoneLayout.isOn && item.imageTags?.primary != nil }
+
     var body: some View {
         ZStack {
             // Solid black behind the spinner; backdrop held back until content is ready to crossfade over it.
             Color.black.ignoresSafeArea()
 
+            #if os(iOS)
+            if PhoneLayout.isOn { phoneGround }
+            #endif
             #if !os(tvOS)
-            if let vm = viewModel, !vm.isLoading {
+            if let vm = viewModel, !vm.isLoading, !PhoneLayout.isOn {
                 DetailBackdrop(
                     imageURL: backdropURL,
                     posterFallbackURL: vm.heroPosterURL(for: vm.item)
@@ -264,10 +274,16 @@ struct SeriesDetailView: View {
             }
             #endif
 
-            if let vm = viewModel, !vm.isLoading {
+            if let vm = viewModel, !vm.isLoading || standsAtOnce {
                 #if os(tvOS)
                 titlePage(vm: vm)
                     .transition(.opacity)
+                #elseif os(iOS)
+                if PhoneLayout.isOn {
+                    phonePage(vm: vm).transition(.opacity)
+                } else {
+                    contentOverlay(vm: vm)
+                }
                 #else
                 contentOverlay(vm: vm)
                 #endif
@@ -283,7 +299,7 @@ struct SeriesDetailView: View {
                 .transition(.opacity)
             }
         }
-        .animation(didSettleIn ? .easeInOut(duration: 0.25) : nil, value: viewModel?.isLoading)
+        .animation(didSettleIn && !standsAtOnce ? .easeInOut(duration: 0.25) : nil, value: viewModel?.isLoading)
         // Menu returns to the series state rather than dismissing the page (Sodalite#146). The page
         // swaps its header for an episode rather than pushing a screen, so tvOS had nothing to pop
         // and Menu went straight past it to the detail cover: opening an episode cost the whole show
@@ -299,7 +315,7 @@ struct SeriesDetailView: View {
         .onExitCommandIfEnabled(isShowingEpisode && episodeOrigin.hasSeriesStateBehind, perform: closeEpisodeState)
         // iPhone portrait respects the safe area so detail content is not clipped under the status
         // bar; the backdrop keeps its own .ignoresSafeArea() to stay full-bleed. tvOS/iPad full-bleed.
-        .ignoresSafeArea(when: !isPhonePortrait)
+        .ignoresSafeArea(when: !isPhonePortrait && !PhoneLayout.isOn)
         .hidesToolbarBackground()
         .downloadRungDialog(target: $downloadTarget)
         .onChange(of: showPlayer) { _, isShowing in
@@ -496,7 +512,7 @@ struct SeriesDetailView: View {
                 }
             }
         }
-        #if os(tvOS)
+        #if !os(macOS)
         .navigationDestination(item: $navigateToDiscovery) { entry in
             DiscoveryDestination(entry: entry)
                 .detailCoverPush()
@@ -731,19 +747,6 @@ struct SeriesDetailView: View {
             extras, key: DiscoveryKey.make(for: vm.item), isDeep: isDeep, isInPeople: focusedCastID != nil)
     }
 
-    private func findMissingSeasons(of item: JellyfinItem) async {
-        guard appState.isSeerrConnected, let id = item.tmdbID, seasonRequest?.title.key.tmdbID != id,
-              appState.activeSeerrUser?.canRequest(.tv) == true else { return }
-        // Nothing on the first screen waits for it.
-        try? await Task.sleep(for: .milliseconds(900))
-        guard !Task.isCancelled else { return }
-        let request = TitleRequest(
-            RequestTitle(type: .tv, tmdbID: id, name: item.name, year: item.productionYear.map(String.init)),
-            dependencies, appState)
-        await request.load()
-        if request.hasLoaded { seasonRequest = request }
-    }
-
     private var pageRest: TitlePageRest? {
         if focusedAction != nil { return .hero }
         if focusedSeasonID != nil || focusedEpisodeID != nil { return .episodes }
@@ -751,31 +754,14 @@ struct SeriesDetailView: View {
     }
 
     private func titleHero(vm: DetailViewModel, groups: [CreditGroup], bottomInset: CGFloat) -> some View {
-        let prefs = dependencies.appearancePreferences
-        let policy = dependencies.spoilerPolicy(userID: appState.activeUser?.id)
-        let size = isShowingEpisode
-            ? displayItem.effectiveMediaSource(id: versionSelection.preferredSourceID(for: displayItem))?.size
-                .map(TechFacts.formatFileSize)
-            : nil
-        let length = isShowingEpisode
-            ? episodeMetadataLine(vm: vm)
-            : vm.item.childCount.flatMap { $0 > 0 ? String(localized: "detail.seasonCount \($0)") : nil }
-        return TitleHero(
-            scores: .resolve(
-                discovery: extras.shownTitle?.item, title: extras.shownTitle, item: vm.item,
-                external: vm.externalRatings,
-                isWaiting: !extras.hasSettled || vm.isAwaitingExternalRatings,
-                showsCommunity: prefs.showCommunityRating, showsCritics: prefs.showCriticRating
-            ),
-            details: formatBadgePills() + [size].compactMap { $0 },
+        TitleHero(
+            scores: pageScores(vm: vm),
+            details: pageDetails,
             bottomInset: bottomInset,
             posterURL: vm.seriesHeroPosterURL(for: vm.item, episode: initialEpisode),
             posterIcon: "tv",
-            facts: TitleFacts.line(for: vm.item, discovery: extras.shownTitle?.item, seasons: length),
-            eyebrow: selectedEpisode.map {
-                EpisodeMetadataFormatter.label(
-                    season: $0.parentIndexNumber, episode: $0.indexNumber, title: policy.visibleTitle(of: $0))
-            },
+            facts: pageFacts(vm: vm),
+            eyebrow: episodeEyebrow,
             story: displayOverview ?? (isShowingEpisode ? nil : extras.shownTitle?.item.overview),
             storyItem: displayItem,
             credits: TitleCreditLine.lines(for: groups),
@@ -832,6 +818,57 @@ struct SeriesDetailView: View {
             jellyfinSimilarRows(vm: vm, isFirst: isFirst)
         }
     }
+    #endif
+
+    #if !os(macOS)
+    // MARK: - Apple TV and iPhone
+
+    private func findMissingSeasons(of item: JellyfinItem) async {
+        guard appState.isSeerrConnected, let id = item.tmdbID, seasonRequest?.title.key.tmdbID != id,
+              appState.activeSeerrUser?.canRequest(.tv) == true else { return }
+        // Nothing on the first screen waits for it.
+        try? await Task.sleep(for: .milliseconds(900))
+        guard !Task.isCancelled else { return }
+        let request = TitleRequest(
+            RequestTitle(type: .tv, tmdbID: id, name: item.name, year: item.productionYear.map(String.init)),
+            dependencies, appState)
+        await request.load()
+        if request.hasLoaded { seasonRequest = request }
+    }
+
+    private func pageScores(vm: DetailViewModel) -> TitleScores {
+        let prefs = dependencies.appearancePreferences
+        return .resolve(
+            discovery: extras.shownTitle?.item, title: extras.shownTitle, item: vm.item,
+            external: vm.externalRatings,
+            isWaiting: !extras.hasSettled || vm.isAwaitingExternalRatings,
+            showsCommunity: prefs.showCommunityRating, showsCritics: prefs.showCriticRating
+        )
+    }
+
+    /// What the file is. A show as a whole has no size to name.
+    private var pageDetails: [String] {
+        let size = isShowingEpisode
+            ? displayItem.effectiveMediaSource(id: versionSelection.preferredSourceID(for: displayItem))?.size
+                .map(TechFacts.formatFileSize)
+            : nil
+        return formatBadgePills() + [size].compactMap { $0 }
+    }
+
+    private func pageFacts(vm: DetailViewModel) -> [String] {
+        let length = isShowingEpisode
+            ? episodeMetadataLine(vm: vm)
+            : vm.item.childCount.flatMap { $0 > 0 ? String(localized: "detail.seasonCount \($0)") : nil }
+        return TitleFacts.line(for: vm.item, discovery: extras.shownTitle?.item, seasons: length)
+    }
+
+    private var episodeEyebrow: String? {
+        let policy = dependencies.spoilerPolicy(userID: appState.activeUser?.id)
+        return selectedEpisode.map {
+            EpisodeMetadataFormatter.label(
+                season: $0.parentIndexNumber, episode: $0.indexNumber, title: policy.visibleTitle(of: $0))
+        }
+    }
 
     private func credits(vm: DetailViewModel) -> [CreditGroup] {
         TitleCredits.groups(
@@ -840,8 +877,255 @@ struct SeriesDetailView: View {
         ) { person in
             dependencies.jellyfinImageService.personImageURL(
                 personID: person.id, tag: person.primaryImageTag,
-                maxWidth: Int(CreditCardSize.photo.width * 2), serverID: vm.item.serverID
+                maxWidth: TitleCredits.photoWidth, serverID: vm.item.serverID
             )
+        }
+    }
+    #endif
+
+    #if os(iOS)
+    // MARK: - iPhone page
+
+    private var phoneGround: some View {
+        let shown = viewModel?.item ?? item, images = dependencies.jellyfinImageService
+        let small = images.backdropURL(for: shown, maxWidth: 960)
+        return PhoneTitleGround(
+            state: phoneLight,
+            // An episode's page knows only the show's name until the show itself has arrived.
+            pictures: ([small ?? initialEpisode.flatMap { images.parentBackdropURL(for: $0, maxWidth: 960) }, backdropURL])
+                .compactMap { $0 },
+            poster: viewModel?.seriesHeroPosterURL(for: shown, episode: initialEpisode))
+    }
+
+    private func phonePage(vm: DetailViewModel) -> some View {
+        let groups = credits(vm: vm), backdrop = vm.backdropURL(for: vm.item, maxWidth: 960)
+        return PhoneTitlePage(state: phoneLight) { space in
+            phoneHero(vm: vm, groups: groups, space: space)
+        } rows: { space in
+            if !vm.seasons.isEmpty || vm.isLoadingSeasons {
+                PhoneEpisodes(
+                    seasons: vm.seasons, selectedSeason: vm.selectedSeasonID, episodes: shownEpisodes(vm: vm),
+                    upcoming: upcomingEpisodes(vm: vm), isLoading: vm.isLoadingEpisodes || vm.isLoadingSeasons,
+                    next: playTarget(vm: vm)?.id, space: space,
+                    isPlayed: { vm.isPlayed($0) }, wasMarked: { vm.wasMarkedPlayedInSession($0) },
+                    choose: { season in Task { await vm.loadEpisodes(seasonID: season.id) } },
+                    play: { requestPlay($0, fromBeginning: false, fromPlayButton: false) },
+                    seasonMenu: { seasonActions($0, vm: vm) }, episodeMenu: { phoneEpisodeMenu($0, vm: vm) })
+                    .task(id: scheduleNeeded(vm: vm)) { await loadSchedule(vm: vm) }
+            }
+            if let season = vm.selectedSeason, !vm.selectedSeasonExtras.isEmpty {
+                PhoneExtrasRow(
+                    id: "seasonExtras", title: Text("detail.seasonExtras \(season.name)"), extras: vm.selectedSeasonExtras,
+                    backdrop: backdrop, space: space, play: { playExtra($0) }, playYouTube: { _ in })
+            }
+            if !groups.isEmpty {
+                PhoneCastRow(groups: groups, light: phoneLight.light, space: space) { handlePersonTap(CastMember($0)) }
+            }
+            if !isShowingEpisode, vm.hasTrailersOrExtras {
+                PhoneExtrasRow(
+                    localTrailers: vm.localTrailers, youTubeTrailers: vm.remoteTrailers, extras: vm.specialFeatures,
+                    backdrop: backdrop, space: space, play: { playExtra($0) }, playYouTube: { youTubeTrailer = $0 })
+            }
+            if let similar = extras.shownSimilar {
+                PhoneShelfRow(shelf: similar, space: space) { navigateToDiscovery = $0 }
+            } else {
+                if !vm.similarItems.isEmpty {
+                    PhoneLibraryRow(id: "similar", title: Text("detail.similar"), items: vm.similarItems, space: space) {
+                        navigateToItem = $0
+                    }
+                }
+                if !vm.catalogSimilar.isEmpty {
+                    PhoneSeerrRow(id: "catalog", title: Text("search.section.catalog"), items: vm.catalogSimilar, space: space) {
+                        navigateToSeerrRequest = $0
+                    }
+                }
+            }
+        }
+        .task(id: vm.item.tmdbID) { await findMissingSeasons(of: vm.item) }
+        .loadsTitleExtras(
+            extras, key: DiscoveryKey.make(for: vm.item), isDeep: phoneLight.isPastTitle, isInPeople: false)
+        .onReceive(NotificationCenter.default.publisher(for: .artworkDidChange)) { note in
+            guard note.object as? String == vm.item.id else { return }
+            Task { await vm.refreshArtwork() }
+        }
+    }
+
+    private func phoneAwaited(vm: DetailViewModel) -> PhoneHeroParts {
+        let prefs = dependencies.appearancePreferences
+        var parts: PhoneHeroParts = vm.hasFullDetail ? [] : [.story, .credits]
+        let hasAll = vm.hasFullDetail && extras.hasSettled && !vm.isAwaitingExternalRatings
+        if !hasAll, prefs.showCommunityRating || prefs.showCriticRating { parts.insert(.scores) }
+        return parts
+    }
+
+    private func phoneHero(vm: DetailViewModel, groups: [CreditGroup], space: PhonePageSpace) -> some View {
+        PhoneTitleHero(
+            space: space,
+            poster: vm.seriesHeroPosterURL(for: vm.item, episode: initialEpisode),
+            symbol: "tv",
+            logo: PhoneTitleLogo.url(for: vm.item, dependencies),
+            name: vm.item.name,
+            facts: pageFacts(vm: vm),
+            eyebrow: episodeEyebrow,
+            scores: pageScores(vm: vm),
+            details: pageDetails,
+            story: displayOverview ?? (isShowingEpisode ? nil : extras.shownTitle?.item.overview),
+            isStoryHidden: isSynopsisVeiled,
+            reveal: { SpoilerReveal.reveal(displayItem, dependencies: dependencies, appState: appState) },
+            credits: TitleCreditLine.lines(for: groups),
+            awaited: phoneAwaited(vm: vm)
+        ) {
+            PhoneButtonBar(main: phonePlay(vm: vm), icons: phoneIcons(vm: vm), space: space) { phoneMore(vm: vm) }
+        }
+    }
+
+    private func phonePlay(vm: DetailViewModel) -> PhoneMainButton {
+        let target = playTarget(vm: vm)
+        let state = target.map { playState(for: $0, vm: vm) } ?? .fresh
+        let episode = target.map { episodeShorthand(for: $0) }.flatMap { $0.isEmpty ? nil : $0 }
+        let title: LocalizedStringKey = switch state {
+        case .fresh: "detail.play"
+        case .resume: "detail.resume"
+        case .again: "detail.playAgain"
+        }
+        let left = state == .resume ? target?.resumeRemainingTicks?.ticksToDurationDisplay : nil
+        return PhoneMainButton(
+            title: Text(title), symbol: "play.fill",
+            detail: [episode, left].compactMap { $0 }.joined(separator: " · "), shortDetail: episode,
+            progress: playProgressFraction(vm: vm), isLoading: target == nil
+        ) {
+            if let target { requestPlay(target, fromBeginning: false, fromPlayButton: true) } else { pendingPlayRequest = true }
+        }
+    }
+
+    private func phoneIcons(vm: DetailViewModel) -> [PhoneIcon] {
+        var icons: [PhoneIcon] = []
+        if let episode = selectedEpisode {
+            let isFavorite = vm.isFavorite(episode), isPlayed = vm.isPlayed(episode)
+            icons.append(.favorite(isFavorite) { Task { await vm.setEpisodeFavorite(episode, isFavorite: !isFavorite) } })
+            icons.append(.watched(isPlayed) { Task { await vm.setEpisodePlayed(episode, isPlayed: !isPlayed) } })
+        } else {
+            let title = appState.cacheIdentity.flatMap { WatchlistTitle(vm.item, serverID: $0.serverID) }
+            icons += [PhoneIcon.watchlist(title, dependencies)].compactMap { $0 }
+            icons.append(.favorite(vm.isFavorite) { Task { await vm.toggleFavorite() } })
+            icons.append(.watched(vm.isPlayed) { isConfirmingPlayedChange = true })
+        }
+        if let target = playTarget(vm: vm).map(mediaDetail(for:)), let source = versionSelection.resolvedSource(for: target),
+           TrackPickSelection.isOffered(for: source) {
+            icons.append(.tracks { trackChoice = TrackPickerChoice(item: target, source: source, selection: trackPick) })
+        }
+        return icons
+    }
+
+    @ViewBuilder
+    private func phoneMore(vm: DetailViewModel) -> some View {
+        let target = playTarget(vm: vm)
+        Section {
+            if isShowingEpisode { Button("detail.showSeries", systemImage: "tv") { closeEpisodeState() } }
+            if let target, vm.effectiveState(of: target).positionTicks > 0 {
+                Button("contextMenu.playFromBeginning", systemImage: "arrow.counterclockwise") {
+                    requestPlay(target, fromBeginning: true, fromPlayButton: true)
+                }
+            }
+            if !isShowingEpisode {
+                Button("action.shuffle", systemImage: "shuffle") { shuffle(vm: vm) }.disabled(isShuffleLoading)
+                if vm.hasTrailer { Button("detail.trailer", systemImage: "play.rectangle") { playTrailer(vm: vm) } }
+            }
+        }
+        Section {
+            if let media = target.map(mediaDetail(for:)), VersionSelection.isOffered(for: media) {
+                Button { chooseVersion(of: media) } label: {
+                    Label {
+                        Text("detail.version.button")
+                        if let source = versionSelection.resolvedSource(for: media) {
+                            Text(verbatim: media.selectableMediaSources.distinguishingLabel(for: source))
+                        }
+                    } icon: { Image(systemName: "film.stack") }
+                }
+            }
+            Button("detail.fileInfo", systemImage: "info.circle") { isPresentingMoreDetails = true }
+            if let episode = selectedEpisode {
+                PhoneDownloadItems(
+                    item: episode, sourceID: versionSelection.preferredSourceID(for: episode), target: $downloadTarget)
+            } else {
+                PhoneTraktItem(item: vm.item)
+                if let seasonRequest, appState.isSeerrConnected, seasonRequest.hasMissingSeasons {
+                    Button("request.moreSeasons", systemImage: "tray.and.arrow.down") {
+                        RequestDesk.ask(seasonRequest, dependencies)
+                    }
+                }
+                Menu("detail.spoilers", systemImage: "eye.slash") { spoilerRuleMenu(seriesID: vm.item.id) }
+            }
+        }
+        PhoneAdminItems(
+            artwork: isShowingEpisode ? nil : displayItem, canDelete: canDelete(displayItem) && !isShowingEpisode,
+            delete: { isPresentingDeleteSheet = true })
+    }
+
+    /// What a finger most often wants first, then the rest of what an episode can do.
+    @ViewBuilder
+    private func phoneEpisodeMenu(_ episode: JellyfinItem, vm: DetailViewModel) -> some View {
+        let isPlayed = vm.isPlayed(episode), hasPosition = vm.effectiveState(of: episode).positionTicks > 0
+        Section {
+            Button(hasPosition ? "detail.resume" : "detail.play", systemImage: "play.fill") {
+                requestPlay(episode, fromBeginning: false, fromPlayButton: false)
+            }
+            Button(
+                isPlayed ? "contextMenu.markUnwatched" : "contextMenu.markWatched",
+                systemImage: isPlayed ? "eye.slash" : "checkmark.circle"
+            ) { Task { await vm.setEpisodePlayed(episode, isPlayed: !isPlayed) } }
+            if let season = vm.seasons.first(where: { $0.id == (episode.seasonId ?? vm.selectedSeasonID) }) {
+                let isDone = vm.isPlayed(season)
+                Button(
+                    isDone ? "detail.season.markUnwatched" : "detail.season.markWatched",
+                    systemImage: isDone ? "eye.slash" : "checkmark.circle"
+                ) { Task { await vm.setSeasonPlayed(seasonID: season.id, isPlayed: !isDone) } }
+            }
+        }
+        Section { episodeExtras(episode, vm: vm, hasPosition: hasPosition) }
+    }
+
+    @ViewBuilder
+    private func episodeExtras(_ episode: JellyfinItem, vm: DetailViewModel, hasPosition: Bool) -> some View {
+        if hasPosition {
+            Button("contextMenu.playFromBeginning", systemImage: "arrow.counterclockwise") {
+                requestPlay(episode, fromBeginning: true, fromPlayButton: false)
+            }
+        }
+        Button("detail.episode.showDetails", systemImage: "info.circle") {
+            // A page of its own, so that Back and its swipe return to the show, as on Apple TV.
+            navigateToItem = episode
+        }
+        let isFavorite = vm.isFavorite(episode)
+        Button(isFavorite ? "contextMenu.unfavorite" : "contextMenu.favorite", systemImage: isFavorite ? "heart.slash" : "heart") {
+            Task { await vm.setEpisodeFavorite(episode, isFavorite: !isFavorite) }
+        }
+        if dependencies.downloadStore.completedItem(episode.id) != nil {
+            Button("downloads.action.streamFromServer", systemImage: "network") {
+                streamFromServer = true
+                requestPlay(episode, fromBeginning: false, fromPlayButton: false)
+            }
+        }
+        if dependencies.downloadManager != nil {
+            if dependencies.downloadStore.item(episode.id) == nil {
+                Button("downloads.action.download", systemImage: "arrow.down.circle") {
+                    Task {
+                        let detailed = await vm.enrichedEpisode(for: episode)
+                        downloadTarget = .item(detailed, sourceID: versionSelection.preferredSourceID(for: detailed))
+                    }
+                }
+            } else {
+                PhoneDownloadItems(item: episode, sourceID: nil, target: $downloadTarget)
+            }
+        }
+        if SpoilerReveal.isHidden(episode, dependencies: dependencies, appState: appState) {
+            Button("spoiler.reveal", systemImage: "eye") {
+                SpoilerReveal.reveal(episode, dependencies: dependencies, appState: appState)
+            }
+        } else if SpoilerReveal.canHide(episode, dependencies: dependencies, appState: appState) {
+            Button("spoiler.hideAgain", systemImage: "eye.slash") {
+                SpoilerReveal.hide(episode, dependencies: dependencies, appState: appState)
+            }
         }
     }
     #endif
@@ -1318,13 +1602,7 @@ struct SeriesDetailView: View {
                     systemImage: "film.stack",
                     subtitle: versionSelection.resolvedSource(for: target).map(sources.distinguishingLabel),
                     alwaysShowsLabel: VersionSelection.labelStaysOpen,
-                    action: {
-                        versionChoice = VersionPickerChoice(
-                            item: target,
-                            sources: sources,
-                            selectedID: versionSelection.resolvedSource(for: target)?.id
-                        )
-                    }
+                    action: { chooseVersion(of: target) }
                 )
                 .focused($focusedAction, equals: .version)
             }
@@ -1352,26 +1630,7 @@ struct SeriesDetailView: View {
                     systemImage: "shuffle",
                     // Spinner on tap (VideoShuffleQueue.build lands a few hundred ms later), else the row sits inert until showPlayer flips.
                     isLoading: isShuffleLoading,
-                    action: {
-                        guard let userID = sessionUserID else { return }
-                        let seriesID = vm.item.id
-                        isShuffleLoading = true
-                        Task {
-                            let queue = await VideoShuffleQueue.build(
-                                parentID: seriesID,
-                                itemTypes: [.episode],
-                                service: session.libraryService,
-                                userID: userID
-                            )
-                            isShuffleLoading = false
-                            guard let first = queue.first else { return }
-                            playItem = first
-                            playQueue = queue
-                            playFromBeginning = true
-                            playOriginatedFromPlayButton = true
-                            showPlayer = true
-                        }
-                    }
+                    action: { shuffle(vm: vm) }
                 )
                 .focused($focusedAction, equals: .shuffle)
             }
@@ -1413,22 +1672,7 @@ struct SeriesDetailView: View {
                 GlassActionButton(
                     title: "detail.trailer",
                     systemImage: "play.rectangle",
-                    action: {
-                        #if !os(tvOS)
-                        if let remote = vm.remoteTrailer {
-                            youTubeTrailer = remote
-                            return
-                        }
-                        #endif
-                        Task {
-                            if let trailer = await vm.loadTrailer() {
-                                playItem = trailer
-                                playFromBeginning = true
-                                playOriginatedFromPlayButton = false
-                                showPlayer = true
-                            }
-                        }
-                    }
+                    action: { playTrailer(vm: vm) }
                 )
                 .focused($focusedAction, equals: .trailer)
             }
@@ -1604,6 +1848,52 @@ struct SeriesDetailView: View {
                 )
                 .focused($focusedAction, equals: .delete)
             }
+    }
+
+    private func playTrailer(vm: DetailViewModel) {
+        #if !os(tvOS)
+        if let remote = vm.remoteTrailer {
+            youTubeTrailer = remote
+            return
+        }
+        #endif
+        Task {
+            if let trailer = await vm.loadTrailer() {
+                playItem = trailer
+                playFromBeginning = true
+                playOriginatedFromPlayButton = false
+                showPlayer = true
+            }
+        }
+    }
+
+    private func shuffle(vm: DetailViewModel) {
+        guard let userID = sessionUserID else { return }
+        let seriesID = vm.item.id
+        isShuffleLoading = true
+        Task {
+            let queue = await VideoShuffleQueue.build(
+                parentID: seriesID,
+                itemTypes: [.episode],
+                service: session.libraryService,
+                userID: userID
+            )
+            isShuffleLoading = false
+            guard let first = queue.first else { return }
+            playItem = first
+            playQueue = queue
+            playFromBeginning = true
+            playOriginatedFromPlayButton = true
+            showPlayer = true
+        }
+    }
+
+    private func chooseVersion(of target: JellyfinItem) {
+        versionChoice = VersionPickerChoice(
+            item: target,
+            sources: target.selectableMediaSources,
+            selectedID: versionSelection.resolvedSource(for: target)?.id
+        )
     }
 
     /// The rating the panel opens on: the series' own, or the episode's with this session's change applied.
@@ -2224,17 +2514,16 @@ struct SeriesDetailView: View {
         }
         .focusSectionCompat()
         #if os(tvOS)
-        .task(id: scheduleNeeded(vm: vm)) {
-            guard let needed = scheduleNeeded(vm: vm), let tmdbID = vm.item.tmdbID else { return }
-            let found = try? await dependencies.seerrMediaService.tvSeasonDetail(tmdbID: tmdbID, seasonNumber: needed)
-            if let found { schedules[needed] = found.episodes ?? [] }
-        }
+        .task(id: scheduleNeeded(vm: vm)) { await loadSchedule(vm: vm) }
         #endif
     }
 
-    /// Without those Jellyfin only announces, which have cards of their own on Apple TV.
+    /// Without those Jellyfin only announces, which have cards of their own on Apple TV and iPhone.
     private func shownEpisodes(vm: DetailViewModel) -> [JellyfinItem] {
-        #if os(tvOS)
+        #if !os(macOS)
+        #if os(iOS)
+        guard PhoneLayout.isOn else { return vm.episodes }
+        #endif
         let now = Date.now
         return vm.episodes.filter { !UpcomingEpisode.isAnnounced($0, now: now, calendar: .current) }
         #else
@@ -2242,7 +2531,7 @@ struct SeriesDetailView: View {
         #endif
     }
 
-    #if os(tvOS)
+    #if !os(macOS)
     private func seasonNumber(vm: DetailViewModel) -> Int? {
         vm.seasons.first { $0.id == vm.selectedSeasonID }?.indexNumber
     }
@@ -2258,6 +2547,12 @@ struct SeriesDetailView: View {
         guard appState.isSeerrConnected, HomeUpcoming.isLookupCandidate(vm.item), !vm.episodes.isEmpty,
               let number = seasonNumber(vm: vm), number > 0, schedules[number] == nil else { return nil }
         return number
+    }
+
+    private func loadSchedule(vm: DetailViewModel) async {
+        guard let needed = scheduleNeeded(vm: vm), let tmdbID = vm.item.tmdbID else { return }
+        let found = try? await dependencies.seerrMediaService.tvSeasonDetail(tmdbID: tmdbID, seasonNumber: needed)
+        if let found { schedules[needed] = found.episodes ?? [] }
     }
     #endif
 

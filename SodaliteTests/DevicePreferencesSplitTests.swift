@@ -120,6 +120,7 @@ struct DevicePreferencesSplitTests {
         device.preferLosslessAudioBridge.toggle()
         device.trueHDAtmosHeights.toggle()
         device.objectAudioLayout = other(device.objectAudioLayout)
+        device.startsPictureInPicture.toggle()
         device.playerRotationLocked.toggle()
         device.networkBufferDepth = other(device.networkBufferDepth)
         device.liveBufferDepth = other(device.liveBufferDepth)
@@ -144,7 +145,7 @@ struct DevicePreferencesSplitTests {
 
         let names = Set(Mirror(reflecting: device).children.compactMap(\.label)
             .filter { $0.hasPrefix("_") && $0 != "_$observationRegistrar" }.map { String($0.dropFirst()) })
-        #expect(names.count == 26)
+        #expect(names.count == 27)
 
         defaults.removePersistentDomain(forName: suite)
         device.reloadFromStore()

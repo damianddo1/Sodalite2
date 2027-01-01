@@ -1,4 +1,4 @@
-#if os(tvOS)
+#if !os(macOS)
 import SwiftUI
 
 /// Puts the panel, the question before a request is taken back and the short word afterwards over
@@ -11,21 +11,39 @@ enum RequestDesk {
         guard let appState = dependencies.appState else { return }
         let theme = dependencies.appearancePreferences.resolvedTheme
         weak var shown: UIViewController?
+        #if os(iOS)
+        let place = PhoneSheetPlace()
+        let close = {
+            place.isUp = false
+            shown?.dismiss(animated: true)
+            shown = nil
+        }
+        #else
         let close = { shown?.dismiss(animated: true); shown = nil }
-        let panel = RequestPanel(
-            request: request, managesRequests: appState.activeSeerrUser?.canManageRequests == true,
-            onSend: {
-                Task {
-                    let draft = request.draft
-                    if await request.send() {
-                        close()
-                        say(request.state == .waiting ? "request.sent.waiting" : "request.sent")
-                    } else if shown == nil, let error = draft.error {
-                        say(verbatim: error)
-                    }
+        #endif
+        let send = {
+            Task {
+                let draft = request.draft
+                if await request.send() {
+                    #if os(iOS)
+                    // Only now that Seerr has said yes.
+                    UINotificationFeedbackGenerator().notificationOccurred(.success)
+                    #endif
+                    close()
+                    say(request.state == .waiting ? "request.sent.waiting" : "request.sent")
+                } else if shown == nil, let error = draft.error {
+                    say(verbatim: error)
                 }
-            },
-            onClose: { close() })
+            }
+        }
+        let manages = appState.activeSeerrUser?.canManageRequests == true
+        #if os(tvOS)
+        let panel = RequestPanel(
+            request: request, managesRequests: manages, onSend: { _ = send() }, onClose: { close() })
+        #else
+        let panel = PhoneRequestSheet(
+            request: request, managesRequests: manages, place: place, onSend: { _ = send() }, onClose: { close() })
+        #endif
         let host = UIHostingController(rootView: panel
             .environment(\.appState, appState)
             .environment(\.dependencies, dependencies)
@@ -114,17 +132,30 @@ enum RequestDesk {
 
     private static func say(_ key: String.LocalizationValue) { say(verbatim: String(localized: key)) }
 
-    /// A line at the foot of the screen for a moment, on the side where no page has buttons. It never takes the focus.
+    /// A line at the foot of the screen for a moment, on Apple TV on the side where no page has buttons. It never takes the focus.
     static func say(verbatim text: String) {
         guard let window else { return }
         note?.removeFromSuperview()
         let host = UIHostingController(rootView: RequestNote(text: text)), view = host.view!
         view.backgroundColor = .clear
         view.isUserInteractionEnabled = false
+        #if os(tvOS)
         let size = host.sizeThatFits(in: CGSize(width: window.bounds.width - 320, height: 200))
         view.frame = CGRect(
             x: window.bounds.width - size.width - 80, y: window.bounds.height - size.height - 70,
             width: size.width, height: size.height)
+        #else
+        // In the middle, above the bar, and clear of one at the side. Wide open, in the right half: no words on the fold.
+        var room = window.bounds.inset(by: window.safeAreaInsets)
+        if PhoneMetrics.shape(of: window.bounds.size) == .openWide {
+            let fold = window.bounds.midX + 16
+            room = CGRect(x: fold, y: room.minY, width: room.maxX - fold, height: room.height)
+        }
+        let size = host.sizeThatFits(in: CGSize(width: room.width - 40, height: 200))
+        view.frame = CGRect(
+            x: room.midX - size.width / 2, y: room.maxY - size.height - (window.safeAreaInsets.right > 40 ? 24 : 84),
+            width: size.width, height: size.height)
+        #endif
         view.alpha = 0
         window.addSubview(view)
         note = view
@@ -141,6 +172,7 @@ private struct RequestNote: View {
     let text: String
 
     var body: some View {
+        #if os(tvOS)
         Text(verbatim: text)
             .font(AppType.button)
             .foregroundStyle(.white)
@@ -152,6 +184,16 @@ private struct RequestNote: View {
                 Capsule().strokeBorder(
                     LinearGradient(stops: PlayerBarMetrics.rim, startPoint: .top, endPoint: .bottom), lineWidth: 1)
             }
+        #else
+        Text(verbatim: text)
+            .phoneText(.control)
+            .foregroundStyle(.white)
+            .multilineTextAlignment(.center)
+            .padding(.horizontal, 20)
+            .padding(.vertical, 13)
+            .background { RoundedRectangle(cornerRadius: 24).fill(Color(red: 0.1, green: 0.1, blue: 0.13).opacity(0.96)) }
+            .overlay { RoundedRectangle(cornerRadius: 24).strokeBorder(.white.opacity(0.16), lineWidth: 0.5) }
+        #endif
     }
 }
 #endif

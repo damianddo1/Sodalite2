@@ -85,18 +85,5 @@ struct RequestButtons: View {
     private var back: Main {
         Main(title: String(localized: "common.back"), symbol: "chevron.left") { dismiss() }
     }
-
-    /// The line over the story: what stands in the way, or nil.
-    static func notice(_ request: TitleRequest, _ appState: AppState) -> String? {
-        guard appState.isSeerrConnected else { return String(localized: "request.needsSeerr") }
-        if let error = request.actionError ?? (request.hasLoaded ? nil : request.loadError) { return error }
-        switch request.state {
-        case .failed: return String(localized: "request.failed")
-        case .inLibrary: return RequestState.inLibrary.title
-        case .request where appState.activeSeerrUser?.canRequest(request.title.key.type) == false:
-            return String(localized: "request.error.notAllowed")
-        default: return nil
-        }
-    }
 }
 #endif

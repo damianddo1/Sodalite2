@@ -2,6 +2,10 @@
 import AVKit
 import UIKit
 import CoreMedia
+#if os(iOS)
+import Combine
+import MediaPlayer
+#endif
 import AetherEngine
 
 /// View whose backing layer IS an AVPlayerLayer, so bounds changes track autoresizing without manual layout.
@@ -21,6 +25,15 @@ final class PlayerPiPController: NSObject {
     private var possibleObservation: NSKeyValueObservation?
     /// Bound SW-path bridge (sample-buffer mode); nil while in playerLayer mode.
     private var boundSoftwareSource: SoftwarePiPSource?
+
+    #if os(iOS)
+    /// iPhone: this controller is the only one, for both kinds of video. It starts by itself when the app
+    /// is left, and follows a title that changes from one kind to the other. Off, iPad and live TV keep
+    /// AVKit's window for native video and use this one for software video only.
+    var isOnlyWindow = false
+    /// Whether the iPhone's window opens by itself when the app is left.
+    var startsByItself = true
+    #endif
 
     var onPossibleChanged: ((Bool) -> Void)?
     var onWillStart: (() -> Void)?
@@ -59,12 +72,25 @@ final class PlayerPiPController: NSObject {
             return
         }
         sourceView.playerLayer.player = player
+        #if os(iOS)
+        if isOnlyWindow, let existing = controller, existing.contentSource?.sampleBufferDisplayLayer != nil {
+            if existing.isPictureInPictureActive {
+                LogTap.shared.note("[PiP] contentSource swap software -> native")
+                existing.contentSource = .init(playerLayer: sourceView.playerLayer)
+            } else {
+                dropController()
+            }
+        }
+        #endif
         guard controller == nil else { return }
         guard let pip = AVPictureInPictureController(playerLayer: sourceView.playerLayer) else {
             LogTap.shared.note("[PiP] controller init failed (layer rejected)")
             return
         }
         pip.delegate = self
+        #if os(iOS)
+        pip.canStartPictureInPictureAutomaticallyFromInline = isOnlyWindow && startsByItself
+        #endif
         controller = pip
         possibleObservation = pip.observe(\.isPictureInPicturePossible, options: [.new, .initial]) { [weak self] pip, _ in
             let possible = pip.isPictureInPicturePossible
@@ -95,6 +121,14 @@ final class PlayerPiPController: NSObject {
         // Phase B: an active window survives a next-episode reload by swapping the ContentSource to
         // the fresh layer on the SAME controller (the SW reload rebuilds renderer+layer, so the bound
         // layer identity changes mid-window). Inactive controllers keep today's rebuild-on-nil flow.
+        #if os(iOS)
+        if isOnlyWindow, let existing = controller, !existing.isPictureInPictureActive,
+           existing.contentSource?.sampleBufferDisplayLayer !== source.layer {
+            dropController()
+        }
+        // The native title before this one must not stay on top of the software picture.
+        defer { if isOnlyWindow { sourceView.playerLayer.player = nil } }
+        #endif
         if let existing = controller {
             if existing.isPictureInPictureActive,
                existing.contentSource?.sampleBufferDisplayLayer !== source.layer {
@@ -113,7 +147,7 @@ final class PlayerPiPController: NSObject {
         let pip = AVPictureInPictureController(contentSource: contentSource)
         pip.delegate = self
         #if os(iOS)
-        pip.canStartPictureInPictureAutomaticallyFromInline = true
+        pip.canStartPictureInPictureAutomaticallyFromInline = startsByItself
         #endif
         controller = pip
         possibleObservation = pip.observe(\.isPictureInPicturePossible, options: [.new, .initial]) { [weak self] pip, _ in
@@ -122,6 +156,23 @@ final class PlayerPiPController: NSObject {
             Task { @MainActor [weak self] in self?.onPossibleChanged?(possible) }
         }
     }
+
+    #if os(iOS)
+    private func dropController() {
+        possibleObservation?.invalidate()
+        possibleObservation = nil
+        controller = nil
+    }
+    #endif
+
+    #if os(iOS)
+    /// AVKit asks a software picture once whether it is paused and keeps the answer until told otherwise.
+    /// Without this a paused video still opens a window on the way out of the app.
+    func playbackStateChanged() {
+        guard isOnlyWindow, boundSoftwareSource != nil else { return }
+        controller?.invalidatePlaybackState()
+    }
+    #endif
 
     func start() { controller?.startPictureInPicture() }
     func stop() { controller?.stopPictureInPicture() }
@@ -196,4 +247,157 @@ extension PlayerPiPController: @preconcurrency AVPictureInPictureSampleBufferPla
         completionHandler()
     }
 }
+
+/// A press on the lock screen or in Control Center, for video on iPhone (`PlayerNowPlaying`).
+enum PiPRemoteCommand: Equatable, Sendable {
+    case play, pause, toggle, skip(Double), move(to: Double)
+
+    /// Nil for a press that moves nothing.
+    func seekTarget(position: Double, duration: Double) -> Double? {
+        let target: Double
+        switch self {
+        case .skip(let seconds): target = position + seconds
+        case .move(let wanted): target = wanted
+        case .play, .pause, .toggle: return nil
+        }
+        guard target.isFinite else { return nil }
+        return duration > 0 ? min(max(0, target), duration) : max(0, target)
+    }
+
+    /// The system counts on from the last position it was given. True once the picture is somewhere else.
+    static func positionJumped(published: Double, rate: Double, secondsSince: Double, now: Double) -> Bool {
+        abs(now - (published + rate * max(0, secondsSince))) > 1.5
+    }
+}
+
+#if os(iOS)
+/// The lock screen and Control Center for native video on iPhone, full screen and in the app's own window.
+/// AVKit publishes them only for a player it holds, and in the window it holds none, so its part is off
+/// for the whole title (`updatesNowPlayingInfoCenter`) and this fills the card through the shared centers.
+/// A `MPNowPlayingSession` of our own does not work, the system shows no card for it. Software video
+/// needs none of this, the engine publishes it.
+@MainActor
+final class PlayerNowPlaying {
+    static let skipInterval: Double = 10
+
+    private let engine: AetherEngine
+    private var isAttached = false
+    private var subscriptions: Set<AnyCancellable> = []
+    private var targets: [(command: MPRemoteCommand, token: Any)] = []
+    private var published: (elapsed: Double, rate: Double, at: TimeInterval)?
+
+    /// Title, second line and cover. Position and speed are added here.
+    var info: [String: Any] = [:] {
+        didSet { publish() }
+    }
+
+    init(engine: AetherEngine) { self.engine = engine }
+
+    func attach() {
+        guard !isAttached else { return publish() }
+        isAttached = true
+        bindCommands()
+        // On the next turn: a published value arrives before the engine itself holds it.
+        engine.$state.map { _ in () }
+            .merge(with: engine.$duration.map { _ in () }, engine.$isBuffering.map { _ in () })
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] in self?.publish() }
+            .store(in: &subscriptions)
+        engine.clock.$currentTime
+            .sink { [weak self] time in self?.follow(time) }
+            .store(in: &subscriptions)
+        publish()
+    }
+
+    /// The title is over. `clearsCard` false leaves it to the engine, which has already
+    /// published the software video that follows.
+    func detach(clearsCard: Bool = true) {
+        guard isAttached else { return }
+        isAttached = false
+        subscriptions.removeAll()
+        for (command, token) in targets { command.removeTarget(token) }
+        targets.removeAll()
+        published = nil
+        if clearsCard { MPNowPlayingInfoCenter.default().nowPlayingInfo = nil }
+        LogTap.shared.note("[NowPlaying] own card ended")
+    }
+
+    private func publish() {
+        guard isAttached else { return }
+        let elapsed = engine.currentTime
+        let speed = Double(engine.currentAVPlayer?.rate ?? 0)
+        let rate = engine.state == .playing && !engine.isBuffering ? (speed > 0 ? speed : 1) : 0
+        var card = info
+        card[MPNowPlayingInfoPropertyElapsedPlaybackTime] = elapsed
+        card[MPNowPlayingInfoPropertyPlaybackRate] = rate
+        card[MPNowPlayingInfoPropertyDefaultPlaybackRate] = 1.0
+        if engine.duration > 0 { card[MPMediaItemPropertyPlaybackDuration] = engine.duration }
+        MPNowPlayingInfoCenter.default().nowPlayingInfo = card
+        published = (elapsed, rate, ProcessInfo.processInfo.systemUptime)
+    }
+
+    private func follow(_ time: Double) {
+        guard let published, PiPRemoteCommand.positionJumped(
+            published: published.elapsed, rate: published.rate,
+            secondsSince: ProcessInfo.processInfo.systemUptime - published.at, now: time) else { return }
+        Task { @MainActor [weak self] in self?.publish() }
+    }
+
+    private func bindCommands() {
+        let center = MPRemoteCommandCenter.shared()
+        let interval = Self.skipInterval
+        center.skipForwardCommand.preferredIntervals = [NSNumber(value: interval)]
+        center.skipBackwardCommand.preferredIntervals = [NSNumber(value: interval)]
+        bind(center.playCommand) { _ in .play }
+        bind(center.pauseCommand) { _ in .pause }
+        bind(center.togglePlayPauseCommand) { _ in .toggle }
+        bind(center.skipForwardCommand) { .skip(($0 as? MPSkipIntervalCommandEvent)?.interval ?? interval) }
+        bind(center.skipBackwardCommand) { .skip(-(($0 as? MPSkipIntervalCommandEvent)?.interval ?? interval)) }
+        bind(center.changePlaybackPositionCommand) {
+            ($0 as? MPChangePlaybackPositionCommandEvent).map { .move(to: $0.positionTime) }
+        }
+    }
+
+    private func bind(
+        _ command: MPRemoteCommand, _ read: @escaping @Sendable (MPRemoteCommandEvent) -> PiPRemoteCommand?
+    ) {
+        command.isEnabled = true
+        // @Sendable: MediaPlayer does not promise the main thread.
+        let token = command.addTarget { @Sendable [weak self] event in
+            guard let action = read(event) else { return .commandFailed }
+            Task { @MainActor in self?.perform(action) }
+            return .success
+        }
+        targets.append((command, token))
+    }
+
+    private func perform(_ command: PiPRemoteCommand) {
+        guard isAttached else { return }
+        LogTap.shared.note("[NowPlaying] own command \(command)")
+        switch command {
+        case .play:
+            resume()
+        case .pause:
+            engine.pause()
+        case .toggle:
+            if engine.state == .paused { resume() } else { engine.togglePlayPause() }
+        case .skip, .move:
+            guard let target = command.seekTarget(position: engine.currentTime, duration: engine.duration)
+            else { return }
+            Task { [weak self, engine] in
+                await engine.seek(to: target)
+                self?.publish()
+            }
+        }
+    }
+
+    /// The system may have switched the sound off during a long pause.
+    private func resume() {
+        do { try AVAudioSession.sharedInstance().setActive(true) } catch {
+            LogTap.shared.note("[NowPlaying] own audio session: \(error.localizedDescription)")
+        }
+        engine.play()
+    }
+}
+#endif
 #endif

@@ -38,7 +38,7 @@ struct WatchlistButton: View {
     }
 }
 
-#if os(tvOS)
+#if !os(macOS)
 extension WatchlistStore {
     /// The line for a hold menu, or nil where there is no watchlist or the title cannot be on one.
     static func menuItem(for title: WatchlistTitle?, _ dependencies: DependencyContainer) -> GlassMenu.Item? {

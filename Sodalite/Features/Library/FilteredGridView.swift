@@ -77,6 +77,11 @@ struct FilteredGridView: View {
     @State private var focusRequest: GridFocusRequest?
     /// Neither is read while drawing, so writing them redraws nothing.
     @State private var focusedPosition: Int?
+    #elseif os(iOS)
+    /// The title a letter of the iPhone's strip leads to.
+    @State private var phoneJump: PhoneGridJump?
+    #endif
+    #if !os(macOS)
     @State private var letterSlots: [String: Int]?
     #endif
     /// A letter resolved before the server total, landed once it arrives (Sodalite#203).
@@ -133,26 +138,33 @@ struct FilteredGridView: View {
     @State private var combinedIncomplete = false
     private var isMerged: Bool { (sources?.count ?? 0) > 1 }
     /// Every grid that pages one server's list: fixed slots, a page fetched where it is looked at.
-    #if os(tvOS)
+    #if !os(macOS)
     /// The letters that have titles, for the strip; nil until that is known.
     @State private var lettersInUse: Set<String>?
     #endif
     let opening: LibraryGridOpening?
-    /// Films and shows on Apple TV get the one glass bar; anything else keeps the plain controls.
+    /// Films and shows on Apple TV and the iPhone get the one glass bar; anything else keeps the plain controls.
     private var usesFilterBar: Bool {
-        #if os(tvOS)
-        guard !browsesFolders, smartProviderID == nil, let types = query.includeItemTypes, !types.isEmpty else { return false }
+        #if !os(macOS)
+        guard Self.hasBar, !browsesFolders, smartProviderID == nil, let types = query.includeItemTypes, !types.isEmpty else { return false }
         return types.allSatisfy { $0 == .movie || $0 == .series }
         #else
         false
+        #endif
+    }
+    private static var hasBar: Bool {
+        #if os(tvOS)
+        true
+        #else
+        PhoneLayout.isOn
         #endif
     }
     private var memoryKey: LibraryFilterMemory.Key? {
         Self.memoryKey(opening: opening, sortScope: sortScope)
     }
     private static func memoryKey(opening: LibraryGridOpening?, sortScope: LibrarySortScope?) -> LibraryFilterMemory.Key? {
-        #if os(tvOS)
-        guard opening?.isRemembered ?? true else { return nil }
+        #if !os(macOS)
+        guard hasBar, opening?.isRemembered ?? true else { return nil }
         return sortScope.map { LibraryFilterMemory.Key(grid: $0, genre: opening?.genre) }
         #else
         nil
@@ -238,6 +250,150 @@ struct FilteredGridView: View {
     private var metrics: LayoutMetrics { LayoutMetrics.current(hSizeClass) }
 
     var body: some View {
+        Group {
+            #if os(iOS)
+            if PhoneLayout.isOn { phonePage } else { page }
+            #else
+            page
+            #endif
+        }
+        // On the grid only, so a detail page pushed from here does not inherit it.
+        .environment(\.playMediaItem, PlayMediaItemAction { item, fromBeginning in
+            play(item, fromBeginning: fromBeginning)
+        })
+        .overlay {
+            if let userID = sessionUserID {
+                PlayerLauncher(
+                    isPresented: $showPlayer,
+                    item: showPlayer ? playItem : nil,
+                    startFromBeginning: true,
+                    playbackService: session.playbackService,
+                    itemService: session.itemService,
+                    userID: userID,
+                    preferences: dependencies.playbackPreferences,
+                    trackMemory: dependencies.trackSelectionMemory,
+                    spoilerPolicy: dependencies.spoilerPolicy(userID: appState.activeUser?.id),
+                    cachedPlaybackInfo: nil,
+                    preferredMediaSourceID: nil,
+                    playQueue: playQueue
+                )
+                .allowsHitTesting(false)
+            }
+        }
+        .onChange(of: appState.requestPlayerDismissal) { _, _ in
+            if showPlayer { showPlayer = false }
+        }
+        // iOS keeps the bar: the grid is pushed there, and the bar carries its way back.
+        .hidesNavigationBarChrome()
+        .hidesShellTabBar(!isTabRoot)
+        .detailDestination(item: $selectedItem) { item in
+            DetailRouterView(item: item, autoPlay: selectedPlays, autoPlayFromBeginning: selectedPlaysFromBeginning)
+        }
+        // A tab root's folders take the screen the way a pushed settings page does.
+        .navigationDestination(item: $selectedFolder) { folder in
+            // The library's sort scope carries down, so one choice orders the whole tree.
+            FilteredGridView(
+                title: folder.name,
+                query: MyMediaLibraries.folderQuery(parentID: folder.id),
+                cacheScope: cacheScope.map {
+                    FilterCacheScope(key: FilterCacheKey.Home.folder(id: folder.id), identity: $0.identity)
+                },
+                sortScope: sortScope
+            )
+            .detailCoverPush()
+            .hidesShellTabBar(isTabRoot)
+        }
+        .menuPresentation(isPresented: $showSortSheet) {
+            LibrarySortSheet(
+                selection: sort,
+                tintColor: dependencies.appearancePreferences.effectiveTint,
+                onSelect: choose
+            )
+        }
+        .menuPresentation(isPresented: $showFilterSheet, onDismiss: {
+            if filterDraft != filterSelection { filterSelection = filterDraft }
+        }) {
+            LibraryFilterSheet(
+                selection: $filterDraft,
+                groups: LibraryFilterGroups.visible(for: filterSelection.typed(query), facets: facets),
+                facets: facets,
+                isLoadingFacets: facetsLoading,
+                tintColor: dependencies.appearancePreferences.effectiveTint
+            )
+        }
+        // The fix for an off-network server, offered where the failure is (Sodalite#122).
+        .addExternalAddressSheet(isPresented: $showAddURLSheet)
+        .onChange(of: filterSelection) { old, new in
+            if let memoryKey { LibraryFilterMemory.shared[memoryKey] = new }
+            // Another type has its own genres and years.
+            if old.typed(query).includeItemTypes != new.typed(query).includeItemTypes {
+                facets = nil
+                if usesFilterBar { Task { await loadFacets() } }
+            }
+        }
+        #if os(tvOS)
+        .onChange(of: store.loadedRevision) { showLetter() }
+        #endif
+        #if !os(macOS)
+        .task(id: letterKey) { if Self.hasBar { await findLetters() } }
+        .task {
+            // Ready before its menu is opened: a list that grows under the focus is hard to use.
+            if usesFilterBar, facets == nil, !facetsLoading { await loadFacets() }
+        }
+        #endif
+        .onChange(of: reloadKey) { _, _ in
+            // Drop the now-mismatched grid immediately (else stale-while-revalidate briefly shows watched items under "Unwatched", or the old order under a new sort); the keyed task refetches.
+            items = []
+            isLoading = true
+            loadFailed = false
+            didPaginate = false
+            mergedGrid.reset()
+            store.reset()
+            storeKey = nil
+            jumpTask?.cancel()
+            gridLetter.value = nil
+            rejectedLetter = nil
+            heldLanding = nil
+        }
+        .onChange(of: store.knowsTotal) { _, knows in
+            guard knows, let held = heldLanding else { return }
+            heldLanding = nil
+            land(on: held.raw, letter: held.letter, commit: held.commit)
+        }
+        .onChange(of: focusedSlot) { _, slot in
+            guard let slot, let item = store.item(at: slot) else { return }
+            gridLetter.value = AlphabetIndex.letter(for: item.sortName ?? item.name)
+        }
+        .onChange(of: focusedItemID) { _, key in
+            guard let key, let item = items.first(where: { $0.originKey == key }) else { return }
+            gridLetter.value = AlphabetIndex.letter(for: item.sortName ?? item.name)
+        }
+        .onChange(of: store.firstPage) { _, state in
+            guard usesSparseGrid else { return }
+            switch state {
+            case .loading:
+                break
+            case .failed:
+                loadFailed = store.slots.isEmpty
+                isLoading = false
+            case .loaded(let page):
+                loadFailed = false
+                isLoading = false
+                // Same rule as before: only the unfiltered default order feeds init hydration.
+                if let scope = cacheScope, watchFilter == .all, filterSelection.isEmpty, sort == .default {
+                    FilterCache.shared.setHomeFilterItems(
+                        browsable(page), filterKey: scope.key, identity: scope.identity
+                    )
+                }
+            }
+        }
+        .task(id: reloadKey) {
+            await loadItems()
+            // No forced first-item focus: the Picker (always rendered) plus each state's own focusable anchor means back never closes the app. Nudging to item 0 was harmful: a Picker switch clears items, dropping focusedItemID to nil, and this keyed task would yank focus off the Picker mid-browse.
+        }
+    }
+
+    private var page: some View {
         Group {
             scrolls {
                 VStack {
@@ -353,139 +509,122 @@ struct FilteredGridView: View {
                 if showsRail { rail }
             }
         }
-        // On the grid only, so a detail page pushed from here does not inherit it.
-        .environment(\.playMediaItem, PlayMediaItemAction { item, fromBeginning in
-            play(item, fromBeginning: fromBeginning)
-        })
-        .overlay {
-            if let userID = sessionUserID {
-                PlayerLauncher(
-                    isPresented: $showPlayer,
-                    item: showPlayer ? playItem : nil,
-                    startFromBeginning: true,
-                    playbackService: session.playbackService,
-                    itemService: session.itemService,
-                    userID: userID,
-                    preferences: dependencies.playbackPreferences,
-                    trackMemory: dependencies.trackSelectionMemory,
-                    spoilerPolicy: dependencies.spoilerPolicy(userID: appState.activeUser?.id),
-                    cachedPlaybackInfo: nil,
-                    preferredMediaSourceID: nil,
-                    playQueue: playQueue
-                )
-                .allowsHitTesting(false)
-            }
+    }
+
+    #if os(iOS)
+    // MARK: - iPhone
+
+    private func phoneShow(_ position: Int) {
+        phoneJump = PhoneGridJump(index: position, number: (phoneJump?.number ?? 0) + 1)
+    }
+
+    private var phonePage: some View {
+        let style = cardStyle, positions = usesSparseGrid ? store.visibleIndices : []
+        let maker = RowCardMaker(dependencies: dependencies, userID: appState.activeUser?.id)
+        let policy = dependencies.spoilerPolicy(userID: appState.activeUser?.id)
+        let item = { (position: Int) -> JellyfinItem? in
+            guard usesSparseGrid else { return items.indices.contains(position) ? items[position] : nil }
+            return positions.indices.contains(position) ? store.item(at: positions[position]) : nil
         }
-        .onChange(of: appState.requestPlayerDismissal) { _, _ in
-            if showPlayer { showPlayer = false }
-        }
-        // iOS keeps the bar: the grid is pushed there, and the bar carries its way back.
-        .hidesNavigationBarChrome()
-        .hidesShellTabBar(!isTabRoot)
-        .detailDestination(item: $selectedItem) { item in
-            DetailRouterView(item: item, autoPlay: selectedPlays, autoPlayFromBeginning: selectedPlaysFromBeginning)
-        }
-        // A tab root's folders take the screen the way a pushed settings page does.
-        .navigationDestination(item: $selectedFolder) { folder in
-            // The library's sort scope carries down, so one choice orders the whole tree.
-            FilteredGridView(
-                title: folder.name,
-                query: MyMediaLibraries.folderQuery(parentID: folder.id),
-                cacheScope: cacheScope.map {
-                    FilterCacheScope(key: FilterCacheKey.Home.folder(id: folder.id), identity: $0.identity)
-                },
-                sortScope: sortScope
-            )
-            .detailCoverPush()
-            .hidesShellTabBar(isTabRoot)
-        }
-        .menuPresentation(isPresented: $showSortSheet) {
-            LibrarySortSheet(
-                selection: sort,
-                tintColor: dependencies.appearancePreferences.effectiveTint,
-                onSelect: choose
-            )
-        }
-        .menuPresentation(isPresented: $showFilterSheet, onDismiss: {
-            if filterDraft != filterSelection { filterSelection = filterDraft }
-        }) {
-            LibraryFilterSheet(
-                selection: $filterDraft,
-                groups: LibraryFilterGroups.visible(for: filterSelection.typed(query), facets: facets),
-                facets: facets,
-                isLoadingFacets: facetsLoading,
-                tintColor: dependencies.appearancePreferences.effectiveTint
-            )
-        }
-        // The fix for an off-network server, offered where the failure is (Sodalite#122).
-        .addExternalAddressSheet(isPresented: $showAddURLSheet)
-        .onChange(of: filterSelection) { old, new in
-            if let memoryKey { LibraryFilterMemory.shared[memoryKey] = new }
-            // Another type has its own genres and years.
-            if old.typed(query).includeItemTypes != new.typed(query).includeItemTypes {
-                facets = nil
-                if usesFilterBar { Task { await loadFacets() } }
-            }
-        }
-        #if os(tvOS)
-        .task(id: letterKey) { await findLetters() }
-        .onChange(of: store.loadedRevision) { showLetter() }
-        .task {
-            // Ready before its menu is opened: a list that grows under the focus is hard to use.
-            if usesFilterBar, facets == nil, !facetsLoading { await loadFacets() }
-        }
-        #endif
-        .onChange(of: reloadKey) { _, _ in
-            // Drop the now-mismatched grid immediately (else stale-while-revalidate briefly shows watched items under "Unwatched", or the old order under a new sort); the keyed task refetches.
-            items = []
-            isLoading = true
-            loadFailed = false
-            didPaginate = false
-            mergedGrid.reset()
-            store.reset()
-            storeKey = nil
-            jumpTask?.cancel()
-            gridLetter.value = nil
-            rejectedLetter = nil
-            heldLanding = nil
-        }
-        .onChange(of: store.knowsTotal) { _, knows in
-            guard knows, let held = heldLanding else { return }
-            heldLanding = nil
-            land(on: held.raw, letter: held.letter, commit: held.commit)
-        }
-        .onChange(of: focusedSlot) { _, slot in
-            guard let slot, let item = store.item(at: slot) else { return }
-            gridLetter.value = AlphabetIndex.letter(for: item.sortName ?? item.name)
-        }
-        .onChange(of: focusedItemID) { _, key in
-            guard let key, let item = items.first(where: { $0.originKey == key }) else { return }
-            gridLetter.value = AlphabetIndex.letter(for: item.sortName ?? item.name)
-        }
-        .onChange(of: store.firstPage) { _, state in
-            guard usesSparseGrid else { return }
-            switch state {
-            case .loading:
-                break
-            case .failed:
-                loadFailed = store.slots.isEmpty
-                isLoading = false
-            case .loaded(let page):
-                loadFailed = false
-                isLoading = false
-                // Same rule as before: only the unfiltered default order feeds init hydration.
-                if let scope = cacheScope, watchFilter == .all, filterSelection.isEmpty, sort == .default {
-                    FilterCache.shared.setHomeFilterItems(
-                        browsable(page), filterKey: scope.key, identity: scope.identity
-                    )
+        let status = phoneStatus
+        return PhoneGridPage(
+            title: phoneTitle,
+            count: titleCount.flatMap { $0.isFinal ? $0.count : nil },
+            cells: status != nil ? 0 : usesSparseGrid ? positions.count : items.count,
+            isWide: style == .landscape,
+            card: { position in
+                guard let item = item(position) else { return nil }
+                var card = maker.poster(
+                    item, id: item.originKey, picture: gridImageURL(for: item, style: style), policy: policy, style: style)
+                card.size = metrics.size(for: style)
+                card.hasMenu = true
+                return card
+            },
+            open: { if let item = item($0) { open(item) } },
+            menu: { _, card in
+                card.item.map { RowCardMenu.menu(for: $0, dependencies, ways: .init(open: open, play: play)) }
+            },
+            appeared: { position in
+                if usesSparseGrid {
+                    if positions.indices.contains(position) { store.slotAppeared(positions[position]) }
+                } else if let item = item(position) {
+                    loadMoreIfNeeded(after: item)
                 }
-            }
+            },
+            disappeared: { position in
+                if usesSparseGrid, positions.indices.contains(position) { store.slotDisappeared(positions[position]) }
+            },
+            letters: !showsRail ? nil : PhoneLetters(
+                letters: AlphabetIndex.railLetters(descending: sort.descending), inUse: knownLetters, rejected: rejectedLetter,
+                onLetter: { jump(to: $0, commit: false) }, onCommit: { jump(to: $0, commit: true) }),
+            jump: phoneJump,
+            status: status,
+            foot: isLoadingMore ? AnyView(NexusLoader(.inline)) : nil
+        ) {
+            PhoneGridBar { phoneBar }
         }
-        .task(id: reloadKey) {
-            await loadItems()
-            // No forced first-item focus: the Picker (always rendered) plus each state's own focusable anchor means back never closes the app. Nudging to item 0 was harmful: a Picker switch clears items, dropping focusedItemID to nil, and this keyed task would yank focus off the Picker mid-browse.
+        .modifier(GridBadgeEnrichment(
+            sparse: usesSparseGrid, revision: store.loadedRevision, sparseItems: { store.loadedItems }, items: items))
+    }
+
+    /// A grid of films or shows is named by its type, which the bar can change.
+    private var phoneTitle: String {
+        guard usesFilterBar, let base = BrowseTab(itemTypes: query.includeItemTypes ?? []), title == base.title else { return title }
+        return (filterSelection.type ?? base).allTitle
+    }
+
+    @ViewBuilder
+    private var phoneBar: some View {
+        let choices = filterChoices(offersWatched: usesFilterBar || showsWatchFilter, narrows: usesFilterBar)
+        ForEach(choices.controls) { PhoneBarMenu(control: $0) }
+        Menu {
+            Button(action: shuffle) { Label("action.shuffle", systemImage: "shuffle") }
+            Button(action: openFilterMenu) { Label("library.bar.moreFilters", systemImage: "line.3.horizontal.decrease") }
+        } label: {
+            PhoneBarLabel { Image(systemName: "ellipsis") }
+        }
+        .accessibilityLabel(Text("library.bar.more"))
+        if choices.hasSomethingSet {
+            Button(action: clearFilters) { PhoneBarLabel { Text("library.bar.clear") } }.buttonStyle(.plain)
         }
     }
+
+    @Environment(\.phoneBrowse) private var phoneBrowse
+
+    private var phoneStatus: AnyView? {
+        if isLoading { return AnyView(NexusLoader(.page)) }
+        if unreachableState != nil {
+            return AnyView(PhoneServerTrouble(state: unreachableState) { await retry() })
+        }
+        guard gridIsEmpty else { return nil }
+        if watchFilter == .all, filterSelection == LibraryFilterSelection(states: [.favorites]) {
+            return AnyView(PhoneEmpty(
+                symbol: "heart", title: "phone.empty.favorites.title", detail: "phone.empty.favorites.body",
+                button: "phone.empty.browseMovies"
+            ) {
+                dismiss()
+                phoneBrowse?(.movies)
+            })
+        }
+        guard !filterSelection.isEmpty || watchFilter != .all else {
+            return AnyView(PhoneEmpty(
+                symbol: "film", title: "phone.empty.library.title", detail: "phone.empty.library.body",
+                button: "phone.empty.lookAgain"
+            ) { Task { await retry() } })
+        }
+        return AnyView(VStack(spacing: 4) {
+            Text("library.filter.noMatch").phoneText(.body).opacity(0.76)
+            Button(action: clearFilters) {
+                Text("library.filter.clearFilters").phoneText(.control).underline()
+                    .padding(.horizontal, 16)
+                    .frame(minHeight: PhoneMetrics.touch)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(PhonePressStyle())
+        }
+        .multilineTextAlignment(.center))
+    }
+    #endif
 
     @ViewBuilder
     private var plainHeader: some View {
@@ -831,6 +970,9 @@ struct FilteredGridView: View {
                 return
             }
             gridLetter.value = letter
+            #if os(iOS)
+            if PhoneLayout.isOn { return phoneShow(position) }
+            #endif
             if let rowTop = gridGeometry.rowTop(forPosition: position) {
                 scroll(to: max(0, rowTop - Self.jumpTopMargin))
             }
@@ -856,6 +998,12 @@ struct FilteredGridView: View {
         guard let slot = store.visibleIndex(atOrAfter: raw) else { return }
         store.prioritize(slot: slot)
         gridLetter.value = letter
+        #if os(iOS)
+        if PhoneLayout.isOn {
+            if let position = store.visibleIndices.firstIndex(of: slot) { phoneShow(position) }
+            return
+        }
+        #endif
         if let position = store.visibleIndices.firstIndex(of: slot),
            let rowTop = gridGeometry.rowTop(forPosition: position) {
             // The vertical axis alone, so the grid never slides sideways (see GridScrollGeometry).
@@ -869,7 +1017,7 @@ struct FilteredGridView: View {
         #endif
     }
 
-    #if os(tvOS)
+    #if !os(macOS)
     // MARK: - Filter bar
 
     /// How many titles there are, or nil while that is not known. A combined grid drops what two
@@ -880,18 +1028,25 @@ struct FilteredGridView: View {
         return (items.count, !mergedGrid.hasMore)
     }
 
-    private var filterBar: some View {
-        LibraryFilterBar(
+    private func filterChoices(offersWatched: Bool, narrows: Bool = true) -> LibraryFilterChoices {
+        LibraryFilterChoices(
             baseType: BrowseTab(itemTypes: query.includeItemTypes ?? []),
             selection: $filterSelection,
-            watch: showsWatchFilter || opening?.watch ?? .all != .all ? $watchFilter : nil,
+            watch: offersWatched ? $watchFilter : nil,
             studios: opening?.studios ?? [],
             offersFavorites: opening?.filters?.states.contains(.favorites) == true,
             sort: sortScope == nil ? nil : sort,
             facets: facets,
+            narrows: narrows,
+            onSort: choose)
+    }
+
+    #if os(tvOS)
+    private var filterBar: some View {
+        LibraryFilterBar(
+            choices: filterChoices(offersWatched: showsWatchFilter || opening?.watch ?? .all != .all),
             count: titleCount,
             heading: isTabRoot ? nil : title,
-            onSort: choose,
             onShuffle: shuffle,
             onMore: openFilterMenu,
             onClear: clearFilters
@@ -900,6 +1055,7 @@ struct FilteredGridView: View {
         .padding(.trailing, gridTrailing)
         .padding(.top, 14)
     }
+    #endif
 
     private struct LetterKey: Equatable {
         let reload: ReloadKey

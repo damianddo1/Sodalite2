@@ -1,6 +1,6 @@
-#if os(tvOS)
 import SwiftUI
 
+#if os(tvOS)
 /// The people of a title in one sideways row: who made it, who wrote it, who is in it. The logo and
 /// the heading stand over it, so the page is still named once its first screen has gone.
 struct CastCrewRow<Logo: View>: View {
@@ -119,6 +119,7 @@ private struct CreditCard: View {
         }
     }
 }
+#endif
 
 /// Somebody without a photo: the page's colour, very dark, and a plain figure.
 struct PersonTile: View {
@@ -135,4 +136,3 @@ struct PersonTile: View {
         }
     }
 }
-#endif

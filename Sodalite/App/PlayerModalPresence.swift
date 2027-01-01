@@ -5,7 +5,7 @@ import UIKit
 #endif
 
 /// Non-destructive twin of PlayerModalDismisser's modal walk: reports whether a player
-/// session is on screen (modal PlayerHostController, or tvOS PiP with no modal to walk).
+/// session is on screen (modal PlayerHostController, or a PiP window with no modal to walk).
 /// Used to skip the profile reprompt over active playback (issue #41).
 @MainActor
 enum PlayerModalPresence {
@@ -34,9 +34,7 @@ enum PlayerModalPresence {
     static var isPlayerCoverUp: Bool { claims > 0 }
     #else
     static var isPlayerActive: Bool {
-        #if os(tvOS)
         if PiPSessionCoordinator.shared.hasActiveSession { return true }
-        #endif
         return presentedPlayer() != nil
     }
 

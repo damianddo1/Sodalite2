@@ -58,12 +58,12 @@ final class DiscoveryStore {
         var errorDescription: String? { String(localized: "discovery.unavailable") }
     }
 
-    /// Apple TV only, like the look these pages are drawn in.
-    nonisolated static var isSupported: Bool {
+    /// Apple TV and iPhone, like the look these pages are drawn in.
+    static var isSupported: Bool {
         #if os(tvOS)
         true
         #else
-        false
+        PhoneLayout.isOn
         #endif
     }
 

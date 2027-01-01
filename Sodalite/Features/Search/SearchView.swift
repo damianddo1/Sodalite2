@@ -25,6 +25,10 @@ struct SearchView: View {
     /// Drives the iOS bar's Cancel button: the keyboard covers the tab bar, so without it Return was
     /// the only way out of the field (Sodalite#208).
     @State private var isSearchFieldEditing = false
+    #if os(iOS)
+    /// Where the iPhone's genres come from, as in Library.
+    @State private var shelf = LibraryShelf()
+    #endif
 
     private var seerrBrowsingEnabled: Bool {
         SeerrSurfacePolicy.browsingEnabled(
@@ -43,6 +47,9 @@ struct SearchView: View {
         case person(PersonRoute)
         case discovery(DiscoveryEntry)
         case list(DiscoveryListRef)
+        #if os(iOS)
+        case grid(LibraryGridRef)
+        #endif
 
         var id: String {
             switch self {
@@ -52,48 +59,16 @@ struct SearchView: View {
             case .person(let route): "person-\(route.id)"
             case .discovery(let entry): "discovery-\(entry.id)"
             case .list(let list): "list-\(list.id)"
+            #if os(iOS)
+            case .grid(let grid): "grid-\(grid.id)"
+            #endif
             }
         }
     }
 
     var body: some View {
         ThemeNavigationStack {
-            VStack(spacing: 0) {
-                #if os(tvOS)
-                // SwiftUI's own search, not a UISearchContainerViewController in a representable: on
-                // tvOS 26 the system keyboard cannot move inside a SwiftUI host. Its keys move through
-                // focus guides of their own, and the host leaves layout guides out of what it hands
-                // the focus engine, so every press failed and focus stayed on the first key, with the
-                // linear and the grid layout alike (measured in the tvOS 26.5 simulator, also with a
-                // bare container in a UIHostingController; tvOS 27 fixed it). `.searchable` is not
-                // affected on either version.
-                if let vm = viewModel {
-                    resultsArea(vm: vm)
-                        .searchable(
-                            text: Bindable(vm).query,
-                            prompt: Text(String(localized: "search.placeholder", defaultValue: "Search"))
-                        )
-                        .autocorrectionDisabled()
-                        .focusSection()
-                        .onChange(of: vm.query) { _, _ in
-                            vm.scheduleSearch()
-                        }
-                } else {
-                    NexusLoader(.page)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                }
-                #else
-                searchBar
-
-                if let vm = viewModel {
-                    resultsArea(vm: vm)
-                } else {
-                    NexusLoader(.page)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                }
-                #endif
-            }
-            .reservesShellChrome()
+            page
             #if os(tvOS)
             .environment(\.artworkStage, stage)
             #endif
@@ -121,6 +96,10 @@ struct SearchView: View {
                     DiscoveryDestination(entry: entry)
                 case .list(let list):
                     DiscoveryGridView(list: list)
+                #if os(iOS)
+                case .grid(let grid):
+                    LibraryGridPage(ref: grid)
+                #endif
                 }
             }
         }
@@ -183,6 +162,98 @@ struct SearchView: View {
             prefetchSearchPosters()
         }
     }
+
+    @ViewBuilder
+    private var page: some View {
+        #if os(iOS)
+        if PhoneLayout.isOn {
+            if let viewModel { phonePage(viewModel) }
+        } else {
+            widePage
+        }
+        #else
+        widePage
+        #endif
+    }
+
+    private var widePage: some View {
+        VStack(spacing: 0) {
+            #if os(tvOS)
+            // SwiftUI's own search, not a UISearchContainerViewController in a representable: on
+            // tvOS 26 the system keyboard cannot move inside a SwiftUI host. Its keys move through
+            // focus guides of their own, and the host leaves layout guides out of what it hands
+            // the focus engine, so every press failed and focus stayed on the first key, with the
+            // linear and the grid layout alike (measured in the tvOS 26.5 simulator, also with a
+            // bare container in a UIHostingController; tvOS 27 fixed it). `.searchable` is not
+            // affected on either version.
+            if let vm = viewModel {
+                resultsArea(vm: vm)
+                    .searchable(
+                        text: Bindable(vm).query,
+                        prompt: Text(String(localized: "search.placeholder", defaultValue: "Search"))
+                    )
+                    .autocorrectionDisabled()
+                    .focusSection()
+                    .onChange(of: vm.query) { _, _ in
+                        vm.scheduleSearch()
+                    }
+            } else {
+                NexusLoader(.page)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            #else
+            searchBar
+
+            if let vm = viewModel {
+                resultsArea(vm: vm)
+            } else {
+                NexusLoader(.page)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            #endif
+        }
+        .reservesShellChrome()
+    }
+
+    #if os(iOS)
+    private var genres: LibraryShelf.Row? { shelf.rows.first { $0.kind == .genres } }
+
+    private func phonePage(_ vm: SearchViewModel) -> some View {
+        let isStart = isBeforeTyping(vm)
+        return PhoneSearchPage(
+            vm: vm, recent: recent, isStart: isStart, hasStart: moods != nil || genres != nil,
+            source: PhoneRowsSource(id: AnyHashable(isStart)) { dependencies, appState in
+                let cards = RowCardMaker(dependencies: dependencies, userID: appState.activeUser?.id)
+                guard isStart else {
+                    return PhoneRowSet(
+                        rows: SearchRows(results: vm.results, cards: cards).rows, revision: 0,
+                        select: { row, card in select(card, in: row, vm) }, lookUp: lookUp,
+                        menu: { card, row in menu(card, row, vm) })
+                }
+                // Read here, where they are drawn, since either may come late.
+                let moods = moods
+                let rows = [
+                    moods.flatMap { shelf in shelf.row.map { cards.row(shelf, $0, showAllID: "showAll") } },
+                    genres.map { cards.row($0, showAllID: "showAll") },
+                ].compactMap(\.self)
+                return PhoneRowSet(rows: rows, revision: 0, select: { row, card in
+                    if let tile = moods?.row?.tiles.first(where: { $0.id == card.id }), row.id == moods?.id, let list = tile.rowId {
+                        destination = .list(DiscoveryListRef(id: list, title: tile.title))
+                    } else {
+                        destination = .grid(.behind(.genres, tile: card.kind == .showAll ? nil : card.id, studios: []))
+                    }
+                }, lookUp: { _ in }, menu: { _, _ in nil })
+            },
+            isEditing: $isSearchFieldEditing)
+        .task(id: appState.cacheIdentity) {
+            let sources = dependencies.homeSources(activeUserID: appState.activeUser?.id ?? "")
+            guard let identity = HomeViewModel.feedIdentity(sources: sources, active: appState.cacheIdentity) else { return }
+            await shelf.restore(for: identity)
+            // Library keeps these rows up to date; only someone who was never there has none.
+            if !shelf.rows.contains(where: { $0.kind == .genres }) { await shelf.refresh(from: sources) }
+        }
+    }
+    #endif
 
     private var searchPosterKey: [String] {
         guard let vm = viewModel else { return [] }
@@ -372,9 +443,9 @@ struct SearchView: View {
         self.destination = destination
     }
 
-    #if os(tvOS)
-    // MARK: - Rows on Apple TV
+    // MARK: - Rows on Apple TV and iPhone
 
+    #if os(tvOS)
     private func foundRows(vm: SearchViewModel) -> some View {
         let cards = RowCardMaker(dependencies: dependencies, userID: appState.activeUser?.id)
         return EmbeddedCardRows(
@@ -390,7 +461,9 @@ struct SearchView: View {
                 if let group { vm.focusChanged(group, isInside: true) }
             })
     }
+    #endif
 
+    #if !os(macOS)
     private func select(_ card: RowCard, in row: CardRow, _ vm: SearchViewModel) {
         switch SearchRows.group(row.id) {
         case .library:
@@ -427,6 +500,9 @@ struct SearchView: View {
         return RowCardMenu.menu(for: item, dependencies, ways: ways)
     }
 
+    #endif
+
+    #if os(tvOS)
     /// The remote's Play button on a card. Music in the background keeps the button it already had.
     private func play(_ card: RowCard) -> (() -> Void)? {
         guard card.hasMenu, let item = card.item, PlayMediaItemAction.plays(item),
@@ -606,7 +682,7 @@ struct SearchView: View {
         }
     }
 
-    #if os(tvOS)
+    #if !os(macOS)
     /// Discover's mood tiles, the same shelf that page shows.
     private var moods: DiscoveryShelf? {
         dependencies.discoveryStore.screenPage(.discover, for: appState.cacheIdentity)?.rows
@@ -616,14 +692,23 @@ struct SearchView: View {
     private var hasStartPage: Bool { moods != nil || recent?.terms.isEmpty == false }
     #endif
 
+    /// Whether the discovery service takes part.
+    private var asksDiscovery: Bool {
+        #if os(tvOS)
+        true
+        #elseif os(iOS)
+        PhoneLayout.isOn
+        #else
+        false
+        #endif
+    }
+
     private func bootstrap() {
         guard let userID = appState.activeUser?.id else { return }
-        #if os(tvOS)
         let store = dependencies.discoveryStore
-        if store.screenPage(.discover, for: appState.cacheIdentity) == nil {
+        if asksDiscovery, store.screenPage(.discover, for: appState.cacheIdentity) == nil {
             store.pageAppears(.discover, for: appState.cacheIdentity)
         }
-        #endif
         guard viewModel == nil else { return }
         let vm = SearchViewModel(
             itemService: dependencies.jellyfinItemService,
@@ -633,13 +718,13 @@ struct SearchView: View {
         )
         if let identity = appState.cacheIdentity {
             recent = RecentSearches(profile: ProfileKey(serverID: identity.serverID, userID: identity.userID))
-            #if os(tvOS)
-            vm.discovery = SearchViewModel.Discovery(
-                serverID: identity.serverID,
-                search: { await store.search($0, for: identity) },
-                copies: { await store.libraryCopies(of: $0, for: identity) }
-            )
-            #endif
+            if asksDiscovery {
+                vm.discovery = SearchViewModel.Discovery(
+                    serverID: identity.serverID,
+                    search: { await store.search($0, for: identity) },
+                    copies: { await store.libraryCopies(of: $0, for: identity) }
+                )
+            }
         }
         viewModel = vm
     }

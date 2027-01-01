@@ -48,6 +48,9 @@ struct SettingsScopeCaption: View {
             #if os(tvOS)
             // Under the page's name, which stands at the left there.
             .frame(maxWidth: .infinity, alignment: .leading)
+            #elseif os(iOS)
+            .frame(maxWidth: PhoneLayout.isOn ? .infinity : nil, alignment: .leading)
+            .containerValue(\.isOutsideSettingsCard, true)
             #endif
         }
     }

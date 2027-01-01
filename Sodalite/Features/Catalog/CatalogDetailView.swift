@@ -193,7 +193,7 @@ private struct CatalogDetailPage: View {
             posterURL: SeerrImageURL.poster(path: posterPath, size: .w500),
             posterIcon: media.symbol,
             facts: [displayYear, metadataCertification, length].compactMap { $0 },
-            eyebrow: RequestButtons.notice(request, appState),
+            eyebrow: request.notice(appState),
             story: overview,
             credits: cast.isEmpty ? [] : [TitleCreditLine(label: String(localized: "detail.starring"), names: cast)],
             focus: $focusedAction,

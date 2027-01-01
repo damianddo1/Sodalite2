@@ -16,8 +16,7 @@ struct ParentalControlsSettingsView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 32) {
-                Text("parental.title").font(.largeTitle).fontWeight(.bold)
-                    .frame(maxWidth: .infinity)
+                SettingsSubpageTitle("parental.title")
 
                 pinSection
                 if pinIsSet { profilesSection }
@@ -35,7 +34,7 @@ struct ParentalControlsSettingsView: View {
     }
 
     private var pinSection: some View {
-        VStack(spacing: 4) {
+        SettingsRows(alignment: .center) {
             ValuePickerRow(
                 icon: "lock.shield",
                 title: "parental.pin.enable.title",
@@ -50,15 +49,8 @@ struct ParentalControlsSettingsView: View {
 
             if pinIsSet {
                 Button { setupTarget = .guardian } label: {
-                    HStack(spacing: 28) {
-                        Image(systemName: "key").font(.title2).frame(width: 56).foregroundStyle(.tint)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("parental.pin.change.title").font(.body).fontWeight(.medium)
-                            Text("parental.pin.change.subtitle").font(.caption).foregroundStyle(.secondary)
-                        }
-                        Spacer()
-                    }
-                    .padding(20)
+                    SettingsRowLabel(
+                        icon: "key", title: "parental.pin.change.title", detail: Text("parental.pin.change.subtitle"))
                 }
                 .buttonStyle(SettingsTileButtonStyle())
             }
@@ -79,12 +71,15 @@ struct ParentalControlsSettingsView: View {
     }
 
     private var profilesSection: some View {
-        VStack(spacing: 4) {
+        SettingsRows(alignment: .center) {
             Text("parental.profiles.header")
                 .font(.headline).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 16)
+                .containerValue(\.isOutsideSettingsCard, true)
             Text("parental.profiles.subtitle")
                 .font(.caption).foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.bottom, PhoneLayout.isOn ? 10 : 0)
+                .containerValue(\.isOutsideSettingsCard, true)
 
             ForEach(profiles, id: \.user.id) { entry in
                 let key = ParentalControlsPreferences.compositeID(serverID: entry.server.id, userID: entry.user.id)
@@ -138,15 +133,8 @@ struct ParentalControlsSettingsView: View {
 
                     if ownPINs.contains(key) {
                         Button { setupTarget = .profile(ref) } label: {
-                            HStack(spacing: 28) {
-                                Image(systemName: "key").font(.title2).frame(width: 56).foregroundStyle(.tint)
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text("parental.profile.ownPIN.change.title").font(.body).fontWeight(.medium)
-                                    Text("parental.profile.ownPIN.change.subtitle").font(.caption).foregroundStyle(.secondary)
-                                }
-                                Spacer()
-                            }
-                            .padding(20)
+                            SettingsRowLabel(
+                                icon: "key", title: "parental.profile.ownPIN.change.title", detail: Text("parental.profile.ownPIN.change.subtitle"))
                         }
                         .buttonStyle(SettingsTileButtonStyle())
                     }

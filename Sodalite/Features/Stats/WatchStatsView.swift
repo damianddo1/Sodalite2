@@ -11,10 +11,11 @@ struct WatchStatsView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 40) {
-                Text("stats.title")
-                    .font(.title2)
-                    .fontWeight(.bold)
-                    .frame(maxWidth: .infinity)
+                #if os(iOS)
+                if PhoneLayout.isOn { SettingsSubpageTitle("stats.title") } else { title }
+                #else
+                title
+                #endif
                 content
             }
             .screenContentInset()
@@ -42,6 +43,13 @@ struct WatchStatsView: View {
             guard vm.stats == nil, vm.errorMessage == nil else { return }
             await vm.loadStats()
         }
+    }
+
+    private var title: some View {
+        Text("stats.title")
+            .font(.title2)
+            .fontWeight(.bold)
+            .frame(maxWidth: .infinity)
     }
 
     @ViewBuilder

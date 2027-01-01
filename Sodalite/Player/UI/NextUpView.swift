@@ -1,4 +1,4 @@
-#if os(tvOS)
+#if !os(macOS)
 import SwiftUI
 import UIKit
 
@@ -33,6 +33,7 @@ struct NextUpLines: Equatable {
     }
 }
 
+#if os(tvOS)
 /// The words and the button beside the shrunken credits. The pictures and the video are the host's
 /// (`NextUpStage`); every press is too.
 struct NextUpView: View {
@@ -118,9 +119,10 @@ struct NextUpView: View {
         }
     }
 }
+#endif
 
 /// The button's fill. Core Animation carries it the whole way, so it never steps with the seconds.
-private struct NextUpFill: UIViewRepresentable {
+struct NextUpFill: UIViewRepresentable {
     let run: NextEpisodeRun?
     let isSolid: Bool
 

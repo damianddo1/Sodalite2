@@ -24,12 +24,8 @@ struct ProfileSettingsView: View {
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 40) {
-                Text(String(localized: "settings.profile.title",
-                            defaultValue: "Profile"))
-                    .font(.largeTitle)
-                    .fontWeight(.bold)
-                    .frame(maxWidth: .infinity)
+            VStack(spacing: PhoneLayout.isOn ? 24 : 40) {
+                SettingsSubpageTitle("settings.profile.title")
 
                 profilesGrid
 
@@ -222,7 +218,46 @@ struct ProfileSettingsView: View {
 
     // MARK: - Launch behavior
 
+    @ViewBuilder
     private var launchBehaviorSection: some View {
+        #if os(iOS)
+        if PhoneLayout.isOn { phoneLaunch } else { launchChoices }
+        #else
+        launchChoices
+        #endif
+    }
+
+    #if os(iOS)
+    /// The same choices as menus.
+    private var phoneLaunch: some View {
+        PhoneSettingsCards {
+            PhoneSettingsPicker(
+                title: Text("settings.profile.launch.opens"), detail: Text(authPreferences.launchBehavior.detail),
+                options: AuthPreferences.LaunchBehavior.allCases,
+                selection: Binding(get: { authPreferences.launchBehavior }, set: { authPreferences.launchBehavior = $0 }),
+                label: { $0.label })
+            if authPreferences.launchBehavior == .useDefault {
+                PhoneSettingsPicker(
+                    title: Text("settings.profile.default.title"), detail: Text("settings.profile.default.detail"),
+                    options: rememberedUsers.map(\.id),
+                    selection: Binding(
+                        get: { defaultUserID ?? "" },
+                        set: { id in
+                            if let serverID = appState.activeServer?.id { authPreferences.setDefaultUserID(id, serverID: serverID) }
+                        }),
+                    label: { id in rememberedUsers.first { $0.id == id }?.name ?? "" })
+            } else {
+                PhoneSettingsPicker(
+                    title: Text("settings.profile.reprompt.title"), detail: Text("settings.profile.reprompt.detail"),
+                    options: AuthPreferences.ProfileRepromptInterval.allCases,
+                    selection: Binding(get: { authPreferences.profileReprompt }, set: { authPreferences.profileReprompt = $0 }),
+                    label: { $0.label })
+            }
+        }
+    }
+    #endif
+
+    private var launchChoices: some View {
         VStack(spacing: 20) {
             Text(String(
                 localized: "settings.profile.launch.title",

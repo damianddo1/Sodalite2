@@ -8,6 +8,8 @@ final class SearchViewModel {
     private(set) var results = SearchResults()
     var jellyfinResults: [JellyfinItem] { results.library }
     var isSearching = false
+    /// What was last searched for to the end. Until then nothing can be said to be missing.
+    private(set) var answered: String?
     var errorMessage: String?
 
     private let itemService: JellyfinItemServiceProtocol
@@ -142,6 +144,7 @@ final class SearchViewModel {
         }
         guard id == currentSearchID else { return }
         isSearching = false
+        answered = query
 
         // Connection failure vs "no results": only the library's own failure counts, and only when nothing else was found either. Seerr and the service may be off on purpose.
         if library?.error != nil, newest.isEmpty {

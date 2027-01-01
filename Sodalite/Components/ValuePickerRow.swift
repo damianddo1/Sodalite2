@@ -90,12 +90,29 @@ struct ValuePickerRow<Value: Hashable>: View {
                 )
             }
         #else
-        // iOS uses the tappable chevrons, both directions.
+        #if os(iOS)
+        if PhoneLayout.isOn {
+            PhoneSettingsPicker(
+                title: verbatimTitle.map(Text.init(verbatim:)) ?? Text(title), detail: Text(subtitle),
+                options: options, selection: $selection, label: label)
+                .modifier(PhoneSettingsAlone())
+        } else {
+            stepping
+        }
+        #else
+        stepping
+        #endif
+        #endif
+    }
+
+    #if !os(tvOS)
+    /// iOS uses the tappable chevrons, both directions.
+    private var stepping: some View {
         surface
             .focusableSurface(true)
             .focused($focused)
-        #endif
     }
+    #endif
 
     private var surface: some View {
         layout

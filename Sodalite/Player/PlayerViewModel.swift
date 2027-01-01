@@ -59,14 +59,20 @@ final class PlayerViewModel {
     #endif
     /// Paused by someone, rather than by browsing thumbnails or by loading. Draws the pause mark.
     private(set) var isHeldPaused = false
-    /// Apple TV, stored titles: pausing leaves the picture alone (see `TransportAutoHide`).
+    /// Apple TV and iPhone, stored titles: pausing leaves the picture alone (see `TransportAutoHide`).
     var isQuietTransport: Bool {
         #if os(tvOS)
         !isLiveSession
         #else
-        false
+        usesPhonePlayer
         #endif
     }
+    /// The iPhone's own player. Live TV keeps the touch controls it shares with the iPad.
+    var usesPhonePlayer: Bool { PhoneLayout.isOn && !isLiveSession }
+    /// Where the iPhone's player puts things, for the space it has right now. Set by the host.
+    var phoneLayout: PhonePlayerLayout?
+    /// A finger rests on the picture and the title runs at double speed (iPhone).
+    var isHoldingFast = false
     var showControls = false {
         // No transport over a pre-roll on tvOS (Sodalite#244), Menu leaves there and Select skips. On
         // iPhone, iPad and Mac the close button lives in the controls, so they still open.
@@ -113,6 +119,10 @@ final class PlayerViewModel {
     var skipMark = SkipMark()
     @ObservationIgnored var skipMarkedAt: ContinuousClock.Instant?
     @ObservationIgnored var skipMarkTask: Task<Void, Never>?
+    @ObservationIgnored var recentSkip: RecentSkip?
+    /// Where a skip is landing, until the player is there.
+    @ObservationIgnored var skipLanding: Float?
+    @ObservationIgnored var skipWasPlaying = false
     var scrubProgress: Float = 0
     var scrubTime: String = "00:00"
     var displayedProgress: Float { isScrubbing ? scrubProgress : progress }
@@ -541,9 +551,9 @@ final class PlayerViewModel {
     /// Menu dismiss path. Without it the player sits on a black frame with no focus target.
     var onPlaybackReachedEnd: (() -> Void)?
 
-    // MARK: - Picture in Picture (tvOS)
+    // MARK: - Picture in Picture (tvOS, iPhone)
 
-    /// Native backend bound and PiP supported on this device; host writes it from the player bind.
+    /// A picture the window can show and PiP supported on this device; host writes it from the player bind.
     var isPiPAvailable = false
     /// Sodalite#175: the live bar shows the Multiview chip; the host writes it, iOS never does.
     var offersMultiview = false
@@ -554,9 +564,16 @@ final class PlayerViewModel {
     var isPiPPossible = false
     /// Host hook: the AVPictureInPictureController lives host-side (PlayerPiPController).
     var onPiPStartRequested: (() -> Void)?
-    /// Host hook (tvOS): content ended while the video lives in the PiP window; the coordinator closes
+    /// Host hook: content ended while the video lives in the PiP window; the coordinator closes
     /// the window and ends the session (auto-advance is disabled in PiP, see startNextEpisodeCountdown).
     var onPiPContentEnded: (() -> Void)?
+    #if os(iOS)
+    /// Title and cover for the lock screen on iPhone (`PlayerNowPlaying`).
+    @ObservationIgnored var ownNowPlayingInfo: [String: Any] = [:] {
+        didSet { onOwnNowPlayingChanged?(ownNowPlayingInfo) }
+    }
+    @ObservationIgnored var onOwnNowPlayingChanged: (([String: Any]) -> Void)?
+    #endif
 
     /// PiP advance capability by backend: native everywhere (5.12.0 in-place item handover); software
     /// only on iOS (Phase B contentSource swap; tvOS has no SW-PiP window, FB9751461).
@@ -4297,6 +4314,9 @@ final class PlayerViewModel {
         case brightness, volume
         case skipForward(seconds: Int)
         case skipBackward(seconds: Int)
+
+        /// Something between nothing and full, shown as a bar.
+        var isLevel: Bool { self == .brightness || self == .volume }
     }
 
     /// Transient touch HUD (brightness/volume swipe, skip ripple); the overlay observes hudKind.
@@ -4406,6 +4426,11 @@ final class PlayerViewModel {
         // Sodalite#156: hiding the transport over the remote view would reveal nothing, because there
         // is no picture on this screen to look at.
         guard ExternalPlaybackPresentation.autoHideApplies(destination: externalPlaybackDestination) else { return }
+        #if os(iOS)
+        // One wait on the iPhone, and none while VoiceOver reads the buttons.
+        if usesPhonePlayer, UIAccessibility.isVoiceOverRunning { return }
+        let delay = usesPhonePlayer ? .seconds(PhoneTouchNumbers.controlsHide) : delay
+        #endif
         controlsTimer = Task {
             try? await Task.sleep(for: delay)
             guard !Task.isCancelled else { return }

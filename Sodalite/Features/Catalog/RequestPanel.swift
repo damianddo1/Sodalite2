@@ -167,7 +167,7 @@ struct RequestPanel: View {
                 ForEach(draft.seasons) { season in
                     RequestRow(
                         title: SeerrSeasonRow.seasonTitle(season.seasonNumber),
-                        value: Self.word(for: request.seasonStatus(season.seasonNumber)),
+                        value: RequestState.word(forSeason: request.seasonStatus(season.seasonNumber)),
                         isPicked: draft.isSelected(season.seasonNumber)
                     ) { draft.toggle(season.seasonNumber) }
                     .focused($focus, equals: .season(season.seasonNumber))
@@ -184,17 +184,6 @@ struct RequestPanel: View {
         } else {
             NexusLoader(.inline)
                 .frame(maxWidth: .infinity, minHeight: PlayerMenuPanel.rowHeight * 2)
-        }
-    }
-
-    private static func word(for status: SeerrMediaStatus?) -> String? {
-        switch status {
-        case nil, .unknown, .deleted: nil
-        case .available: String(localized: "request.season.inLibrary")
-        case .partiallyAvailable: String(localized: "request.season.partly")
-        case .pending: RequestState.waiting.title
-        case .processing: RequestState.requested.title
-        case .failed: RequestState.failed.title
         }
     }
 

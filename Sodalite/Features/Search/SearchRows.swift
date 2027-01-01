@@ -1,4 +1,4 @@
-#if os(tvOS)
+#if !os(macOS)
 import SwiftUI
 
 /// What was found, as rows of cards. The group's own name is the row's.
@@ -38,11 +38,19 @@ struct SearchRows {
         }
     }
 
+    private static var portraitWidth: Int {
+        #if os(tvOS)
+        LayoutMetrics.tv.castImageWidth
+        #else
+        ImageWidth.card
+        #endif
+    }
+
     private var people: [RowCard] {
         results.people.map { person in
             RowCard(
                 id: person.id, kind: .person(initials: person.name.profileInitials), title: person.name,
-                subtitle: person.role ?? "", pictures: [person.portrait(images, width: LayoutMetrics.tv.castImageWidth)].compactMap { $0 })
+                subtitle: person.role ?? "", pictures: [person.portrait(images, width: Self.portraitWidth)].compactMap { $0 })
         }
     }
 

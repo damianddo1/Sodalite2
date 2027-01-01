@@ -266,14 +266,14 @@ struct LibraryShelfTests {
             let narrowed = try #require(ref.filters?.applied(to: query, facets: nil))
             return narrowed.toQueryItems().first { $0.name == name }?.value
         }
-        #expect(try value("Genres", LibraryPage.grid(for: .genres, tile: "War")) == "War")
-        #expect(try value("Years", LibraryPage.grid(for: .decades, tile: "1990"))?.hasPrefix("1990,1991") == true)
-        #expect(LibraryPage.grid(for: .decades, tile: "1990").filters?.decade == 1990)
-        #expect(try value("Studios", LibraryPage.grid(for: .studios, tile: "Big")) == "Big")
-        #expect(try value("Filters", LibraryPage.grid(for: .favorites, tile: nil)) == "IsFavorite")
-        let unwatched = LibraryPage.grid(for: .notWatched, tile: nil)
+        #expect(try value("Genres", LibraryGridRef.behind(.genres, tile: "War")) == "War")
+        #expect(try value("Years", LibraryGridRef.behind(.decades, tile: "1990"))?.hasPrefix("1990,1991") == true)
+        #expect(LibraryGridRef.behind(.decades, tile: "1990").filters?.decade == 1990)
+        #expect(try value("Studios", LibraryGridRef.behind(.studios, tile: "Big")) == "Big")
+        #expect(try value("Filters", LibraryGridRef.behind(.favorites, tile: nil)) == "IsFavorite")
+        let unwatched = LibraryGridRef.behind(.notWatched, tile: nil)
         #expect(unwatched.watch == .unwatched && unwatched.sort == LibrarySort(key: .rating, descending: true))
-        #expect(LibraryPage.grid(for: .recentlyAdded, tile: nil).sort == LibrarySort(key: .dateAdded, descending: true))
+        #expect(LibraryGridRef.behind(.recentlyAdded, tile: nil).sort == LibrarySort(key: .dateAdded, descending: true))
         #expect(!LibraryGridOpening(tab: .library, filters: unwatched.filters).isRemembered)
         #expect(LibraryGridOpening(tab: .library, genre: "War").isRemembered)
     }

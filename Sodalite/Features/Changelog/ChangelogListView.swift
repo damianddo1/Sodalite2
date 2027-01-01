@@ -8,15 +8,10 @@ struct ChangelogListView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 0) {
-                Text(String(
-                    localized: "settings.changelog.title",
-                    defaultValue: "What's New"
-                ))
-                .font(.largeTitle)
-                .fontWeight(.bold)
-                .frame(maxWidth: .infinity)
-                .padding(.top, 60)
-                .padding(.bottom, 32)
+                SettingsSubpageTitle("settings.changelog.title")
+                .padding(.top, PhoneLayout.isOn ? 4 : 60)
+                .padding(.bottom, PhoneLayout.isOn ? 18 : 32)
+                .padding(.horizontal, PhoneLayout.isOn ? 16 : 0)
 
                 // One flat lazy stack of headers and rows: a section built as a block put all of a
                 // release's highlights on screen at once and stalled the push.

@@ -6,8 +6,8 @@ import UIKit
 /// Moving between the bar and its buttons must not wait for the thumb to let go.
 @MainActor
 struct TransportPressDownTests {
-    private func acts(_ type: UIPress.PressType, quiet: Bool = true, buttons: Bool = false) -> Bool {
-        TransportPressDown.acts(on: type, isQuiet: quiet, isOnButtons: buttons)
+    private func acts(_ type: UIPress.PressType, quiet: Bool = true, buttons: Bool = false, timeline: Bool = false) -> Bool {
+        TransportPressDown.acts(on: type, isQuiet: quiet, isOnButtons: buttons, isOnTimeline: timeline)
     }
 
     @Test("Up and Down act at once, everywhere in a film or episode")
@@ -18,10 +18,12 @@ struct TransportPressDownTests {
         }
     }
 
-    @Test("Left and Right act at once on the buttons and in the menus above them, but wait on the timeline, where a hold browses")
+    @Test("Left and Right act at once on the buttons and in the menus above them, and on the timeline, where they skip")
     func horizontal() {
         for type in [UIPress.PressType.leftArrow, .rightArrow] {
             #expect(acts(type, buttons: true))
+            #expect(acts(type, timeline: true))
+            // An error, a prompt or a search has them: neither place.
             #expect(!acts(type))
         }
     }
@@ -30,6 +32,7 @@ struct TransportPressDownTests {
     func others() {
         #expect(!acts(.upArrow, quiet: false))
         #expect(!acts(.leftArrow, quiet: false, buttons: true))
+        #expect(!acts(.leftArrow, quiet: false, timeline: true))
         for type in [UIPress.PressType.select, .menu, .playPause] { #expect(!acts(type, buttons: true)) }
     }
 

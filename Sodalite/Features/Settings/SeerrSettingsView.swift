@@ -29,10 +29,7 @@ struct SeerrSettingsView: View {
         ZStack {
             ScrollView {
                 VStack(spacing: 32) {
-                    Text("settings.seerr.title")
-                        .font(.largeTitle)
-                        .fontWeight(.bold)
-                        .frame(maxWidth: .infinity)
+                    SettingsSubpageTitle("settings.seerr.title")
                         .padding(.bottom, 8)
 
                     if appState.isSeerrConnected {

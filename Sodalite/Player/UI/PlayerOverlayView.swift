@@ -14,9 +14,16 @@ struct PlayerOverlayView: View {
     /// Literal player tint (the host's `.tint(...)` value) passed explicitly because the subtitle-search overlay needs a concrete `Color` for focused-row fills, not just the environment tint.
     let tintColor: Color
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    #if os(tvOS)
     @Environment(\.dependencies) private var dependencies
-    #endif
+
+    /// The iPhone draws its own screens, see `PhonePlayerChrome`.
+    private var isPhonePlayer: Bool {
+        #if os(iOS)
+        viewModel.usesPhonePlayer
+        #else
+        false
+        #endif
+    }
 
     var body: some View {
         ZStack {
@@ -25,7 +32,11 @@ struct PlayerOverlayView: View {
             // buttons render above it and win their own hits. Explicit fill: a plain UIView has no
             // intrinsic size and would otherwise collapse to 0x0 and receive no touches.
             // Removed entirely while the child lock is engaged so no swipe/tap reaches playback.
-            if !viewModel.isInputLocked {
+            if viewModel.usesPhonePlayer {
+                if !viewModel.isInputLocked, let layout = viewModel.phoneLayout {
+                    FoldRegion(rect: CGRect(origin: .zero, size: layout.size)) { PhoneTouchGround(ground: .picture) }
+                }
+            } else if !viewModel.isInputLocked {
                 if let fold {
                     FoldRegion(rect: fold.videoArea) {
                         PlayerGestureCatcher(viewModel: viewModel)
@@ -42,7 +53,15 @@ struct PlayerOverlayView: View {
             // not here, so this top-level overlay body does not re-evaluate its whole ZStack every tick
             // while subtitles are active. (perf: observation altitude)
             #if os(iOS)
-            if let fold {
+            if let layout = viewModel.phoneLayout {
+                FoldRegion(rect: layout.videoArea(fills: viewModel.pictureMode == .fill && layout.allowsFill)
+                    ?? CGRect(origin: .zero, size: layout.size)) {
+                    SubtitleLayer(viewModel: viewModel, role: .pictureBound)
+                }
+                .opacity(hidesPhoneSubtitles(layout) ? 0 : 1)
+                // With the controls they are drawn over them, further down.
+                if viewModel.isInputLocked { phoneSubtitles(layout) }
+            } else if let fold {
                 // The picture-bound cues follow the picture into the upright half; the text lines
                 // are drawn by the panel below the fold.
                 FoldRegion(rect: fold.videoArea) {
@@ -75,7 +94,12 @@ struct PlayerOverlayView: View {
             #endif
 
             #if os(iOS)
-            if viewModel.isLoading, let fold {
+            if viewModel.isLoading, let layout = viewModel.phoneLayout {
+                FoldRegion(rect: CGRect(origin: .zero, size: layout.size)) {
+                    PhonePlayerWait(viewModel: viewModel, layout: layout)
+                }
+                .transition(.opacity)
+            } else if viewModel.isLoading, let fold {
                 FoldRegion(rect: fold.videoArea) {
                     ZStack {
                         viewModel.spinnerKeepsPicture ? Color.Theme.scrim : Color.black
@@ -85,7 +109,7 @@ struct PlayerOverlayView: View {
                 .transition(.opacity)
             }
             #endif
-            if viewModel.isLoading, fold == nil {
+            if viewModel.isLoading, fold == nil, !isPhonePlayer {
                 // Inner ZStack + whole-stack ignoresSafeArea so the spinner shares the backdrop's coord space; centering on Color.black's layout bounds (which respect safe-area) drifted the spinner top-half when an outgoing next-episode card shifted the parent's insets.
                 ZStack {
                     viewModel.spinnerKeepsPicture ? Color.Theme.scrim : Color.black
@@ -125,7 +149,15 @@ struct PlayerOverlayView: View {
                 .allowsHitTesting(false)
             }
 
-            if let error = viewModel.errorMessage {
+            #if os(iOS)
+            if viewModel.errorMessage != nil, let layout = viewModel.phoneLayout {
+                FoldRegion(rect: CGRect(origin: .zero, size: layout.size)) {
+                    PhonePlayerStopped(viewModel: viewModel, layout: layout, onDismiss: onDismiss)
+                }
+                .transition(.opacity)
+            }
+            #endif
+            if let error = viewModel.errorMessage, !isPhonePlayer {
                 ZStack {
                     Color.black
                     VStack(spacing: 20) {
@@ -193,7 +225,37 @@ struct PlayerOverlayView: View {
                        : .linear(duration: ControlScrimLayer.fadeOutDuration),
                        value: controlsOverlayVisible)
             #else
-            if let fold {
+            if viewModel.usesPhonePlayer {
+                if let layout = viewModel.phoneLayout, viewModel.errorMessage == nil, !viewModel.isInputLocked {
+                    let screen = CGRect(origin: .zero, size: layout.size)
+                    FoldRegion(rect: screen) {
+                        PhonePlayerChrome(viewModel: viewModel, layout: layout, onDismiss: onDismiss)
+                    }
+                    // Over the shading behind the controls, or it would dim the words.
+                    phoneSubtitles(layout)
+                    FoldRegion(rect: screen) {
+                        PhonePlayerMenu(viewModel: viewModel, layout: layout, episodeImageURL: { episodeThumbnailURL(for: $0) })
+                    }
+                    if viewModel.isNextUpVisible, let next = viewModel.nextEpisode {
+                        FoldRegion(rect: screen) {
+                            PhoneNextUp(viewModel: viewModel, layout: layout,
+                                        lines: NextUpLines(item: next, spoilerPolicy: viewModel.spoilerPolicy),
+                                        place: next.seriesName == nil ? nil : EpisodeMetadataFormatter.seasonEpisode(
+                                            season: next.parentIndexNumber, episode: next.indexNumber),
+                                        label: nextEpisodeLabel(for: next),
+                                        pictures: nextUpPictures(next), logo: nextUpLogo(next))
+                        }
+                        .transition(.asymmetric(insertion: .opacity.animation(.easeOut(duration: 0.3).delay(0.2)),
+                                                removal: .opacity.animation(.easeOut(duration: 0.15))))
+                    }
+                    FoldRegion(rect: screen) {
+                        PlayerNoticeBanner(text: viewModel.transientNotice)
+                            .padding(.top, layout.isWide ? 74 : layout.picture(fills: false).minY + 14)
+                            .frame(maxHeight: .infinity, alignment: .top)
+                            .allowsHitTesting(false)
+                    }
+                }
+            } else if let fold {
                 if viewModel.errorMessage == nil, !viewModel.isInputLocked {
                     foldedControlsPanel(fold)
                 }
@@ -229,7 +291,7 @@ struct PlayerOverlayView: View {
             topRightInfoColumn
                 .opacity(viewModel.isNextUpVisible ? 0 : 1)
             #else
-            topRightInfoColumn
+            if !viewModel.usesPhonePlayer { topRightInfoColumn }
             #endif
 
             #if os(tvOS)
@@ -238,6 +300,7 @@ struct PlayerOverlayView: View {
 
             // Floating skip hint (intro or recap), only while controls are hidden; once they open, the skip action is a focusable button inside TransportBar instead.
             if let skipSegment = viewModel.activeSkipSegment,
+               !viewModel.usesPhonePlayer,
                !viewModel.showControls || fold != nil,
                viewModel.errorMessage == nil,
                !viewModel.showNextEpisodeOverlay {
@@ -255,7 +318,7 @@ struct PlayerOverlayView: View {
                         removal: .opacity.animation(.easeOut(duration: 0.15))))
             }
             #else
-            if viewModel.showNextEpisodeOverlay, let next = viewModel.nextEpisode {
+            if viewModel.showNextEpisodeOverlay, !viewModel.usesPhonePlayer, let next = viewModel.nextEpisode {
                 nextEpisodeOverlay(next)
             }
             #endif
@@ -263,11 +326,20 @@ struct PlayerOverlayView: View {
             #if os(iOS)
             // Transient brightness/volume/skip HUD, centered above the controls (kept mounted so the
             // opacity fade animates cleanly).
-            PlayerHUD(kind: viewModel.hudKind ?? viewModel.lastHudKind, level: viewModel.hudLevel)
-                .opacity(viewModel.hudKind == nil ? 0 : 1)
-                .animation(.easeInOut(duration: 0.2), value: viewModel.hudKind)
-                .allowsHitTesting(false)
-                .zIndex(60)
+            let hud = viewModel.hudKind ?? viewModel.lastHudKind
+            // The iPhone's player shows volume and brightness in a bar at the top instead.
+            if viewModel.phoneLayout == nil || !hud.isLevel {
+                PlayerHUD(kind: hud, level: viewModel.hudLevel)
+                    .opacity(viewModel.hudKind == nil ? 0 : 1)
+                    .animation(.easeInOut(duration: 0.2), value: viewModel.hudKind)
+                    .allowsHitTesting(false)
+                    .zIndex(60)
+            }
+            if let layout = viewModel.phoneLayout {
+                FoldRegion(rect: layout.levelBar) { PhoneLevelBar(viewModel: viewModel) }
+                    .allowsHitTesting(false)
+                    .zIndex(60)
+            }
             #endif
 
             // Subtitle search overlay (Feature #4); uses literal player tint so focused rows fill with the server accent, not white.
@@ -363,6 +435,24 @@ struct PlayerOverlayView: View {
     }
 
     #if os(iOS)
+    private func hidesPhoneSubtitles(_ layout: PhonePlayerLayout) -> Bool {
+        viewModel.isNextUpVisible || (layout.isWide && viewModel.isSeekBrowsing)
+    }
+
+    /// The plain lines, out of the way of controls and menus. What belongs to the picture stays on it.
+    private func phoneSubtitles(_ layout: PhonePlayerLayout) -> some View {
+        let fills = viewModel.pictureMode == .fill && layout.allowsFill
+        return FoldRegion(rect: layout.subtitleArea(
+            fills: fills, controlsShown: viewModel.showControls && !viewModel.isDropdownOpen && !viewModel.isHoldingFast,
+            fraction: viewModel.preferences.subtitleVerticalPosition.fractionFromBottom.map { CGFloat($0) },
+            beside: viewModel.isDropdownOpen ? layout.menuClearance : 0)) {
+                SubtitleLayer(viewModel: viewModel, role: .textStackAtBottom)
+        }
+        .opacity(hidesPhoneSubtitles(layout) ? 0 : 1)
+        .allowsHitTesting(false)
+        .animation(.easeOut(duration: 0.25), value: viewModel.showControls)
+    }
+
     private var subtitleDeleteErrorText: String {
         if case .error(let message) = viewModel.subtitleDeleteState { return message }
         return ""
@@ -490,6 +580,8 @@ struct PlayerOverlayView: View {
         if !Task.isCancelled { viewModel.nextUpArt = art }
     }
 
+    #endif
+
     /// The episode's own picture, or the show's where there is none or it would give something away.
     private func nextUpPictures(_ item: JellyfinItem) -> [URL] {
         guard let base = viewModel.playbackService.baseURL else { return [] }
@@ -515,6 +607,7 @@ struct PlayerOverlayView: View {
         return URL(string: "\(base)/Items/\(id)/Images/Logo?maxWidth=1240&maxHeight=380&quality=90\(tag)")
     }
 
+    #if os(tvOS)
     private func nextUp(_ item: JellyfinItem) -> some View {
         let counts = viewModel.preferences.autoplayNextEpisode && viewModel.preferences.autoplayCountdown
         return NextUpView(

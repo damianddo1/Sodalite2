@@ -40,3 +40,12 @@ struct PlayerEndTimeText: View {
             .monospacedDigit()
     }
 }
+
+/// "00:08" as "0:08", "-09:51" as "-9:51".
+nonisolated enum PlayerClockDigits {
+    static func unpadded(_ clock: String) -> String {
+        let sign = clock.hasPrefix("-") ? "-" : ""
+        let digits = clock.dropFirst(sign.count)
+        return digits.count == 5 && digits.first == "0" ? sign + digits.dropFirst() : clock
+    }
+}

@@ -1,4 +1,4 @@
-#if os(tvOS)
+#if !os(macOS)
 import SwiftUI
 
 /// One row of cards as `CardRowsPage` draws it. Plain values, worked out before the row is on screen, so
@@ -115,6 +115,9 @@ struct RowCard: Identifiable, Equatable {
     }
 }
 
+#endif
+
+#if os(tvOS)
 /// The sizes a page of rows is laid out in.
 struct CardRowsMetrics: Equatable {
     var poster: CGSize

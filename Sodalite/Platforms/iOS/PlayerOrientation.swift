@@ -7,7 +7,35 @@ import UIKit
 enum PlayerOrientation {
     /// Orientation mask the player session enforces; nil while no player is up. Follow mode keeps it
     /// narrowed to the orientation the device is held in, see `follow()`.
-    static private(set) var playerMask: UIInterfaceOrientationMask?
+    static var playerMask: UIInterfaceOrientationMask? {
+        turnsFreely ? .all : sessionMask
+    }
+    /// The iPhone's own player. It only says which directions are allowed and never asks for one: an open
+    /// folding phone refuses such a request, and keeps one made while it was closed even after playback.
+    static private var isPhonePlayer = false
+    /// An open folding phone turns with the hand until the viewer locks a direction.
+    private static var turnsFreely: Bool {
+        isPhonePlayer && !isLockedByViewer && sessionMask != nil && isOpenScreen
+    }
+    /// The viewer turned Rotation Lock on during playback. On the open screen this, not the mask, holds it.
+    static private(set) var isLockedByViewer = false
+    /// What the player's Rotation Lock shows: whether the film would stay as it is if the phone turned now.
+    static var holdsDirection: Bool { !isFollowing && !turnsFreely }
+    static private var sessionMask: UIInterfaceOrientationMask?
+    /// Films and shows open sideways, except on a folding phone that is open: there the player follows how
+    /// it is held, and turns sideways when the phone is closed. Off once the viewer locks a direction.
+    static private var startsSideways = false
+    private static var isOpenScreen: Bool {
+        guard let size = scene?.effectiveGeometry.coordinateSpace.bounds.size else { return false }
+        return min(size.width, size.height) >= 600
+    }
+
+    /// A folding phone was opened or closed during playback.
+    static func screenChanged() {
+        guard isPhone, isPhonePlayer, sessionMask != nil else { return }
+        applyDeviceOrientation()
+        refreshSupportedOrientations()
+    }
     /// Player session up with rotation following the device (lock icon open).
     static private(set) var isFollowing = false
 
@@ -33,11 +61,13 @@ enum PlayerOrientation {
 
     /// Launch entry, also re-fired by viewWillAppear (HDR mode switches re-trigger it): applies the
     /// persisted mode, but never stomps a mode the in-player lock toggle already set this session.
-    static func engage(locked: Bool, session: Int) {
+    static func engage(locked: Bool, session: Int, followsWhenOpen: Bool = false) {
         guard isPhone, session > exitedSession else { return }
         // A pending exit restore still owns the mask; drop it so a relaunch inside that window engages.
         if isRestoring { endRestore() }
-        guard playerMask == nil, !isFollowing else { return }
+        guard sessionMask == nil, !isFollowing else { return }
+        isPhonePlayer = followsWhenOpen
+        startsSideways = locked && followsWhenOpen
         if locked { lock() } else { follow() }
     }
 
@@ -45,7 +75,7 @@ enum PlayerOrientation {
         guard isPhone else { return }
         isFollowing = false
         stopAttitudeTracking()
-        playerMask = .landscape
+        sessionMask = .landscape
         apply(.landscapeRight)
     }
 
@@ -55,7 +85,9 @@ enum PlayerOrientation {
         isFollowing = false
         stopAttitudeTracking()
         let mask = mask(for: currentOrientation)
-        playerMask = mask
+        startsSideways = false
+        isLockedByViewer = isPhonePlayer
+        sessionMask = mask
         apply(mask)
     }
 
@@ -70,12 +102,14 @@ enum PlayerOrientation {
     static func follow() {
         guard isPhone else { return }
         isFollowing = true
+        startsSideways = false
+        isLockedByViewer = false
         startAttitudeTracking()
         // A phone lying flat reports .faceUp and carries no attitude yet; hold the current orientation
         // until the first real reading arrives rather than guessing one.
         let held = interfaceOrientation(for: UIDevice.current.orientation) ?? currentOrientation
         let target = mask(for: held)
-        playerMask = target
+        sessionMask = target
         apply(target)
     }
 
@@ -105,7 +139,7 @@ enum PlayerOrientation {
         releaseWhenPlayerIsGone()
     }
 
-    /// `isPlayerActive` stays true for the length of the dismiss transition, which is exactly the
+    /// `isPlayerCoverUp` stays true for the length of the dismiss transition, which is exactly the
     /// window the release has to sit out. The 2 s cap releases a modal that never leaves rather than
     /// stranding the app in the session mask.
     private static func releaseWhenPlayerIsGone() {
@@ -113,13 +147,14 @@ enum PlayerOrientation {
         let generation = restoreGeneration
         Task { @MainActor in
             for _ in 0..<40 {
-                if !PlayerModalPresence.isPlayerActive { break }
+                if !PlayerModalPresence.isPlayerCoverUp { break }
                 try? await Task.sleep(for: .milliseconds(50))
                 guard generation == restoreGeneration else { return }
             }
             guard generation == restoreGeneration, isRestoring else { return }
+            let held = isLockedByViewer
             endRestore()
-            releaseToSystem()
+            releaseToSystem(endsLock: held)
         }
     }
 
@@ -132,15 +167,18 @@ enum PlayerOrientation {
     /// is switched off or the app is backgrounded, which is the original Sodalite#54 report. The wide
     /// geometry request makes the system re-resolve, and it lands on the attitude or on the locked
     /// orientation depending on which of the two applies, without the app having to know which.
-    private static func releaseToSystem() {
-        refreshSupportedOrientations()
+    private static func releaseToSystem(endsLock: Bool) {
+        refreshSupportedOrientations(asksLock: endsLock)
         scene?.requestGeometryUpdate(.iOS(interfaceOrientations: .allButUpsideDown))
     }
 
     private static func endRestore() {
         isRestoring = false
         restoreGeneration += 1
-        playerMask = nil
+        startsSideways = false
+        isPhonePlayer = false
+        isLockedByViewer = false
+        sessionMask = nil
     }
 
     /// Presentation orientation for the player modal: landscape when locked, whatever the user holds
@@ -148,7 +186,7 @@ enum PlayerOrientation {
     /// controller for the length of the transition, and a modal that asks for landscape there argues
     /// against the orientation the app is actually in.
     static var presentationOrientation: UIInterfaceOrientation {
-        (isFollowing || isRestoring) ? currentOrientation : .landscapeRight
+        (isFollowing || isRestoring || turnsFreely) ? currentOrientation : .landscapeRight
     }
 
     // MARK: - Attitude tracking (follow mode)
@@ -190,8 +228,8 @@ enum PlayerOrientation {
               let held = interfaceOrientation(for: UIDevice.current.orientation)
         else { return }
         let target = mask(for: held)
-        guard target != playerMask else { return }
-        playerMask = target
+        guard target != sessionMask else { return }
+        sessionMask = target
         apply(target)
     }
 
@@ -227,17 +265,20 @@ enum PlayerOrientation {
 
     private static func apply(_ orientation: UIInterfaceOrientationMask) {
         guard let scene else { return }
-        scene.requestGeometryUpdate(.iOS(interfaceOrientations: orientation))
+        if !isPhonePlayer { scene.requestGeometryUpdate(.iOS(interfaceOrientations: orientation)) }
         refreshSupportedOrientations()
     }
 
     /// The player modal owns the orientation decision while presented, so the update must reach the
     /// top-most presented VC, not just the root (which sufficed when every mode change also forced a rotation).
-    private static func refreshSupportedOrientations() {
+    /// `asksLock` also asks again whether the direction is locked: iOS keeps the player's lock after the
+    /// player is gone until it is told to look.
+    private static func refreshSupportedOrientations(asksLock: Bool = isPhonePlayer) {
         guard let root = scene?.keyWindow?.rootViewController else { return }
         var top = root
         while let presented = top.presentedViewController { top = presented }
         top.setNeedsUpdateOfSupportedInterfaceOrientations()
+        if asksLock, #available(iOS 26.0, *) { top.setNeedsUpdateOfPrefersInterfaceOrientationLocked() }
         if top !== root { root.setNeedsUpdateOfSupportedInterfaceOrientations() }
     }
 }

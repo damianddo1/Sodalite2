@@ -37,7 +37,10 @@ struct PersonDetailView: View {
 
     @State private var navigateToJellyfinItem: JellyfinItem?
     @State private var navigateToSeerrMedia: SeerrMedia?
-    #if os(tvOS)
+    #if os(iOS)
+    @State private var phoneLight = PhoneTitleLight()
+    #endif
+    #if !os(macOS)
     /// The discovery service's answer. Without one the page is made from Jellyfin and Seerr.
     @State private var person: DiscoveryPerson?
     @State private var mine: DiscoveryShelf?
@@ -73,6 +76,12 @@ struct PersonDetailView: View {
                 DiscoveryDestination(entry: entry)
                     .detailCoverPush()
             }
+        #elseif os(iOS)
+        page
+            .navigationDestination(item: $navigateToDiscovery) { entry in
+                DiscoveryDestination(entry: entry)
+                    .detailCoverPush()
+            }
         #else
         page
         #endif
@@ -101,6 +110,8 @@ struct PersonDetailView: View {
         } else {
             ownContent
         }
+        #elseif os(iOS)
+        if PhoneLayout.isOn { phoneContent } else { ownContent }
         #else
         ownContent
         #endif
@@ -140,7 +151,7 @@ struct PersonDetailView: View {
         }
     }
 
-    #if os(tvOS)
+    #if !os(macOS)
     /// Nobody has asked Jellyfin which picture it has, so the tag is only a name for the cache.
     private var libraryPhotoURL: URL? {
         jellyfinPersonID.flatMap {
@@ -150,6 +161,74 @@ struct PersonDetailView: View {
         }
     }
 
+    private func facts(_ person: DiscoveryPerson) -> PersonFacts {
+        var facts = PersonFacts(name: personName, person: person)
+        // The library's own picture stands behind the public one, or in for it.
+        if let libraryPhotoURL { facts.photos.append(libraryPhotoURL) }
+        return facts
+    }
+    #endif
+
+    #if os(iOS)
+    // MARK: - iPhone page
+
+    /// One page through all of it, so the photo and the color stand from the start.
+    @ViewBuilder
+    private var phoneContent: some View {
+        if person == nil, let viewModel, !viewModel.isLoading, let message = viewModel.errorMessage {
+            errorState(message: message)
+        } else {
+            PhonePersonPage(facts: phoneFacts, state: phoneLight) { space in
+                if let person {
+                    if let mine {
+                        PhoneShelfRow(
+                            title: Text("person.inLibrary"), shelf: mine, roles: Self.roles(person.inLibrary), space: space,
+                            onSelect: open)
+                    }
+                    if let others {
+                        PhoneShelfRow(
+                            title: Text("person.alsoKnownFor"), shelf: others, roles: Self.roles(person.elsewhere),
+                            space: space, onSelect: open)
+                    }
+                } else if let viewModel, !viewModel.isLoading {
+                    phoneRows(viewModel, space)
+                }
+            }
+        }
+    }
+
+    private var phoneFacts: PersonFacts {
+        if let person { return facts(person) }
+        guard let viewModel, !viewModel.isLoading, let profile = viewModel.profile else {
+            return PersonFacts(name: personName, profile: nil, photo: libraryPhotoURL)
+        }
+        return PersonFacts(name: personName, profile: profile, photo: photoURL(profile))
+    }
+
+    /// From Jellyfin, and from Seerr where it is connected.
+    @ViewBuilder
+    private func phoneRows(_ viewModel: PersonDetailViewModel, _ space: PhonePageSpace) -> some View {
+        let library = viewModel.library, open: (JellyfinItem) -> Void = { navigateToJellyfinItem = $0 }
+        if !library.movies.isEmpty {
+            PhoneLibraryRow(id: "movies", title: Text("person.library.movies"), items: library.movies, space: space, onSelect: open)
+        }
+        if !library.series.isEmpty {
+            PhoneLibraryRow(id: "series", title: Text("person.library.series"), items: library.series, space: space, onSelect: open)
+        }
+        if !library.episodes.isEmpty {
+            PhoneLibraryRow(
+                id: "episodes", title: Text("person.library.episodes"), items: library.episodes, isWide: true, space: space,
+                onSelect: open)
+        }
+        if case .loaded = viewModel.filmographyState, !viewModel.filmography.isEmpty {
+            PhoneSeerrRow(
+                id: "filmography", title: Text("person.filmography"), items: viewModel.filmography, space: space,
+                onSelect: handleTap)
+        }
+    }
+    #endif
+
+    #if os(tvOS)
     @ViewBuilder
     private func pageRows(_ library: PersonLibraryResults) -> some View {
         let images = dependencies.jellyfinImageService
@@ -176,28 +255,13 @@ struct PersonDetailView: View {
     }
 
     private func discoveryContent(_ person: DiscoveryPerson) -> some View {
-        var facts = PersonFacts(name: personName, person: person)
-        // The library's own picture stands behind the public one, or in for it.
-        if let libraryPhotoURL { facts.photos.append(libraryPhotoURL) }
-        return PersonPage(facts: facts, isComplete: true) {
+        PersonPage(facts: facts(person), isComplete: true) {
             if let mine {
                 TitleSimilarRow(title: "person.inLibrary", shelf: mine, roles: Self.roles(person.inLibrary), onSelect: open)
             }
             if let others {
                 TitleSimilarRow(title: "person.alsoKnownFor", shelf: others, roles: Self.roles(person.elsewhere), onSelect: open)
             }
-        }
-    }
-
-    private static func roles(_ works: [DiscoveryPerson.Work]) -> [String: String] {
-        Dictionary(works.compactMap { work in work.role.map { (work.item.key, $0) } }, uniquingKeysWith: { first, _ in first })
-    }
-
-    private func open(_ entry: DiscoveryEntry) {
-        if opensCatalog, appState.isSeerrConnected, !entry.item.isInLibrary, let id = entry.item.tmdbID {
-            navigateToSeerrMedia = .stub(tmdbID: id, mediaType: entry.item.type == .movie ? .movie : .tv)
-        } else {
-            navigateToDiscovery = entry
         }
     }
 
@@ -214,6 +278,20 @@ struct PersonDetailView: View {
                 )
                 .titlePageSection(.titles("person-filmography"))
             }
+        }
+    }
+    #endif
+
+    #if !os(macOS)
+    private static func roles(_ works: [DiscoveryPerson.Work]) -> [String: String] {
+        Dictionary(works.compactMap { work in work.role.map { (work.item.key, $0) } }, uniquingKeysWith: { first, _ in first })
+    }
+
+    private func open(_ entry: DiscoveryEntry) {
+        if opensCatalog, appState.isSeerrConnected, !entry.item.isInLibrary, let id = entry.item.tmdbID {
+            navigateToSeerrMedia = .stub(tmdbID: id, mediaType: entry.item.type == .movie ? .movie : .tv)
+        } else {
+            navigateToDiscovery = entry
         }
     }
 
@@ -471,6 +549,8 @@ struct PersonDetailView: View {
     private static var photoWidth: Int {
         #if os(tvOS)
         760
+        #elseif os(iOS)
+        PhoneLayout.isOn ? 760 : ImageWidth.avatar
         #else
         ImageWidth.avatar
         #endif
@@ -491,7 +571,10 @@ struct PersonDetailView: View {
             userID: sessionUserID
         )
         viewModel = vm
-        #if os(tvOS)
+        #if !os(macOS)
+        #if os(iOS)
+        guard PhoneLayout.isOn else { return await reload() }
+        #endif
         // On its own, since the view that asks is rebuilt while the page opens.
         await Task {
             await askService(vm)

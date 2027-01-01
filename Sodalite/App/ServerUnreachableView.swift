@@ -58,7 +58,22 @@ struct ServerUnreachableView: View {
         return Text("\(network) \(address)")
     }
 
+    @ViewBuilder
     var body: some View {
+        #if os(iOS)
+        if PhoneLayout.isOn {
+            PhoneServerTrouble(state: state, addAddress: onAddExternalAddress, retry: onRetry)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background { PhoneGlowGround() }
+        } else {
+            page
+        }
+        #else
+        page
+        #endif
+    }
+
+    private var page: some View {
         VStack(spacing: 28) {
             Image(systemName: symbol)
                 .font(.system(size: 44))

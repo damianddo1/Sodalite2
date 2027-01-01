@@ -173,6 +173,7 @@ private struct DetailCoverHost<Content: View>: View {
         // leading page title.
         .overlay(alignment: .topTrailing) {
             GlassCloseButton(action: dismiss)
+            .tint(PhoneLayout.isOn ? .white : nil)
             .padding(.trailing, 16)
             .padding(.top, 8)
             // Hidden, not removed: the stack's own back arrow is the way out of a pushed page,
