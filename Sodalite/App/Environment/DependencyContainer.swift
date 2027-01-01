@@ -452,6 +452,8 @@ final class DependencyContainer {
         // So does a video still playing in a window.
         PiPSessionCoordinator.shared.endActiveSession()
         #endif
+        // And so do the marks just made on cards.
+        PhoneMarks.shared.clear()
         if musicPlaybackCoordinator.currentItem != nil {
             musicPlaybackCoordinator.stop()
         }

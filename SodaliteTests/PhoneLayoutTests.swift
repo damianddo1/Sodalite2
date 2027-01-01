@@ -139,15 +139,67 @@ struct PhoneMarksTests {
         #expect(marks.mark(of: item) == nil)
     }
 
-    @Test("a mark the server refused is taken back, and one made before it stays")
+    /// Saves that come back when the test says so.
+    @MainActor private final class Saves {
+        private var waiting: [CheckedContinuation<Bool, Never>] = []
+        var count: Int { waiting.count }
+        func wait() async -> Bool { await withCheckedContinuation { waiting.append($0) } }
+        func answer(_ index: Int, _ took: Bool) { waiting[index].resume(returning: took) }
+    }
+
+    private func until(_ isDone: () -> Bool) async throws {
+        for _ in 0..<200 where !isDone() { try await Task.sleep(for: .milliseconds(5)) }
+        #expect(isDone())
+    }
+
+    @Test("a refused mark is taken back, and what the server took before it still leaves in time")
     func refused() async throws {
-        let marks = PhoneMarks(stays: .seconds(30)), item = try item()
+        let marks = PhoneMarks(stays: .milliseconds(150)), item = try item()
         marks.set(item, { $0.isFavorite = true }) { true }
-        try await Task.sleep(for: .milliseconds(50))
+        try await Task.sleep(for: .milliseconds(30))
         marks.set(item, { $0.isPlayed = true }) { false }
         #expect(marks.mark(of: item) == .init(isPlayed: true, isFavorite: true))
-        try await Task.sleep(for: .milliseconds(200))
+        try await until { marks.mark(of: item) == .init(isFavorite: true) }
+        try await until { marks.mark(of: item) == nil }
+    }
+
+    @Test("marked twice before the first save is done, and both refused: nothing stays")
+    func refusedTwice() async throws {
+        let marks = PhoneMarks(stays: .seconds(30)), item = try item(), saves = Saves()
+        marks.set(item, { $0.isPlayed = true }) { await saves.wait() }
+        marks.set(item, { $0.isPlayed = false }) { await saves.wait() }
+        try await until { saves.count == 2 }
+        saves.answer(1, false)
+        saves.answer(0, false)
+        try await until { marks.mark(of: item) == nil }
+    }
+
+    @Test("another profile sees no marks, not even from a save that comes back later")
+    func cleared() async throws {
+        let marks = PhoneMarks(stays: .seconds(30)), item = try item(), saves = Saves()
+        marks.set(item, { $0.isPlayed = true }) { await saves.wait() }
+        try await until { saves.count == 1 }
+        marks.clear()
+        #expect(marks.mark(of: item) == nil)
+        // The next one marks the same title, and the old save answers in between.
+        marks.set(item, { $0.isFavorite = true }) { await saves.wait() }
+        try await until { saves.count == 2 }
+        saves.answer(0, true)
+        try await Task.sleep(for: .milliseconds(50))
         #expect(marks.mark(of: item) == .init(isFavorite: true))
+        saves.answer(1, true)
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(marks.mark(of: item) == .init(isFavorite: true))
+    }
+
+    @Test("a profile switch clears them")
+    func switched() throws {
+        let item = try item()
+        let container = DependencyContainer(keychainService: InMemoryKeychain(), httpClient: ProfileSwitchBoundaryTests.HookedHTTPClient())
+        PhoneMarks.shared.set(item, { $0.isPlayed = true }) { true }
+        #expect(PhoneMarks.shared.mark(of: item) != nil)
+        container.stopSessionScopedMusic()
+        #expect(PhoneMarks.shared.mark(of: item) == nil)
     }
 }
 
