@@ -16,7 +16,7 @@ struct PhoneSettingsCards<Content: View>: View {
         // Told here: a row keeps the environment of where it was written, not of the card it is put in.
         Group(subviews: content.environment(\.isInPhoneSettingsCard, true)) { rows in
             VStack(alignment: .leading, spacing: 0) {
-                ForEach(Self.parts(rows.map(\.containerValues.isOutsideSettingsCard)), id: \.lowerBound) { part in
+                ForEach(PhoneSettingsParts.parts(rows.map(\.containerValues.isOutsideSettingsCard)), id: \.lowerBound) { part in
                     if rows[part.lowerBound].containerValues.isOutsideSettingsCard {
                         rows[part.lowerBound]
                     } else {
@@ -32,19 +32,6 @@ struct PhoneSettingsCards<Content: View>: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-    }
-
-    /// Runs of rows between the headings, and each heading by itself.
-    static func parts(_ outside: [Bool]) -> [Range<Int>] {
-        var parts: [Range<Int>] = []
-        for (index, isOutside) in outside.enumerated() {
-            if !isOutside, let last = parts.last, !outside[last.lowerBound] {
-                parts[parts.count - 1] = last.lowerBound..<(index + 1)
-            } else {
-                parts.append(index..<(index + 1))
-            }
-        }
-        return parts
     }
 }
 

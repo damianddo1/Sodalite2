@@ -1,27 +1,6 @@
 #if os(iOS)
 import SwiftUI
 
-/// Where the viewer is in Settings. On a folding phone that is open and on its side, the list stays at the
-/// left and the pages open beside it; folding it shut leaves the same page on the whole screen.
-@MainActor @Observable
-final class PhoneSettingsPath {
-    private(set) var pages: [SettingsPage] = []
-    /// What each level showed last, for a page that is still sliding away.
-    private(set) var last: [Int: SettingsPage] = [:]
-    var isSplit = false
-
-    /// `level` is where the link stands: 0 on the list, 1 on a page it opened.
-    func open(_ page: SettingsPage, at level: Int) {
-        pages = Array(pages.prefix(level)) + [page]
-        last[level] = page
-    }
-
-    func back(to level: Int) { pages = Array(pages.prefix(level)) }
-
-    /// Beside the list there is always a page.
-    var beside: SettingsPage { pages.last ?? .playback }
-}
-
 extension EnvironmentValues {
     @Entry var phoneSettingsPath: PhoneSettingsPath?
     @Entry var phoneSettingsLevel = 0

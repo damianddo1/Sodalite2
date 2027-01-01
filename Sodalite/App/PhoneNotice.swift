@@ -14,7 +14,7 @@ struct PhoneGlowGround: View {
             .overlay {
                 GeometryReader { geometry in
                     RadialGradient(
-                        colors: [RGBColor(hex: NexusPalette.ember).color.opacity(0.2), .clear],
+                        colors: [Color.Theme.nexusOrange.opacity(0.14), .clear],
                         center: UnitPoint(x: 0.5, y: 0.42), startRadius: 0,
                         endRadius: max(geometry.size.width, geometry.size.height) * 0.5)
                 }

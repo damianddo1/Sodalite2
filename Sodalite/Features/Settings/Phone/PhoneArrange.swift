@@ -10,16 +10,22 @@ struct PhoneArrangePage<Content: View>: View {
     @Environment(\.phoneSettingsMargin) private var margin
 
     var body: some View {
-        List { content }
-            .listStyle(.insetGrouped)
-            .scrollContentBackground(.hidden)
-            .contentMargins(.horizontal, margin ?? 20, for: .scrollContent)
-            .contentMargins(.top, 4, for: .scrollContent)
-            .contentMargins(.bottom, 32, for: .scrollContent)
-            .listSectionSpacing(18)
-            .environment(\.editMode, .constant(.active))
-            .environment(\.defaultMinListRowHeight, PhoneMetrics.touch)
-            .environment(\.isInPhoneSettingsCard, true)
+        // Rows run on under a bar at the side, and only what is in them stays clear of it: cards without
+        // their corners. So the list is told of the bar as a margin.
+        GeometryReader { geometry in
+            List { content }
+                .listStyle(.insetGrouped)
+                .scrollContentBackground(.hidden)
+                .contentMargins(.leading, (margin ?? 20) + geometry.safeAreaInsets.leading, for: .scrollContent)
+                .contentMargins(.trailing, (margin ?? 20) + geometry.safeAreaInsets.trailing, for: .scrollContent)
+                .contentMargins(.top, 4, for: .scrollContent)
+                .contentMargins(.bottom, 32, for: .scrollContent)
+                .listSectionSpacing(18)
+                .environment(\.editMode, .constant(.active))
+                .environment(\.defaultMinListRowHeight, PhoneMetrics.touch)
+                .environment(\.isInPhoneSettingsCard, true)
+                .ignoresSafeArea(.container, edges: .horizontal)
+        }
     }
 }
 
@@ -88,13 +94,6 @@ struct PhoneArrangeItem: View {
         .lineLimit(2)
         .multilineTextAlignment(.leading)
         .opacity(isOn ? 1 : 0.6)
-    }
-}
-
-/// Where a dragged row ends up, counted without the row itself.
-nonisolated enum PhoneArrange {
-    static func target(from source: Int, to destination: Int) -> Int {
-        destination > source ? destination - 1 : destination
     }
 }
 

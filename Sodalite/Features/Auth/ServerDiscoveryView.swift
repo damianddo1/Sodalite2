@@ -197,11 +197,7 @@ struct ServerDiscoveryView: View {
                     }
                 }
                 if vm.phase == .scanning {
-                    HStack(spacing: 10) {
-                        NexusLoader(.inline)
-                        Text("auth.discovery.scanning").phoneText(.facts).foregroundStyle(.white.opacity(0.7))
-                    }
-                    .frame(minHeight: PhoneMetrics.touch)
+                    NexusLoader(.inline).frame(minHeight: PhoneMetrics.touch)
                 }
                 if let error = vm.errorMessage { OnboardingFootnote(text: Text(verbatim: error), isError: true) }
             }
