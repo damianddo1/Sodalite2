@@ -339,6 +339,7 @@ struct PhoneMainButton {
 struct PhoneIcon: Identifiable {
     let id: String
     let symbol: String
+    /// What it stands for, not what pressing it does: VoiceOver adds "selected" where it is on.
     let label: LocalizedStringKey
     var isOn = false
     let action: () -> Void
