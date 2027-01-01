@@ -102,7 +102,7 @@ Good to know:
 
 ## Privacy
 
-Nexus has no ads, analytics or tracking. It talks to the servers you enter. It can also contact TMDB for artwork and YouTube for trailers on iPhone, iPad and Mac.
+Nexus has no ads, analytics or tracking. It talks to the servers you enter. It can also contact TMDB for artwork and YouTube for trailers on iPhone, iPad and Mac. The [privacy policy](PRIVACY.md) lists what it stores and sends.
 
 ## Credits
 
