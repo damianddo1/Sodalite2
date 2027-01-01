@@ -10,7 +10,9 @@ import GameController
 /// `UITapGestureRecognizer` on `.select` fires on release, and by then the thumb has left the glass and
 /// the dpad has recentred to 0,0, so a late reading would report every click as a centre click.
 ///
-/// Only the 1st-generation remote is tracked. The 2021 remote's outer ring already delivers real
+/// It also follows a thumb round the ring of the remotes that have one (`RingGesture`).
+///
+/// Only the 1st-generation remote's clicks are tracked. The 2021 remote's outer ring already delivers real
 /// `.leftArrow`/`.rightArrow` presses, which the host handles on their own path; treating its clickpad
 /// as an edge surface as well would give one press two meanings.
 @MainActor
@@ -33,6 +35,23 @@ final class SiriRemoteSurfaceTracker {
     private static let trackedCategories: Set<String> = [
         GCProductCategorySiriRemote1stGen,
     ]
+
+    /// The ring of the 2021 remote and later. `ringAccepts` says whether turning it means anything now.
+    var ringAccepts: () -> Bool = { false }
+    var onRing: (RingGesture.Event) -> Void = { _ in }
+    private var ring = RingGesture()
+    private var ringTouch: (radius: CGFloat, at: Date)?
+
+    /// A swipe waits while the touch may still turn out to be a turn of the ring.
+    var ringMayTurn: Bool { ring.isWatching && ringAccepts() }
+    var ringIsTurning: Bool { ring.isTurning }
+
+    /// The touch that just ended was on the ring rather than the centre button. False for a remote that
+    /// does not say where it is touched.
+    var lastTouchWasOnRing: Bool {
+        guard let ringTouch, Date().timeIntervalSince(ringTouch.at) < 1 else { return false }
+        return ringTouch.radius > 0.6
+    }
 
     private var latchedDirection: Int?
     private var latchedAt: Date?
@@ -79,6 +98,8 @@ final class SiriRemoteSurfaceTracker {
         lastLivePosition = nil
         latchedDirection = nil
         latchedAt = nil
+        ringTouch = nil
+        send(ring.stop())
     }
 
     /// The direction of the most recent edge click, if there was one and it is still fresh. Consuming
@@ -124,6 +145,12 @@ final class SiriRemoteSurfaceTracker {
     }
 
     private func attach(_ controller: GCController) {
+        if attachedControllers[ObjectIdentifier(controller)] == nil,
+           !Self.trackedCategories.contains(controller.productCategory),
+           let pad = controller.microGamepad as? GCDirectionalGamepad {
+            attachRing(pad, of: controller)
+            return
+        }
         guard attachedControllers[ObjectIdentifier(controller)] == nil,
               Self.trackedCategories.contains(controller.productCategory),
               let pad = controller.microGamepad else { return }
@@ -144,6 +171,42 @@ final class SiriRemoteSurfaceTracker {
             MainActor.assumeIsolated { self?.latch(x: x, y: y) }
         }
         attachedControllers[ObjectIdentifier(controller)] = controller
+    }
+
+    private func attachRing(_ pad: GCDirectionalGamepad, of controller: GCController) {
+        absoluteBeforeAttach[ObjectIdentifier(controller)] = pad.reportsAbsoluteDpadValues
+        pad.reportsAbsoluteDpadValues = true
+        pad.dpad.valueChangedHandler = { [weak self] _, x, y in
+            MainActor.assumeIsolated { self?.ringMoved(x: x, y: y) }
+        }
+        // A click ends the turn, and what the thumb does while the pad is down belongs to the click.
+        pad.buttonA.pressedChangedHandler = { [weak self] _, _, pressed in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.send(self.ring.stop(refusing: pressed))
+            }
+        }
+        attachedControllers[ObjectIdentifier(controller)] = controller
+    }
+
+    private func ringMoved(x: Float, y: Float) {
+        // The pad reads exactly 0,0 once the thumb is gone.
+        guard x != 0 || y != 0 else { send(ring.stop()); return }
+        let point = CGPoint(x: CGFloat(x), y: CGFloat(y))
+        ringTouch = (hypot(point.x, point.y), Date())
+        let event = ring.moved(to: point)
+        if ring.isTurning, !ringAccepts() {
+            // Nobody heard it begin, so nobody needs to hear it end.
+            let stopped = ring.stop(refusing: true)
+            if event != .began { send(stopped) }
+            return
+        }
+        send(event)
+    }
+
+    private func send(_ event: RingGesture.Event) {
+        if event == .began { note("ring turn began") }
+        if event != .none { onRing(event) }
     }
 
     /// Every line this class produces goes through here, so the prefix is written once.

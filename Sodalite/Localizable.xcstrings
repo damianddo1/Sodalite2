@@ -230250,6 +230250,61 @@
         }
       }
     },
+    "settings.playback.ringSensitivity" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ring Sensitivity"
+          }
+        }
+      }
+    },
+    "settings.playback.ringSensitivity.high" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "High"
+          }
+        }
+      }
+    },
+    "settings.playback.ringSensitivity.low" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Low"
+          }
+        }
+      }
+    },
+    "settings.playback.ringSensitivity.medium" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Medium"
+          }
+        }
+      }
+    },
+    "settings.playback.ringSensitivity.subtitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "With the playback bar showing, circle your thumb around the remote's ring to move through the movie. Higher moves further with each turn: 1, 3 or 6 minutes."
+          }
+        }
+      }
+    },
     "settings.playback.scrubPreview" : {
       "extractionState" : "manual",
       "localizations" : {

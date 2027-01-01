@@ -51,6 +51,7 @@ final class PlaybackPreferences {
         static let rememberTrackSelections = "playback.rememberTrackSelections"
         static let subtitlesOnSkipBack = "playback.subtitlesOnSkipBack"
         static let touchpadScrubbing = "playback.touchpadScrubbing"
+        static let ringSensitivity = "playback.ringSensitivity"
         static let playerControls = "playback.playerControls"
         static let versionOrder = "playback.versionOrder"
         static let playThemeSongs = "playback.playThemeSongs"
@@ -508,6 +509,24 @@ final class PlaybackPreferences {
         didSet { store.set(touchpadScrubbing, forKey: Keys.touchpadScrubbing) }
     }
 
+    /// How far one turn of the thumb round the remote's ring moves (tvOS).
+    enum RingSensitivity: String, CaseIterable, Sendable {
+        case off, low, medium, high
+
+        var secondsPerTurn: Double {
+            switch self {
+            case .off: 0
+            case .low: 60
+            case .medium: 180
+            case .high: 360
+            }
+        }
+    }
+
+    var ringSensitivity: RingSensitivity {
+        didSet { store.set(ringSensitivity.rawValue, forKey: Keys.ringSensitivity) }
+    }
+
     /// Sodalite#63: after a backward jump, show subtitles until playback reaches the position the jump
     /// started from, like the tvOS system setting. Default ON, which is what the request asked for; a
     /// user who deliberately watches without subtitles turns it off here.
@@ -793,6 +812,8 @@ final class PlaybackPreferences {
         self.rememberTrackSelections = store.object(forKey: Keys.rememberTrackSelections) as? Bool ?? true
         self.subtitlesOnSkipBack = store.object(forKey: Keys.subtitlesOnSkipBack) as? Bool ?? true
         self.touchpadScrubbing = store.object(forKey: Keys.touchpadScrubbing) as? Bool ?? true
+        self.ringSensitivity = store.string(forKey: Keys.ringSensitivity)
+            .flatMap(RingSensitivity.init(rawValue:)) ?? .medium
         self.playerControls = store.string(forKey: Keys.playerControls)
             .map { PlayerControlsLayout.decoded($0, showsStats: device.showStatsForNerds) }
             ?? .defaults(showsStats: device.showStatsForNerds)

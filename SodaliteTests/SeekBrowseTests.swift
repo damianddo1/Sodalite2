@@ -41,6 +41,22 @@ struct SeekBrowseTests {
         #expect(isAt(vm, Self.start + 10))
     }
 
+    @Test("turning the ring moves the thumbnail, stops at the beginning and answers at once on the way back")
+    func ring() throws {
+        let vm = try makeVM()
+        vm.preferences.ringSensitivity = .low
+        vm.remoteSeekSwipeBegan()
+        #expect(vm.isSeekBrowsing)
+        for _ in 0..<72 { vm.browse(byTurns: 1.0 / 36) }
+        #expect(isAt(vm, Self.start + 120))
+        vm.browse(byTurns: -100)
+        #expect(isAt(vm, 0))
+        vm.browse(byTurns: 0.5)
+        #expect(isAt(vm, 30))
+        vm.scrubPanEnded()
+        #expect(vm.isSeekBrowsing)
+    }
+
     @Test("a single skip leaves the hidden bar hidden and shows its mark, briefly")
     func quietSkip() async throws {
         let vm = try makeVM()

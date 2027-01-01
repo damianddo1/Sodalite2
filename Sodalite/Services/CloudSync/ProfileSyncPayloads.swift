@@ -61,6 +61,8 @@ struct ProfilePlaybackPayload: Codable, Equatable {
     /// later build and the profile's playback settings never reached another device. nil keeps the
     /// local value.
     var touchpadScrubbing: Bool?
+    /// Raw value of `RingSensitivity`. Optional for the same reason; nil keeps the local value.
+    var ringSensitivity: String?
     /// Optional for the same reason. nil keeps the local value.
     var showNextEpisodeCard: Bool?
     /// Optional for the same reason. nil keeps the local value.
@@ -119,6 +121,7 @@ extension ProfilePlaybackPayload {
             rememberTrackSelections: p.rememberTrackSelections,
             subtitlesOnSkipBack: p.subtitlesOnSkipBack,
             touchpadScrubbing: p.touchpadScrubbing,
+            ringSensitivity: p.ringSensitivity.rawValue,
             showNextEpisodeCard: p.showNextEpisodeCard,
             askForRatingAfterMovie: p.askForRatingAfterMovie,
             playerControls: p.playerControls.encoded(),
@@ -163,6 +166,7 @@ extension ProfilePlaybackPayload {
         p.rememberTrackSelections = rememberTrackSelections
         p.subtitlesOnSkipBack = subtitlesOnSkipBack
         if let touchpadScrubbing { p.touchpadScrubbing = touchpadScrubbing }
+        if let ring = ringSensitivity.flatMap(PlaybackPreferences.RingSensitivity.init(rawValue:)) { p.ringSensitivity = ring }
         if let showNextEpisodeCard { p.showNextEpisodeCard = showNextEpisodeCard }
         if let askForRatingAfterMovie { p.askForRatingAfterMovie = askForRatingAfterMovie }
         if let playerControls {

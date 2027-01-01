@@ -533,9 +533,16 @@ final class PlayerHostController: AVPlayerViewController {
         ourGestureRecognizers.append(pan)
 
         let rest = RestingTouchGestureRecognizer(onRest: { [weak self] in self?.surfaceRested() },
-                                                 onTap: { [weak self] in self?.surfaceTouched() })
+                                                 onTap: { [weak self] in
+            // On a remote with a ring only the centre button brings the bar.
+            guard let self, !self.remoteSurface.lastTouchWasOnRing else { return }
+            self.surfaceTouched()
+        })
         view.addGestureRecognizer(rest)
         ourGestureRecognizers.append(rest)
+
+        remoteSurface.ringAccepts = { [weak self] in self?.ringSeeks ?? false }
+        remoteSurface.onRing = { [weak self] in self?.ringChanged($0) }
 
         let activity = RemoteActivityGestureRecognizer { [weak self] idle in self?.remoteIdleBeforePress = idle }
         observeNextUp()
@@ -2115,6 +2122,26 @@ final class PlayerHostController: AVPlayerViewController {
     }
     #endif
 
+    #if os(tvOS)
+    /// Turning the ring moves through a stored title while the bar is up and the timeline has the focus.
+    private var ringSeeks: Bool {
+        viewModel.preferences.ringSensitivity != .off && !viewModel.isLiveSession
+            && viewModel.showControls && viewModel.controlsFocus == .progressBar
+            && !viewModel.isDropdownOpen && !viewModel.isNextUpVisible && viewModel.errorMessage == nil
+            && !viewModel.isSubtitleDeletePromptVisible && !viewModel.subtitleSearchVisible
+            && !statsOverlayCapturesPresses
+    }
+
+    private func ringChanged(_ event: RingGesture.Event) {
+        switch event {
+        case .began: viewModel.remoteSeekSwipeBegan()
+        case .turned(let turns): viewModel.browse(byTurns: turns)
+        case .ended: viewModel.scrubPanEnded()
+        case .none: break
+        }
+    }
+    #endif
+
     private func downPressed() {
         if viewModel.isScanLatched { return }
         #if os(tvOS)
@@ -2236,6 +2263,10 @@ final class PlayerHostController: AVPlayerViewController {
     private var verticalStepFired = false
     private var horizontalStepFired = false
     private var scrubCommitted = false
+    /// A turn of the ring took this touch, so the swipe in it means nothing.
+    private var panBelongsToRing = false
+    /// The swipe is waiting to hear whether the touch is a turn of the ring.
+    private var panWaitsForRing = false
 
     /// Vertical travel (pt) to fire up/down, one fire per gesture (single-shot like arrow keys).
     private static let verticalFireThreshold: CGFloat = 150
@@ -2405,6 +2436,26 @@ final class PlayerHostController: AVPlayerViewController {
         // second gate rather than folding it into horizontalScrubs, which would drop the swipe into
         // the button-nav branch below and turn the gesture the user switched off into a skip.
         let panScrubs = horizontalScrubs && viewModel.preferences.touchpadScrubbing
+
+        #if os(tvOS)
+        if gesture.state == .began { panBelongsToRing = false; panWaitsForRing = false }
+        if remoteSurface.ringIsTurning { panBelongsToRing = true }
+        if panBelongsToRing { return }
+        if gesture.state == .changed, !scrubCommitted, !verticalStepFired, remoteSurface.ringMayTurn {
+            panWaitsForRing = true
+            return
+        }
+        // A short flick along the ring can end before the wait does, and still means up or down.
+        if gesture.state == .ended, panWaitsForRing {
+            let t = gesture.translation(in: view)
+            if PlayerPanAxis.resolve(translation: t) == .vertical, !swipeFollowsPress,
+               abs(t.y) >= navigationSwipeThreshold,
+               abs(gesture.velocity(in: view).y) >= navigationSwipeVelocity {
+                if t.y < 0 { upNavigate() } else { downNavigate() }
+            }
+        }
+        panWaitsForRing = false
+        #endif
 
         switch gesture.state {
         case .began:

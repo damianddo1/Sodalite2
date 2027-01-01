@@ -421,8 +421,15 @@ extension PlayerViewModel {
         let target = clampedScrubProgress(Float(seconds / dur))
         guard target != scrubProgress else { return }
         scrubProgress = target
-        scrubTime = formatSeconds(seconds)
+        scrubTime = formatSeconds(Double(target) * dur)
         updateBrowsePreview(duration: dur)
+    }
+
+    /// The remote's ring, clockwise positive. From where the thumbnail stands, so turning back at
+    /// either end answers at once.
+    func browse(byTurns turns: Double) {
+        browse(toSeconds: Double(scrubProgress) * scrubReferenceDuration
+            + turns * preferences.ringSensitivity.secondsPerTurn)
     }
 
     #if !os(tvOS)

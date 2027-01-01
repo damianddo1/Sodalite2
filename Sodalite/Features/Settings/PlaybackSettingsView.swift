@@ -376,6 +376,25 @@ struct PlaybackSettingsView: View {
                 set: { prefs.touchpadScrubbing = $0 }
             )
         )
+
+        ValuePickerRow(
+            icon: "dial.low",
+            title: "settings.playback.ringSensitivity",
+            subtitle: "settings.playback.ringSensitivity.subtitle",
+            options: PlaybackPreferences.RingSensitivity.allCases,
+            selection: Binding(
+                get: { prefs.ringSensitivity },
+                set: { prefs.ringSensitivity = $0 }
+            ),
+            label: { sensitivity in
+                switch sensitivity {
+                case .off: String(localized: "settings.playback.off", defaultValue: "Off")
+                case .low: String(localized: "settings.playback.ringSensitivity.low", defaultValue: "Low")
+                case .medium: String(localized: "settings.playback.ringSensitivity.medium", defaultValue: "Medium")
+                case .high: String(localized: "settings.playback.ringSensitivity.high", defaultValue: "High")
+                }
+            }
+        )
         #endif
 
         boolRow(

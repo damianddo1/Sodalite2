@@ -212,6 +212,7 @@
 		1219AEE017B730E2733AF213 /* QuickConnectModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95AED89E085254B055C2735B /* QuickConnectModels.swift */; };
 		12266F0313778C7A0C2CADFA /* PhoneGridPlanTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 63522E4E49AEE650580FDAAF /* PhoneGridPlanTests.swift */; };
 		12597F3BFEA91B5C27EF0CE5 /* SiriRemoteEdgeClick.swift in Sources */ = {isa = PBXBuildFile; fileRef = 110F2B63C9BEC116CA7FD5CB /* SiriRemoteEdgeClick.swift */; };
+		E88EF53A098ED4DEFBD3C663 /* RingGesture.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9B0A6C6B01DD777C6158F09 /* RingGesture.swift */; };
 		126F53A76E833C94F6DDCD83 /* LibrarySort.swift in Sources */ = {isa = PBXBuildFile; fileRef = C4D870347A5A37B3477481FB /* LibrarySort.swift */; };
 		127AFD07984D6DB0C515566C /* SeerrMediaTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E24C811D70DAAA13454A02EE /* SeerrMediaTests.swift */; };
 		127D4243ADD0CA6DB4B02BC5 /* CheckmarkAnimation.swift in Sources */ = {isa = PBXBuildFile; fileRef = CCD5596E5ED089CD31B3ADB8 /* CheckmarkAnimation.swift */; };
@@ -884,7 +885,9 @@
 		4AA71C959CAE34521BEC18CD /* OpenSourceLicenses.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6C9FD615D950EA340BB597EF /* OpenSourceLicenses.swift */; };
 		4AADAF09428E9A6BF3899B35 /* PlayerClockSettingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F5F1610DE8143950E6EF952F /* PlayerClockSettingTests.swift */; };
 		4AF339BB839A8F03C86359A9 /* SiriRemoteEdgeClick.swift in Sources */ = {isa = PBXBuildFile; fileRef = 110F2B63C9BEC116CA7FD5CB /* SiriRemoteEdgeClick.swift */; };
+		AF64E2EEFAA45A8BE975A41E /* RingGesture.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9B0A6C6B01DD777C6158F09 /* RingGesture.swift */; };
 		4B052E6F415F767C5866AF76 /* SiriRemoteEdgeClickTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70AEC623687A44C3603ED57F /* SiriRemoteEdgeClickTests.swift */; };
+		46FC97934025441052F532ED /* RingGestureTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D95EF5ADCA95D15FF67D38A6 /* RingGestureTests.swift */; };
 		4B37DAABFBDD1D892E41C7E2 /* SeerrRequestEditSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 17821D029EC7EA102611CED0 /* SeerrRequestEditSheet.swift */; };
 		4B60BDFF2E5B5C721F827435 /* Changelog.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF85D7F0021838472DCD2F72 /* Changelog.swift */; };
 		4B6E1EB8C9049899156881FD /* CollectionGroupingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 207C9CF5D296A5A4C32B9C47 /* CollectionGroupingTests.swift */; };
@@ -1178,6 +1181,7 @@
 		6483F86E6DD881D78AD505FB /* RowCardMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = 300DDF86BFB171FF909ED679 /* RowCardMenu.swift */; };
 		64910F9587C379F7487DBAE2 /* HomeSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = B4E17FE669A3BFFDD6725720 /* HomeSource.swift */; };
 		64913A8514DF05A048AE8406 /* SiriRemoteEdgeClick.swift in Sources */ = {isa = PBXBuildFile; fileRef = 110F2B63C9BEC116CA7FD5CB /* SiriRemoteEdgeClick.swift */; };
+		A1BBD92F2C362D2A4E2923FB /* RingGesture.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9B0A6C6B01DD777C6158F09 /* RingGesture.swift */; };
 		64ACDF3B596FC66A1E2A77F0 /* PlayerPresentationModeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A53A54EFA5ABA88020FB01A /* PlayerPresentationModeTests.swift */; };
 		64B4ECA38B439329A4D7559F /* PhoneHomePage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0324818CE2AC111A5064ED96 /* PhoneHomePage.swift */; };
 		64DA43F5565B4C0DEE797A42 /* TrickplayTileSet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7BF8E24A5047D7DB3C84A8EF /* TrickplayTileSet.swift */; };
@@ -3144,6 +3148,7 @@
 		10D2111D55CECAC809D12E7D /* MyRequestsDiffTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MyRequestsDiffTests.swift; sourceTree = "<group>"; };
 		10ED2E999E17467CDD3364C8 /* PlaceholderCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaceholderCard.swift; sourceTree = "<group>"; };
 		110F2B63C9BEC116CA7FD5CB /* SiriRemoteEdgeClick.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SiriRemoteEdgeClick.swift; sourceTree = "<group>"; };
+		A9B0A6C6B01DD777C6158F09 /* RingGesture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RingGesture.swift; sourceTree = "<group>"; };
 		112D849959DE17DC6C5CEED2 /* LiveDirectStreamMemory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveDirectStreamMemory.swift; sourceTree = "<group>"; };
 		11425871FA6AFE2E69BE0890 /* LibraryBrowseTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryBrowseTests.swift; sourceTree = "<group>"; };
 		115506969A587003B4018910 /* DownloadRungDialog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DownloadRungDialog.swift; sourceTree = "<group>"; };
@@ -3656,6 +3661,7 @@
 		709D423E76F70D6EC5A3361E /* PrerollPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrerollPolicyTests.swift; sourceTree = "<group>"; };
 		70A3E22EE84717F11054FC2B /* MyRequestsWatcher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MyRequestsWatcher.swift; sourceTree = "<group>"; };
 		70AEC623687A44C3603ED57F /* SiriRemoteEdgeClickTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SiriRemoteEdgeClickTests.swift; sourceTree = "<group>"; };
+		D95EF5ADCA95D15FF67D38A6 /* RingGestureTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RingGestureTests.swift; sourceTree = "<group>"; };
 		70BE64D94B04F7EDB771DFA5 /* HomeArrangementReset.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeArrangementReset.swift; sourceTree = "<group>"; };
 		70D057982A5227206A5AC80C /* PhoneArtworkPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneArtworkPage.swift; sourceTree = "<group>"; };
 		7126EDCF2AE6A462DC455824 /* CatalogCollectionView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CatalogCollectionView.swift; sourceTree = "<group>"; };
@@ -4703,6 +4709,7 @@
 				00DD61893C2D9B04065CB8BF /* ScrubPreviewProvider.swift */,
 				88656BC295B74B8BCA7950E5 /* SerialRequestQueue.swift */,
 				110F2B63C9BEC116CA7FD5CB /* SiriRemoteEdgeClick.swift */,
+				A9B0A6C6B01DD777C6158F09 /* RingGesture.swift */,
 				1DDD7F1F3457B7F3D63A1419 /* SiriRemoteRestingTouch.swift */,
 				996502532B626B8B72DC25CF /* SiriRemoteSurfaceTracker.swift */,
 				1AB8B7D07A1B990DF0036F63 /* SkipBackSubtitleWindow.swift */,
@@ -5214,6 +5221,7 @@
 				9760AF442298F6A23DE0E49A /* SidebarMetricsTests.swift */,
 				414B2AE1B054BE8DA8E5EC4D /* SignOutEverywhereTests.swift */,
 				70AEC623687A44C3603ED57F /* SiriRemoteEdgeClickTests.swift */,
+				D95EF5ADCA95D15FF67D38A6 /* RingGestureTests.swift */,
 				EE7D36C7F51FB18FC460E5FD /* SiriRemoteRestingTouchTests.swift */,
 				8CC2B044B670A6CF7B701C10 /* SkipBackSubtitleWindowTests.swift */,
 				3C063AC70A2D964FF32265A4 /* SkipIntervalSplitTests.swift */,
@@ -7364,6 +7372,7 @@
 				3440473A8E22AB2E61742520 /* SidebarRail.swift in Sources */,
 				103C5962FACB06C19085FAA4 /* SidebarShell.swift in Sources */,
 				4AF339BB839A8F03C86359A9 /* SiriRemoteEdgeClick.swift in Sources */,
+				AF64E2EEFAA45A8BE975A41E /* RingGesture.swift in Sources */,
 				937D025CA69A789D9E4B7EB1 /* SiriRemoteRestingTouch.swift in Sources */,
 				E7CE3B9771E520C47E38BEB1 /* SiriRemoteSurfaceTracker.swift in Sources */,
 				101DF1C0ED23E34F25D773AE /* SkipBackSubtitleWindow.swift in Sources */,
@@ -8174,6 +8183,7 @@
 				3818BF86286DB840855AF0AA /* SidebarRail.swift in Sources */,
 				822EF88CD725F2D319A6FFE2 /* SidebarShell.swift in Sources */,
 				64913A8514DF05A048AE8406 /* SiriRemoteEdgeClick.swift in Sources */,
+				A1BBD92F2C362D2A4E2923FB /* RingGesture.swift in Sources */,
 				6D1C1A59B5B3716B9E562EDB /* SiriRemoteRestingTouch.swift in Sources */,
 				9E37FA39B6C864BBFD702D69 /* SiriRemoteSurfaceTracker.swift in Sources */,
 				AF30CA9DF8793B32973C7C66 /* SkipBackSubtitleWindow.swift in Sources */,
@@ -8763,6 +8773,7 @@
 				1CCEFF1A396F5E2EB7759F66 /* SidebarMetricsTests.swift in Sources */,
 				22996AAF48323B462097DA47 /* SignOutEverywhereTests.swift in Sources */,
 				4B052E6F415F767C5866AF76 /* SiriRemoteEdgeClickTests.swift in Sources */,
+				46FC97934025441052F532ED /* RingGestureTests.swift in Sources */,
 				97517C31B86300C86E3C50EA /* SiriRemoteRestingTouchTests.swift in Sources */,
 				55E2B3C115B23DC8A05B7830 /* SkipBackSubtitleWindowTests.swift in Sources */,
 				08262FA65CDF36DA7178F5DA /* SkipIntervalSplitTests.swift in Sources */,
@@ -9525,6 +9536,7 @@
 				0ABE88D856CE288F098EE2CE /* SidebarRail.swift in Sources */,
 				2C7493B58AD2AC442F6889A0 /* SidebarShell.swift in Sources */,
 				12597F3BFEA91B5C27EF0CE5 /* SiriRemoteEdgeClick.swift in Sources */,
+				E88EF53A098ED4DEFBD3C663 /* RingGesture.swift in Sources */,
 				7AD956D6F2E4C417289EA15A /* SiriRemoteRestingTouch.swift in Sources */,
 				30D13C36366BE66ED056016E /* SiriRemoteSurfaceTracker.swift in Sources */,
 				F0CD48A08028A8FBB61A7C1B /* SkipBackSubtitleWindow.swift in Sources */,
