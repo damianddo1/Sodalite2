@@ -11,7 +11,7 @@ extension PlayerHostController {
             size: view.bounds.size,
             insets: .init(top: insets.top, left: insets.left, bottom: insets.bottom, right: insets.right),
             fold: viewModel.externalPlaybackDestination == nil ? viewModel.foldLayout : nil,
-            corner: PhoneLayout.isPad ? windowButtons : 0, isPad: PhoneLayout.isPad)
+            corner: PhoneLayout.windowButtons, isPad: PhoneLayout.isPad)
         let before = viewModel.phoneLayout
         if layout != before {
             viewModel.phoneLayout = layout
@@ -35,12 +35,6 @@ extension PlayerHostController {
         guard hover.state == .changed, hover.zOffset == 0, !viewModel.isInputLocked, !viewModel.isDropdownOpen,
               !viewModel.isNextUpVisible, !viewModel.isSeekBrowsing, viewModel.errorMessage == nil else { return }
         viewModel.showControls ? viewModel.scheduleControlsHide() : viewModel.showControlsTemporarily()
-    }
-
-    /// What an iPad window's own buttons cover at the upper left.
-    private var windowButtons: CGFloat {
-        let clear = view.edgeInsets(for: .safeArea(cornerAdaptation: .horizontal)).left
-        return max(0, clear - view.safeAreaInsets.left)
     }
 
     /// Apple's view brings its own black and moves with the picture, so the rest of the screen needs some too.

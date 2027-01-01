@@ -49,7 +49,7 @@ struct PhoneSearchPage: View {
     }
 
     private static func field(_ space: PhonePageSpace) -> CGRect {
-        let window = PhoneLayout.windowInsets.top, margin = space.metrics.margin
+        let window = PhoneLayout.windowInsets.top, margin = PhoneLayout.leading(space.metrics.margin, space.metrics.shape)
         let isAside = PhoneMetrics.keepsClockAside(space.insets)
         return switch space.metrics.shape {
         case .tall: CGRect(x: margin, y: max(window - 5, 18), width: space.size.width - margin - 70, height: 46)

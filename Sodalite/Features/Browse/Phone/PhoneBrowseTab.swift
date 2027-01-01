@@ -54,7 +54,7 @@ struct PhoneBrowseTab<All: View>: View {
                 made.insert(tab)
                 chosen = tab
             }
-            .padding(.leading, space.metrics.margin)
+            .padding(.leading, PhoneLayout.leading(space.metrics.margin, space.metrics.shape))
             .padding(.top, metrics.choice)
             .ignoresSafeArea()
         }

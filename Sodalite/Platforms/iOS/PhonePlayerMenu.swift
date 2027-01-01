@@ -313,7 +313,7 @@ struct PhonePlayerMenu: View {
 
     private var locks: [Lock] {
         let controls = viewModel.preferences.playerControls
-        return (controls.isVisible(.rotationLock, in: .topBar) ? [.rotation] : [])
+        return (controls.isVisible(.rotationLock, in: .topBar) && !PhoneLayout.isPad ? [.rotation] : [])
             + (controls.isVisible(.childLock, in: .topBar) ? [.touch] : [])
     }
 

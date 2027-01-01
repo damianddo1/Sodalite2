@@ -28,6 +28,19 @@ enum PhoneLayout {
             .first ?? CGSize(width: 440, height: 956)
     }
 
+    /// How far a window's own buttons reach into it from the left, on an iPad. Nothing on a phone or a full screen.
+    @MainActor static var windowButtons: CGFloat {
+        guard isPad, let window = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first
+        else { return 0 }
+        return max(0, window.edgeInsets(for: .safeArea(cornerAdaptation: .horizontal)).left - window.safeAreaInsets.left)
+    }
+
+    /// Where a bar at the very top of a small window may begin.
+    @MainActor static func leading(_ margin: CGFloat, _ shape: PhoneMetrics.Shape) -> CGFloat {
+        guard shape == .tall || shape == .short, windowButtons > 0 else { return margin }
+        return max(margin, windowButtons + 8)
+    }
+
     /// What the clock and the bars at the edges of the screen take, without the bar of a pushed page.
     @MainActor static var windowInsets: UIEdgeInsets {
         UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow?.safeAreaInsets }.first ?? .zero
