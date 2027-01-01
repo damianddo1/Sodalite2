@@ -122,9 +122,9 @@ struct PersistedLogFileTests {
         let destination = FileManager.default.temporaryDirectory.appendingPathComponent("copy-\(UUID()).txt")
         defer { try? FileManager.default.removeItem(at: destination) }
 
-        try file.writeCopy(to: destination, header: "Sodalite 1.0 (42)")
+        try file.writeCopy(to: destination, header: "Nexus 1.0 (42)")
 
-        #expect(try String(contentsOf: destination, encoding: .utf8) == "Sodalite 1.0 (42)\n\n[player] line\n")
+        #expect(try String(contentsOf: destination, encoding: .utf8) == "Nexus 1.0 (42)\n\n[player] line\n")
     }
 
     // MARK: - Serving
@@ -178,7 +178,7 @@ struct PersistedLogFileTests {
         #expect(response.status == 200)
         #expect(headers.contains("Content-Disposition: attachment; filename=\"sodalite-persistent-log.txt\""))
         #expect(headers.contains("Content-Length: \(Data(body.utf8).count)"))
-        #expect(body.hasPrefix("Sodalite 1.0 (42) - tvOS 26.6 - AppleTV14,1\nPersistent log, "))
+        #expect(body.hasPrefix("Nexus 1.0 (42) - tvOS 26.6 - AppleTV14,1\nPersistent log, "))
         #expect(body.hasSuffix("\n\n" + contents))
     }
 
