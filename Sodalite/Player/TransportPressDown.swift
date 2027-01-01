@@ -5,18 +5,19 @@ import UIKit.UIGestureRecognizerSubclass
 /// Which presses of a stored title act the moment the button goes down. A tap only counts once
 /// the thumb lets go, which makes moving between the buttons feel late by the length of the click.
 ///
-/// Up and Down have no hold, so they never need to wait. Left and Right do on the timeline, where a
-/// hold browses, and there they still wait for the release.
+/// Up and Down have no hold, so they never need to wait. Left and Right skip on the timeline, where a
+/// hold browses: the skip is then the hold's first step.
 enum TransportPressDown {
     ///
     /// `isMenuPress` is a Select that opens a menu or picks a row, or a Back inside one. Every other Select
     /// and Back waits: a hold may mean something else, or the press may leave the player.
-    static func acts(on type: UIPress.PressType, isQuiet: Bool, isOnButtons: Bool, isMenuPress: Bool = false) -> Bool {
+    static func acts(on type: UIPress.PressType, isQuiet: Bool, isOnButtons: Bool, isOnTimeline: Bool = false,
+                     isMenuPress: Bool = false) -> Bool {
         guard isQuiet else { return false }
         switch type {
         case .upArrow, .downArrow: return true
         // The menus above the buttons too.
-        case .leftArrow, .rightArrow: return isOnButtons
+        case .leftArrow, .rightArrow: return isOnButtons || isOnTimeline
         case .select, .menu: return isMenuPress
         default: return false
         }

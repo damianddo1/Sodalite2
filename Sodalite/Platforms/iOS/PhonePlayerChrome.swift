@@ -281,9 +281,11 @@ private struct PhoneSkipMark: View {
     var body: some View {
         let picture = layout.picture(fills: viewModel.pictureMode == .fill && layout.allowsFill)
         let mark = viewModel.skipMark
-        SkipMarkBadge(mark: mark)
-            .scaleEffect((layout.isSmall ? 64 : 76) / 136)
-            .position(x: picture.minX + picture.width * (mark.direction < 0 ? 0.16 : 0.84), y: picture.midY)
+        SkipMarkSides(mark: mark) { badge, direction in
+            badge
+                .scaleEffect((layout.isSmall ? 64 : 76) / 136)
+                .position(x: picture.minX + picture.width * (direction < 0 ? 0.16 : 0.84), y: picture.midY)
+        }
             .allowsHitTesting(false)
             .accessibilityHidden(true)
     }

@@ -119,6 +119,10 @@ final class PlayerViewModel {
     var skipMark = SkipMark()
     @ObservationIgnored var skipMarkedAt: ContinuousClock.Instant?
     @ObservationIgnored var skipMarkTask: Task<Void, Never>?
+    @ObservationIgnored var recentSkip: RecentSkip?
+    /// Where a skip is landing, until the player is there.
+    @ObservationIgnored var skipLanding: Float?
+    @ObservationIgnored var skipWasPlaying = false
     var scrubProgress: Float = 0
     var scrubTime: String = "00:00"
     var displayedProgress: Float { isScrubbing ? scrubProgress : progress }

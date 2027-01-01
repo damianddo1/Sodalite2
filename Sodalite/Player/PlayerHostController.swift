@@ -1786,11 +1786,13 @@ final class PlayerHostController: AVPlayerViewController {
     private func buttonWentDown(_ type: UIPress.PressType) {
         stopRepeating()
         spentOnDown = nil
-        let isOnButtons = viewModel.showControls && viewModel.controlsFocus != .progressBar
-            && viewModel.errorMessage == nil && !viewModel.isSubtitleDeletePromptVisible
+        let isFree = viewModel.errorMessage == nil && !viewModel.isSubtitleDeletePromptVisible
             && !viewModel.subtitleSearchVisible && !statsOverlayCapturesPresses && !viewModel.isNextUpVisible
+        let hasButtonFocus = viewModel.showControls && viewModel.controlsFocus != .progressBar
+        let isOnButtons = isFree && hasButtonFocus
+        let isOnTimeline = isFree && !hasButtonFocus && !viewModel.isDropdownOpen && !viewModel.isScanLatched
         guard TransportPressDown.acts(on: type, isQuiet: viewModel.isQuietTransport, isOnButtons: isOnButtons,
-                                      isMenuPress: isOnButtons && isMenuPress(type)) else { return }
+                                      isOnTimeline: isOnTimeline, isMenuPress: isOnButtons && isMenuPress(type)) else { return }
         spentOnDown = type
         switch type {
         case .select: selectPressed()

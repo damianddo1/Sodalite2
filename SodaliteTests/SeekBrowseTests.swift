@@ -32,6 +32,9 @@ struct SeekBrowseTests {
         vm.remoteSeekClick(direction: 1)
         #expect(!vm.isSeekBrowsing)
         #expect(isAt(vm, Self.start + 10))
+        // The seek is already on its way: nothing waits for a second click.
+        #expect(!vm.isScrubbing)
+        #expect(vm.skipCommitTask == nil)
         try await Task.sleep(for: .seconds(SeekBrowse.rapidClickWindow + 0.4))
         #expect(!vm.isScrubbing)
         #expect(!vm.isSeekBrowsing)
@@ -131,6 +134,32 @@ struct SeekBrowseTests {
         #expect(!vm.isScrubbing)
         #expect(!vm.isSeekBrowsing)
         #expect(isAt(vm, Self.start))
+    }
+
+    @Test("a hold goes on from the click it began with, and Back undoes both")
+    func holdAfterItsClick() async throws {
+        let vm = try makeVM()
+        vm.remoteSeekClick(direction: 1)
+        vm.remoteSeekHoldBegan(direction: 1)
+        #expect(vm.isSeekBrowsing)
+        #expect(vm.seekBrowse?.wasPlaying == true)
+        #expect(abs((vm.seekBrowse?.originSeconds ?? 0) - Self.start) < 0.05)
+        try await Task.sleep(for: .milliseconds(300))
+        vm.remoteSeekHoldEnded()
+        guard case .press(_, let count, _) = vm.seekReadout else {
+            Issue.record("a hold must read as steps")
+            return
+        }
+        #expect(isAt(vm, Self.start + Double(count) * 10))
+        vm.cancelScrub()
+        #expect(isAt(vm, Self.start))
+    }
+
+    @Test("a left skip and then a right one each use their own side's mark")
+    func markSides() {
+        let mark = SkipMark(seconds: 10, direction: 1, presses: 2, isShown: true)
+        #expect(mark.on(side: 1) == mark)
+        #expect(mark.on(side: -1) == SkipMark(seconds: 10, direction: -1, presses: 2, isShown: false))
     }
 
     @Test("Select lands on the thumbnail")

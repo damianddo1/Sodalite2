@@ -7,17 +7,37 @@ struct SkipMarkView: View {
     let mark: SkipMark
 
     var body: some View {
-        SkipMarkBadge(mark: mark)
-            .position(x: mark.direction < 0 ? 228 : 1692, y: 540)
+        SkipMarkSides(mark: mark) { badge, direction in
+            badge
+                .scaleEffect(0.75)
+                .position(x: direction < 0 ? 228 : 1692, y: 540)
+        }
             .ignoresSafeArea()
             .allowsHitTesting(false)
             .accessibilityHidden(true)
     }
 }
 
+/// One mark for each side, and neither ever moves: a single one that changed sides while it faded in
+/// slid across the middle of the picture.
+struct SkipMarkSides<Side: View>: View {
+    let mark: SkipMark
+    @ViewBuilder let place: (SkipMarkBadge, Int) -> Side
+
+    var body: some View {
+        ZStack {
+            ForEach([-1, 1], id: \.self) { direction in
+                place(SkipMarkBadge(mark: mark.on(side: direction), leavesAtOnce: mark.isShown), direction)
+            }
+        }
+    }
+}
+
 /// The mark itself, 136 points across.
 struct SkipMarkBadge: View {
     let mark: SkipMark
+    /// The other side has taken over, so this one goes without a fade.
+    var leavesAtOnce = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -51,7 +71,8 @@ struct SkipMarkBadge: View {
         .foregroundStyle(.white)
         .frame(width: 136, height: 136)
         .opacity(mark.isShown ? 1 : 0)
-        .animation(.easeOut(duration: mark.isShown ? 0.1 : 0.25), value: mark.isShown)
+        .animation(mark.isShown ? .easeOut(duration: 0.1) : leavesAtOnce ? nil : .easeOut(duration: 0.25),
+                   value: mark.isShown)
     }
 }
 
