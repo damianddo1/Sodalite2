@@ -67,9 +67,8 @@ final class PlayerViewModel {
         usesPhonePlayer
         #endif
     }
-    /// The iPhone's own player. Live TV keeps the touch controls it shares with the iPad.
-    // The iPad keeps the player it had until its own layout is there.
-    var usesPhonePlayer: Bool { PhoneLayout.isOn && !PhoneLayout.isPad && !isLiveSession }
+    /// The touch player of iPhone and iPad. Live TV keeps the touch controls it had.
+    var usesPhonePlayer: Bool { PhoneLayout.isOn && !isLiveSession }
     /// Where the iPhone's player puts things, for the space it has right now. Set by the host.
     var phoneLayout: PhonePlayerLayout?
     /// A finger rests on the picture and the title runs at double speed (iPhone).
@@ -1988,6 +1987,9 @@ final class PlayerViewModel {
                                                             backendRunning: pipelineRunning))
         // Engine does native teardown + HLS server shutdown + AVDisplayManager criteria reset in stopInternal().
         player.stop()
+        #if os(iOS)
+        unmute()
+        #endif
         // Tuner-release safety net: frees the server-side tuner even if the stop report fails to deliver. No-op for VOD.
         releaseLiveTunerIfNeeded()
         closeServerSession()
@@ -4367,6 +4369,26 @@ final class PlayerViewModel {
         let clamped = min(max(value, 0), 1)
         PlayerSystemVolume.set(clamped)
         flashHUD(.volume, level: Double(clamped))
+    }
+
+    /// Silences the film alone, never the iPad. The next film starts with sound, see `unmute`.
+    private(set) var isMuted = false
+    @ObservationIgnored private var volumeBeforeMute: Float = 1
+
+    func toggleMute() {
+        if isMuted { unmute() } else {
+            volumeBeforeMute = player.volume
+            player.volume = 0
+            isMuted = true
+        }
+        flashHUD(.volume, level: isMuted ? 0 : Double(PlayerSystemVolume.current))
+    }
+
+    /// The engine outlives this film and remembers its volume.
+    func unmute() {
+        guard isMuted else { return }
+        player.volume = volumeBeforeMute
+        isMuted = false
     }
 
     @ObservationIgnored private var volumeObservation: NSKeyValueObservation?

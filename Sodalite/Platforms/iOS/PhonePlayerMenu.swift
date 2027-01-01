@@ -364,6 +364,7 @@ private struct PhonePlayerRowPress: ButtonStyle {
         configuration.label.background {
             RoundedRectangle(cornerRadius: 17, style: .continuous).fill(.white.opacity(configuration.isPressed ? 0.12 : 0))
         }
+        .padPointer(RoundedRectangle(cornerRadius: 17, style: .continuous))
     }
 }
 

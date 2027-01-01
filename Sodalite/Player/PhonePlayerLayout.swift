@@ -1,7 +1,7 @@
 import CoreGraphics
 import Foundation
 
-/// Where everything in the iPhone's player goes, chosen by the space there is and never by the name of a
+/// Where everything in the iPhone's and the iPad's player goes, chosen by the space there is and never by the name of a
 /// phone. Pure geometry, in the player's screen coordinates, so it can be tested without a device.
 nonisolated struct PhonePlayerLayout: Equatable, Sendable {
     enum Mode: Equatable, Sendable {
@@ -11,6 +11,8 @@ nonisolated struct PhonePlayerLayout: Equatable, Sendable {
         case tall, short, openTall
         /// Half folded and standing, the picture above the fold and the controls below it.
         case folded
+        /// An iPad, or a window on it that is about as large. Smaller windows are one of the phones above.
+        case padWide, padTall
     }
 
     /// The space the system keeps clear, without its UIKit type so the tests can write one.
@@ -24,24 +26,32 @@ nonisolated struct PhonePlayerLayout: Equatable, Sendable {
     /// The upright half and the half on the table, while folded.
     let fold: FoldLayout?
 
-    init(size: CGSize, insets: Insets = Insets(), fold: FoldLayout? = nil) {
+    /// What a window's own buttons take from the left at the top, on an iPad.
+    let corner: CGFloat
+    let isPad: Bool
+
+    init(size: CGSize, insets: Insets = Insets(), fold: FoldLayout? = nil, corner: CGFloat = 0, isPad: Bool = false) {
         self.size = size
         self.insets = insets
         self.fold = fold
-        mode = Self.mode(of: size, isFolded: fold != nil)
+        self.corner = corner
+        self.isPad = isPad
+        mode = Self.mode(of: size, isFolded: fold != nil, isPad: isPad)
     }
 
-    static func mode(of size: CGSize, isFolded: Bool) -> Mode {
+    static func mode(of size: CGSize, isFolded: Bool, isPad: Bool = false) -> Mode {
         if isFolded { return .folded }
         let short = min(size.width, size.height), long = max(size.width, size.height)
         let isWide = size.width > size.height
+        // A window that is almost square has no room for the controls under its picture.
+        if isPad, short >= 600 { return isWide || size.height < size.width * 9 / 16 + 480 ? .padWide : .padTall }
         if short >= 600 { return isWide ? .openWide : .openTall }
         if long < short * 1.6 { return isWide ? .shortWide : .short }
         return isWide ? .wide : .tall
     }
 
     /// The controls lie over the picture; otherwise they stand under it.
-    var isWide: Bool { mode == .wide || mode == .shortWide || mode == .openWide }
+    var isWide: Bool { mode == .wide || mode == .shortWide || mode == .openWide || mode == .padWide }
     /// A folding phone that is open, half folded included.
     var isOpen: Bool { mode == .openWide || mode == .openTall || mode == .folded }
     /// A folding phone that is closed: everything on it is a little smaller.
@@ -63,6 +73,8 @@ nonisolated struct PhonePlayerLayout: Equatable, Sendable {
         let top: CGFloat = switch mode {
         case .short: max(76, insets.top + 14)
         case .openTall: 128
+        // The picture and what is under it stand around the middle of a taller screen.
+        case .padTall: (size.height * 0.16).rounded()
         default: max(insets.top + 60, (size.height * 0.1276).rounded())
         }
         return CGRect(x: 0, y: top, width: size.width, height: (size.width * 9 / 16).rounded())
@@ -79,12 +91,15 @@ nonisolated struct PhonePlayerLayout: Equatable, Sendable {
 
     // MARK: - The controls
 
-    var topButton: CGFloat { isSmall ? 35 : 44 }
-    var roundButton: CGFloat { isSmall ? 38 : 48 }
+    private var hasPad: Bool { mode == .padWide || mode == .padTall }
+    var topButton: CGFloat { isSmall ? 35 : hasPad ? 46 : 44 }
+    var roundButton: CGFloat { isSmall ? 38 : hasPad ? 52 : 48 }
     var playButton: CGFloat {
         switch mode {
         case .wide: 86
         case .openWide: 98
+        case .padWide: 108
+        case .padTall: 88
         case .shortWide: 68
         case .tall, .openTall: 78
         case .short: 62
@@ -93,8 +108,13 @@ nonisolated struct PhonePlayerLayout: Equatable, Sendable {
     }
 
     /// Close, picture in picture, Fit and Fill start here; AirPlay ends at the other side.
-    var topLeading: CGFloat {
+    var topLeading: CGFloat { max(side, corner > 0 ? corner + 10 : 0) }
+
+    private var side: CGFloat {
         switch mode {
+        // No camera and no clock at the side of a window.
+        case .wide where isPad, .shortWide where isPad: 20
+        case .padWide, .padTall: 28
         case .wide: max(62, insets.left)
         case .shortWide: insets.left > 20 ? insets.left + 6 : 62
         case .openWide, .openTall: 24
@@ -105,6 +125,8 @@ nonisolated struct PhonePlayerLayout: Equatable, Sendable {
 
     var topTrailing: CGFloat {
         switch mode {
+        case .wide where isPad, .short where isPad: 18
+        case .padWide, .padTall: 28
         case .wide: max(62, insets.right)
         case .shortWide: 18
         case .openWide, .openTall: 24
@@ -118,6 +140,7 @@ nonisolated struct PhonePlayerLayout: Equatable, Sendable {
         switch mode {
         case .wide, .shortWide: 18
         case .openWide: 22
+        case .padWide, .padTall: 26
         case .tall: max(20, insets.top)
         case .short: 18
         case .openTall: 28
@@ -129,10 +152,10 @@ nonisolated struct PhonePlayerLayout: Equatable, Sendable {
     /// there is no room between them.
     var levelBar: CGRect {
         // Sideways it stands beside three buttons, and a small phone leaves it less.
-        let beside = isWide ? size.width - 2 * (topLeading + 3 * topButton + 2 * 11 + 12) : size.width - 32
+        let beside = isWide || mode == .padTall ? size.width - 2 * (topLeading + 3 * topButton + 2 * 11 + 12) : size.width - 32
         let width: CGFloat = min(isSmall ? 200 : 236, beside), height: CGFloat = 34
         let y: CGFloat = switch mode {
-        case .wide, .shortWide, .openWide: top + (topButton - height) / 2
+        case .wide, .shortWide, .openWide, .padWide, .padTall: top + (topButton - height) / 2
         case .folded: top + topButton + 12
         case .tall, .short, .openTall: picture(fills: false).minY + 14
         }
@@ -143,6 +166,9 @@ nonisolated struct PhonePlayerLayout: Equatable, Sendable {
     var controls: CGRect {
         let picture = picture(fills: false)
         switch mode {
+        case .wide where isPad: return box(side: 24, top: 0, bottom: max(14, insets.bottom - 5))
+        case .padWide: return box(side: 48, top: 0, bottom: max(22, insets.bottom))
+        case .padTall: return box(side: 40, top: picture.maxY + 36, bottom: (size.height * 0.1).rounded())
         case .wide: return box(side: max(66, insets.left + 4), top: 0, bottom: max(16, insets.bottom - 5))
         case .shortWide: return box(side: 24, top: 0, bottom: 14)
         case .openWide: return box(side: 38, top: 0, bottom: 14)
@@ -159,7 +185,7 @@ nonisolated struct PhonePlayerLayout: Equatable, Sendable {
         CGRect(x: side, y: top, width: max(0, size.width - side * 2), height: max(0, size.height - top - bottom))
     }
 
-    var titleSize: CGFloat { mode == .folded ? 25 : mode == .openWide ? 24 : 20 }
+    var titleSize: CGFloat { mode == .folded ? 25 : mode == .padWide || mode == .padTall ? 27 : mode == .openWide ? 24 : 20 }
 
     /// The picture in the middle of the thumbnails.
     var thumbnail: CGSize {
@@ -167,6 +193,8 @@ nonisolated struct PhonePlayerLayout: Equatable, Sendable {
         case .wide: 236
         case .shortWide: 216
         case .openWide: 310
+        case .padWide: 340
+        case .padTall: 300
         case .tall, .short: 184
         case .openTall, .folded: 252
         }
@@ -212,6 +240,12 @@ nonisolated struct PhonePlayerLayout: Equatable, Sendable {
         case .openWide:
             let top: CGFloat = isTall ? 70 : max(16, size.height - 616)
             return CGRect(x: size.width - 16 - 444, y: top, width: 444, height: size.height - 16 - top)
+        case .padWide:
+            let top: CGFloat = isTall ? 84 : max(84, size.height - 680)
+            return CGRect(x: size.width - 20 - 444, y: top, width: 444, height: size.height - 20 - top)
+        case .padTall:
+            let width = min(600, size.width - 40), top = isTall ? picture.maxY + 12 : picture.minY + 18
+            return CGRect(x: ((size.width - width) / 2).rounded(), y: top, width: width, height: size.height - 20 - top)
         case .folded:
             let top = (fold?.panelArea.minY ?? size.height / 2) + 10
             return CGRect(x: 14, y: top, width: size.width - 28, height: size.height - 14 - top)
@@ -233,6 +267,8 @@ nonisolated struct PhonePlayerLayout: Equatable, Sendable {
         case .wide: 340
         case .shortWide: 270
         case .openWide: 390
+        case .padWide: min(480, (size.width * 0.42).rounded())
+        case .padTall: 520
         case .tall: 260
         case .short: 250
         case .openTall: 380
@@ -243,11 +279,13 @@ nonisolated struct PhonePlayerLayout: Equatable, Sendable {
             return CGRect(x: (size.width - width) / 2, y: max(fold.videoArea.height - height - 120, fold.videoArea.midY - height / 2),
                           width: width, height: height)
         }
-        let right: CGFloat = mode == .wide ? max(66, insets.right) : mode == .openWide ? 40 : 24
+        let right: CGFloat = mode == .wide && !isPad ? max(66, insets.right) : mode == .padWide || mode == .padTall ? 48 : mode == .openWide ? 40 : 24
         let top: CGFloat = switch mode {
         case .tall: max(76, insets.top + 14)
         case .short: 66
         case .openTall: 60
+        case .padWide: 48
+        case .padTall: 110
         default: 30
         }
         return CGRect(x: size.width - right - width, y: top, width: width, height: height)
@@ -263,8 +301,11 @@ nonisolated struct PhonePlayerLayout: Equatable, Sendable {
         case .tall, .short, .openTall:
             let bottom: CGFloat = mode == .short ? 14 : 44
             return CGRect(x: 22, y: picture.maxY + 12, width: size.width - 44, height: size.height - bottom - picture.maxY - 12)
+        case .padTall:
+            return CGRect(x: 48, y: picture.maxY + 24, width: min(620, size.width - 96), height: size.height - 90 - picture.maxY - 24)
+        case .padWide: return CGRect(x: 48, y: 24, width: min(480, picture.minX - 72), height: size.height - 72)
         case .wide, .shortWide, .openWide:
-            let left: CGFloat = mode == .wide ? max(70, insets.left + 8) : 34
+            let left: CGFloat = mode == .wide && !isPad ? max(70, insets.left + 8) : 34
             return CGRect(x: left, y: 14, width: mode == .openWide ? 410 : 330, height: size.height - 28)
         }
     }

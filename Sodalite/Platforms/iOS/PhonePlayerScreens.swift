@@ -74,7 +74,7 @@ struct PhoneNextUp: View {
     // MARK: - Words and buttons
 
     private var words: some View {
-        let isLarge = layout.mode == .openWide || layout.mode == .folded
+        let isLarge = layout.mode == .openWide || layout.mode == .folded || layout.mode == .padWide || layout.mode == .padTall
         return VStack(alignment: .leading, spacing: 0) {
             Group {
                 mark(isLarge: isLarge)
@@ -164,7 +164,7 @@ struct PhonePlayerWait: View {
                 Color.black
             }
             NexusLoader(.player)
-                .scaleEffect(layout.mode == .openWide ? 1.25 : 1)
+                .scaleEffect(layout.mode == .openWide || layout.mode == .padWide ? 1.25 : 1)
                 .position(x: picture.midX, y: picture.midY)
         }
         .frame(width: layout.size.width, height: layout.size.height)

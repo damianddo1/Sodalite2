@@ -37,6 +37,7 @@ final class PhonePlayerTouches: UIGestureRecognizer, UIGestureRecognizerDelegate
         guard let viewModel, listens(viewModel) else { return }
         if let layout = viewModel.phoneLayout {
             reader.bounds = CGRect(origin: .zero, size: layout.size)
+            reader.widestEdge = layout.isPad ? PhoneTouchNumbers.levelEdgePad : .infinity
             reader.picture = layout.picture(fills: viewModel.pictureMode == .fill && layout.allowsFill)
         }
         for touch in touches.sorted(by: { $0.timestamp < $1.timestamp }) {

@@ -43,6 +43,8 @@ nonisolated enum PhoneTouchNumbers {
     // MARK: Brightness and volume
     /// The strips at the edges that take a vertical swipe, as a share of the width.
     static let levelEdgeShare: CGFloat = 0.18
+    /// On an iPad such a share would be a fifth of a very wide picture.
+    static let levelEdgePad: CGFloat = 96
     static let levelStart: CGFloat = 16
 
     // MARK: The bar
@@ -130,6 +132,8 @@ nonisolated struct PhoneTouchReader: Sendable {
     /// The picture, whose middle and sides mean something, and the whole player.
     var picture: CGRect = .zero
     var bounds: CGRect = .zero
+    /// The strips for brightness and volume are no wider than this.
+    var widestEdge: CGFloat = .infinity
 
     private var fingers: [Int: Finger] = [:]
     private var phase = Phase.idle
@@ -303,7 +307,7 @@ nonisolated struct PhoneTouchReader: Sendable {
     }
 
     private func edge(_ point: CGPoint) -> Bool? {
-        let strip = bounds.width * PhoneTouchNumbers.levelEdgeShare
+        let strip = min(widestEdge, bounds.width * PhoneTouchNumbers.levelEdgeShare)
         return point.x < bounds.minX + strip ? true : point.x > bounds.maxX - strip ? false : nil
     }
 

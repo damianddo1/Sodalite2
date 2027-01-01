@@ -114,10 +114,10 @@ struct PiPPlayRequestTests {
 struct PiPOwnerTests {
     @Test func onlyIPhoneTitlesUseTheOwnWindow() {
         let mode = PlayerPresentationMode.standalone
-        #expect(mode.usesOwnPictureInPicture(isPhone: true, isLive: false))
-        #expect(!mode.usesOwnPictureInPicture(isPhone: false, isLive: false))
-        #expect(!mode.usesOwnPictureInPicture(isPhone: true, isLive: true))
-        #expect(!PlayerPresentationMode.multiviewTile.usesOwnPictureInPicture(isPhone: true, isLive: false))
+        #expect(mode.usesOwnPictureInPicture(isTouch: true, isLive: false))
+        #expect(!mode.usesOwnPictureInPicture(isTouch: false, isLive: false))
+        #expect(!mode.usesOwnPictureInPicture(isTouch: true, isLive: true))
+        #expect(!PlayerPresentationMode.multiviewTile.usesOwnPictureInPicture(isTouch: true, isLive: false))
     }
 }
 

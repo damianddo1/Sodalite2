@@ -280,3 +280,71 @@ struct PhonePlayerLayoutTests {
         #expect(layout.subtitleArea(fills: false, controlsShown: false, fraction: nil, beside: 370).width == 586)
     }
 }
+
+@Suite("iPad player: places")
+struct PadPlayerLayoutTests {
+    private let screens = [CGSize(width: 744, height: 1133), CGSize(width: 834, height: 1194), CGSize(width: 1032, height: 1376)]
+    private let windows = [CGSize(width: 795, height: 834), CGSize(width: 597, height: 834), CGSize(width: 398, height: 834),
+                           CGSize(width: 375, height: 560), CGSize(width: 900, height: 500), CGSize(width: 1194, height: 795)]
+    private var all: [PhonePlayerLayout] {
+        (screens + screens.map { CGSize(width: $0.height, height: $0.width) } + windows).flatMap { size in
+            [0, 72].map { PhonePlayerLayout(size: size, insets: .init(top: 24, bottom: 20), corner: $0, isPad: true) }
+        }
+    }
+
+    @Test("large windows get the iPad's places, small ones a phone's, and a phone never gets the iPad's")
+    func modes() {
+        func mode(_ width: CGFloat, _ height: CGFloat, isPad: Bool) -> PhonePlayerLayout.Mode {
+            PhonePlayerLayout(size: CGSize(width: width, height: height), isPad: isPad).mode
+        }
+        #expect(mode(834, 1194, isPad: true) == .padTall && mode(1194, 834, isPad: true) == .padWide)
+        // Almost square: the controls go over the picture.
+        #expect(mode(795, 834, isPad: true) == .padWide)
+        #expect(mode(597, 834, isPad: true) == .short && mode(398, 834, isPad: true) == .tall && mode(900, 500, isPad: true) == .wide)
+        #expect(mode(669, 951, isPad: false) == .openTall && mode(951, 669, isPad: false) == .openWide)
+    }
+
+    @Test("everything stays in the window, and the controls never cover a picture they stand under")
+    func bounds() {
+        for layout in all {
+            let screen = CGRect(origin: .zero, size: layout.size)
+            for rect in [layout.picture(fills: false), layout.controls, layout.menu(isTall: true), layout.menu(isTall: false),
+                         layout.nextUpPicture, layout.nextUpText] {
+                #expect(screen.contains(rect), "\(layout.size) \(rect)")
+                #expect(rect.height >= 140, "\(layout.size) \(rect)")
+            }
+            if !layout.isWide { #expect(layout.controls.minY > layout.picture(fills: false).maxY) }
+            #expect(!layout.nextUpPicture.intersects(layout.nextUpText), "\(layout.size)")
+        }
+    }
+
+    @Test("the window's own buttons and the level bar are never covered")
+    func top() {
+        for layout in all {
+            #expect(layout.topLeading > layout.corner)
+            let count: CGFloat = layout.allowsFill ? 3 : 2
+            let left = CGRect(x: layout.topLeading, y: layout.top, width: count * layout.topButton + (count - 1) * 11, height: layout.topButton)
+            let right = CGRect(x: layout.size.width - layout.topTrailing - layout.topButton, y: layout.top,
+                               width: layout.topButton, height: layout.topButton)
+            #expect(!left.intersects(right) && !layout.levelBar.intersects(left) && !layout.levelBar.intersects(right), "\(layout.size)")
+            #expect(layout.levelBar.width >= 120, "\(layout.size)")
+        }
+    }
+
+    @Test("sideways a menu leaves more than half of the picture")
+    func menu() {
+        for layout in all where layout.mode == .padWide && layout.size.width > 1000 { #expect(layout.menu(isTall: true).minX > layout.size.width / 2) }
+    }
+
+    @Test("the strips for brightness and volume stay narrow")
+    func edges() {
+        var reader = PhoneTouchReader()
+        reader.bounds = CGRect(x: 0, y: 0, width: 1194, height: 834)
+        reader.widestEdge = PhoneTouchNumbers.levelEdgePad
+        _ = reader.began(1, at: CGPoint(x: 150, y: 400), ground: .picture, time: 1)
+        #expect(reader.moved(1, to: CGPoint(x: 150, y: 360), time: 1.05) == [])
+        _ = reader.ended(1, time: 1.1)
+        _ = reader.began(2, at: CGPoint(x: 60, y: 400), ground: .picture, time: 3)
+        #expect(reader.moved(2, to: CGPoint(x: 60, y: 360), time: 3.05).first == .levelBegan(isLeft: true))
+    }
+}

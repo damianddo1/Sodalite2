@@ -163,7 +163,7 @@ final class PlayerHostController: AVPlayerViewController {
         self.diagnosticID = PlayerHostDiagnostics.makeID()
         #if os(iOS)
         self.usesOwnPiP = mode.usesOwnPictureInPicture(
-            isPhone: UIDevice.current.userInterfaceIdiom == .phone, isLive: viewModel.isLiveSession)
+            isTouch: PhoneLayout.isOn, isLive: viewModel.isLiveSession)
         #endif
         super.init(nibName: nil, bundle: nil)
         PlayerHostDiagnostics.register(self)
@@ -210,10 +210,10 @@ final class PlayerHostController: AVPlayerViewController {
         appliesPreferredDisplayCriteriaAutomatically = false
         contextualActions = []
         #endif
-        // iPad and live TV use AVKit-native PiP backed by the engine's background keepalive (AetherEngine
+        // Live TV uses AVKit-native PiP backed by the engine's background keepalive (AetherEngine
         // backgroundPlaybackEnabled + pictureInPictureActive): allowsPictureInPicturePlayback keeps the
         // player alive across backgrounding, canStartPictureInPictureAutomaticallyFromInline triggers PiP
-        // on swipe-Home. An iPhone title uses `pipController` for the button and for leaving the app, and
+        // on swipe-Home. A title on iPhone and iPad uses `pipController` for the button and for leaving the app, and
         // AVKit's stays off: two armed controllers were what broke the first attempt (ae327072).
         #if os(iOS)
         allowsPictureInPicturePlayback = mode.offersPictureInPicture && !usesOwnPiP
@@ -501,6 +501,7 @@ final class PlayerHostController: AVPlayerViewController {
         installFoldObservation()
         if let phoneTouches { hosting.view.addGestureRecognizer(phoneTouches) }
         observePhonePicture()
+        observePhonePointer()
         #endif
 
         #if os(tvOS)
