@@ -481,3 +481,16 @@ struct PhoneVoiceOverTests {
         #expect(try source("App/PhoneNotice.swift").contains("\"phone.trouble.server.body.ipad\""))
     }
 }
+
+@Suite("iPhone banner swipe")
+struct PhoneBannerSwipeTests {
+    @Test("The banner's swipe leaves up and down to the page")
+    func beginsOnlySideways() throws {
+        let repository = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+        let text = try String(
+            contentsOf: repository.appendingPathComponent("Sodalite/Features/Home/Phone/PhoneHero.swift"), encoding: .utf8)
+        #expect(!text.contains("DragGesture("))
+        #expect(text.contains("func gestureRecognizerShouldBegin"))
+        #expect(text.contains("return abs(way.x) > abs(way.y)"))
+    }
+}
