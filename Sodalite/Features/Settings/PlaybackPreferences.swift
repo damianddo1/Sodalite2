@@ -516,9 +516,9 @@ final class PlaybackPreferences {
         var secondsPerTurn: Double {
             switch self {
             case .off: 0
-            case .low: 60
-            case .medium: 180
-            case .high: 360
+            case .low: 360
+            case .medium: 720
+            case .high: 1080
             }
         }
     }

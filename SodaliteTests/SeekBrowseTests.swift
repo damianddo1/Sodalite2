@@ -48,11 +48,11 @@ struct SeekBrowseTests {
         vm.remoteSeekSwipeBegan()
         #expect(vm.isSeekBrowsing)
         for _ in 0..<72 { vm.browse(byTurns: 1.0 / 36) }
-        #expect(isAt(vm, Self.start + 120))
+        #expect(isAt(vm, Self.start + 720))
         vm.browse(byTurns: -100)
         #expect(isAt(vm, 0))
         vm.browse(byTurns: 0.5)
-        #expect(isAt(vm, 30))
+        #expect(isAt(vm, 180))
         vm.scrubPanEnded()
         #expect(vm.isSeekBrowsing)
     }

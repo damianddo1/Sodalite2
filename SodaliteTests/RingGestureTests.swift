@@ -82,6 +82,6 @@ struct RingGestureTests {
         payload.ringSensitivity = nil
         payload.apply(to: prefs)
         #expect(prefs.ringSensitivity == .high)
-        #expect(PlaybackPreferences.RingSensitivity.allCases.map(\.secondsPerTurn) == [0, 60, 180, 360])
+        #expect(PlaybackPreferences.RingSensitivity.allCases.map(\.secondsPerTurn) == [0, 360, 720, 1080])
     }
 }
