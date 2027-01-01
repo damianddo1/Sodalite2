@@ -14,9 +14,16 @@ struct PlayerOverlayView: View {
     /// Literal player tint (the host's `.tint(...)` value) passed explicitly because the subtitle-search overlay needs a concrete `Color` for focused-row fills, not just the environment tint.
     let tintColor: Color
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    #if os(tvOS)
     @Environment(\.dependencies) private var dependencies
-    #endif
+
+    /// The iPhone draws its own screens, see `PhonePlayerChrome`.
+    private var isPhonePlayer: Bool {
+        #if os(iOS)
+        viewModel.usesPhonePlayer
+        #else
+        false
+        #endif
+    }
 
     var body: some View {
         ZStack {
@@ -81,7 +88,12 @@ struct PlayerOverlayView: View {
             #endif
 
             #if os(iOS)
-            if viewModel.isLoading, let fold {
+            if viewModel.isLoading, let layout = viewModel.phoneLayout {
+                FoldRegion(rect: CGRect(origin: .zero, size: layout.size)) {
+                    PhonePlayerWait(viewModel: viewModel, layout: layout)
+                }
+                .transition(.opacity)
+            } else if viewModel.isLoading, let fold {
                 FoldRegion(rect: fold.videoArea) {
                     ZStack {
                         viewModel.spinnerKeepsPicture ? Color.Theme.scrim : Color.black
@@ -91,7 +103,7 @@ struct PlayerOverlayView: View {
                 .transition(.opacity)
             }
             #endif
-            if viewModel.isLoading, fold == nil {
+            if viewModel.isLoading, fold == nil, !isPhonePlayer {
                 // Inner ZStack + whole-stack ignoresSafeArea so the spinner shares the backdrop's coord space; centering on Color.black's layout bounds (which respect safe-area) drifted the spinner top-half when an outgoing next-episode card shifted the parent's insets.
                 ZStack {
                     viewModel.spinnerKeepsPicture ? Color.Theme.scrim : Color.black
@@ -131,7 +143,15 @@ struct PlayerOverlayView: View {
                 .allowsHitTesting(false)
             }
 
-            if let error = viewModel.errorMessage {
+            #if os(iOS)
+            if viewModel.errorMessage != nil, let layout = viewModel.phoneLayout {
+                FoldRegion(rect: CGRect(origin: .zero, size: layout.size)) {
+                    PhonePlayerStopped(viewModel: viewModel, layout: layout, onDismiss: onDismiss)
+                }
+                .transition(.opacity)
+            }
+            #endif
+            if let error = viewModel.errorMessage, !isPhonePlayer {
                 ZStack {
                     Color.black
                     VStack(spacing: 20) {
@@ -201,8 +221,30 @@ struct PlayerOverlayView: View {
             #else
             if viewModel.usesPhonePlayer {
                 if let layout = viewModel.phoneLayout, viewModel.errorMessage == nil, !viewModel.isInputLocked {
-                    FoldRegion(rect: CGRect(origin: .zero, size: layout.size)) {
+                    let screen = CGRect(origin: .zero, size: layout.size)
+                    FoldRegion(rect: screen) {
                         PhonePlayerChrome(viewModel: viewModel, layout: layout, onDismiss: onDismiss)
+                    }
+                    FoldRegion(rect: screen) {
+                        PhonePlayerMenu(viewModel: viewModel, layout: layout, episodeImageURL: { episodeThumbnailURL(for: $0) })
+                    }
+                    if viewModel.isNextUpVisible, let next = viewModel.nextEpisode {
+                        FoldRegion(rect: screen) {
+                            PhoneNextUp(viewModel: viewModel, layout: layout,
+                                        lines: NextUpLines(item: next, spoilerPolicy: viewModel.spoilerPolicy),
+                                        place: next.seriesName == nil ? nil : EpisodeMetadataFormatter.seasonEpisode(
+                                            season: next.parentIndexNumber, episode: next.indexNumber),
+                                        label: nextEpisodeLabel(for: next),
+                                        pictures: nextUpPictures(next), logo: nextUpLogo(next))
+                        }
+                        .transition(.asymmetric(insertion: .opacity.animation(.easeOut(duration: 0.3).delay(0.2)),
+                                                removal: .opacity.animation(.easeOut(duration: 0.15))))
+                    }
+                    FoldRegion(rect: screen) {
+                        PlayerNoticeBanner(text: viewModel.transientNotice)
+                            .padding(.top, layout.isWide ? 74 : layout.picture(fills: false).minY + 14)
+                            .frame(maxHeight: .infinity, alignment: .top)
+                            .allowsHitTesting(false)
                     }
                 }
             } else if let fold {
@@ -390,7 +432,7 @@ struct PlayerOverlayView: View {
             fills: fills, controlsShown: viewModel.showControls && !viewModel.isDropdownOpen && !viewModel.isHoldingFast,
             fraction: viewModel.preferences.subtitleVerticalPosition.fractionFromBottom.map { CGFloat($0) },
             beside: viewModel.isDropdownOpen ? layout.menuClearance : 0)) {
-                SubtitleLayer(viewModel: viewModel, role: .textStackOnly)
+                SubtitleLayer(viewModel: viewModel, role: .textStackAtBottom)
         }
         .opacity(isHidden ? 0 : 1)
         .animation(.easeOut(duration: 0.25), value: viewModel.showControls)
@@ -523,6 +565,8 @@ struct PlayerOverlayView: View {
         if !Task.isCancelled { viewModel.nextUpArt = art }
     }
 
+    #endif
+
     /// The episode's own picture, or the show's where there is none or it would give something away.
     private func nextUpPictures(_ item: JellyfinItem) -> [URL] {
         guard let base = viewModel.playbackService.baseURL else { return [] }
@@ -548,6 +592,7 @@ struct PlayerOverlayView: View {
         return URL(string: "\(base)/Items/\(id)/Images/Logo?maxWidth=1240&maxHeight=380&quality=90\(tag)")
     }
 
+    #if os(tvOS)
     private func nextUp(_ item: JellyfinItem) -> some View {
         let counts = viewModel.preferences.autoplayNextEpisode && viewModel.preferences.autoplayCountdown
         return NextUpView(

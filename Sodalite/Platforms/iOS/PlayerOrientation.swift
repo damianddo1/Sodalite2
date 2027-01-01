@@ -19,6 +19,8 @@ enum PlayerOrientation {
     }
     /// The viewer turned Rotation Lock on during playback. On the open screen this, not the mask, holds it.
     static private(set) var isLockedByViewer = false
+    /// What the player's Rotation Lock shows: whether the film would stay as it is if the phone turned now.
+    static var holdsDirection: Bool { !isFollowing && !turnsFreely }
     static private var sessionMask: UIInterfaceOrientationMask?
     /// Films and shows open sideways, except on a folding phone that is open: there the player follows how
     /// it is held, and turns sideways when the phone is closed. Off once the viewer locks a direction.

@@ -74,6 +74,10 @@ struct SubtitleOverlayView: View {
         case pictureBound
         /// Only the shared bottom stack of plain text lines, centred in this view's frame.
         case textStackOnly
+        /// The same lines standing on the bottom of this view's frame, as `.all` places them (iPhone player).
+        case textStackAtBottom
+
+        var isTextStack: Bool { self == .textStackOnly || self == .textStackAtBottom }
     }
 
     /// Fixed bottom inset for text cues while controls are visible, above the 300 pt gradient band.
@@ -98,7 +102,7 @@ struct SubtitleOverlayView: View {
     var body: some View {
         // libass styling used ONLY without a secondary track; with one the primary
         // falls back to the plain-text overlay so both share one stack (issue #47).
-        if role == .textStackOnly {
+        if role.isTextStack {
             if assRenderer == nil || hasSecondaryTrack {
                 GeometryReader { geo in
                     textCues(in: geo.size, safeAreaInsets: EdgeInsets())
@@ -212,7 +216,7 @@ struct SubtitleOverlayView: View {
                     if !primaryRenderLines.isEmpty || !secondaryLines.isEmpty {
                         centredStack(primary: primaryRenderLines, secondary: secondaryLines, in: size)
                     }
-                } else if role == .all, !primaryRenderLines.isEmpty || !secondaryLines.isEmpty {
+                } else if role == .all || role == .textStackAtBottom, !primaryRenderLines.isEmpty || !secondaryLines.isEmpty {
                     stackedText(
                         primary: primaryRenderLines,
                         secondary: secondaryLines,
@@ -220,7 +224,7 @@ struct SubtitleOverlayView: View {
                         safeAreaInsets: safeAreaInsets
                     )
                 }
-                if role != .textStackOnly {
+                if !role.isTextStack {
                     ForEach(placedCues, id: \.id) { cue in
                         placedText(cue, in: size)
                     }

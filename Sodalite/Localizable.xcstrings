@@ -161079,6 +161079,17 @@
         }
       }
     },
+    "player.phone.connectionLost.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connection Lost"
+          }
+        }
+      }
+    },
     "player.phone.fill" : {
       "extractionState" : "manual",
       "localizations" : {

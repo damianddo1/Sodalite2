@@ -17,7 +17,7 @@ struct PhonePlayerChrome: View {
     private var isBrowsing: Bool { viewModel.isSeekBrowsing }
     /// Something else has the screen.
     private var isCleared: Bool {
-        viewModel.isHoldingFast || viewModel.isDropdownOpen || viewModel.isNextUpVisible
+        viewModel.isHoldingFast || viewModel.isDropdownOpen || viewModel.isNextUpVisible || viewModel.isLoading
     }
     private var isShown: Bool { viewModel.showControls && !isCleared }
     private var strength: Double { isCleared ? 0 : isShown || layout.isWide ? (isShown ? 1 : 0) : 0.42 }
@@ -36,7 +36,8 @@ struct PhonePlayerChrome: View {
                 .offset(x: layout.controls.minX, y: layout.controls.minY + (layout.isWide && strength == 0 && !reduceMotion ? 16 : 0))
                 .opacity(strength)
                 .allowsHitTesting(strength > 0)
-            topBar.modifier(Fades(isShown: isShown && !isBrowsing))
+            // While the film waits, closing it is all there is to do.
+            topBar.modifier(Fades(isShown: (isShown && !isBrowsing) || viewModel.isLoading))
             PhonePauseMark(viewModel: viewModel, layout: layout)
             PhoneSkipMark(viewModel: viewModel, layout: layout)
             PhoneSpeedMark(viewModel: viewModel, layout: layout)
@@ -67,25 +68,9 @@ struct PhonePlayerChrome: View {
             PhonePlayerButton(label: "player.phone.close", size: layout.topButton) {
                 DispatchQueue.main.async { onDismiss() }
             } icon: { Image(systemName: "xmark").font(.system(size: layout.topButton * 0.39, weight: .semibold)) }
-            if viewModel.isPiPAvailable, viewModel.preferences.playerControls.isVisible(.pip, in: .transport) {
-                PhonePlayerButton(label: "player.pip", size: layout.topButton) {
-                    DispatchQueue.main.async { viewModel.requestPictureInPicture() }
-                } icon: { Image(systemName: "pip.enter").font(.system(size: layout.topButton * 0.39, weight: .semibold)) }
-                    .disabled(!viewModel.isPiPPossible)
-                    .opacity(viewModel.isPiPPossible ? 1 : 0.45)
-            }
-            if layout.allowsFill, viewModel.preferences.playerControls.isVisible(.picture, in: .transport) {
-                let fills = viewModel.pictureMode == .fill
-                PhonePlayerButton(label: fills ? "player.phone.fit" : "player.phone.fill", size: layout.topButton) {
-                    viewModel.selectPictureMode(fills ? .original : .fill)
-                    viewModel.showControlsTemporarily()
-                } icon: {
-                    Image(systemName: fills ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
-                        .font(.system(size: layout.topButton * 0.36, weight: .semibold))
-                }
-            }
+            if !viewModel.isLoading { pictureButtons }
             Spacer(minLength: 0)
-            if viewModel.preferences.playerControls.isVisible(.airPlay, in: .topBar) {
+            if !viewModel.isLoading, viewModel.preferences.playerControls.isVisible(.airPlay, in: .topBar) {
                 AirPlayRouteButton(tint: .white)
                     .frame(width: layout.topButton, height: layout.topButton)
                     .background { PhonePlayerGlass(shape: Circle()) }
@@ -96,6 +81,27 @@ struct PhonePlayerChrome: View {
         .padding(.trailing, layout.topTrailing)
         .padding(.top, layout.top)
         .frame(width: layout.size.width)
+    }
+
+    @ViewBuilder
+    private var pictureButtons: some View {
+        if viewModel.isPiPAvailable, viewModel.preferences.playerControls.isVisible(.pip, in: .transport) {
+            PhonePlayerButton(label: "player.pip", size: layout.topButton) {
+                DispatchQueue.main.async { viewModel.requestPictureInPicture() }
+            } icon: { Image(systemName: "pip.enter").font(.system(size: layout.topButton * 0.39, weight: .semibold)) }
+                .disabled(!viewModel.isPiPPossible)
+                .opacity(viewModel.isPiPPossible ? 1 : 0.45)
+        }
+        if layout.allowsFill, viewModel.preferences.playerControls.isVisible(.picture, in: .transport) {
+            let fills = viewModel.pictureMode == .fill
+            PhonePlayerButton(label: fills ? "player.phone.fit" : "player.phone.fill", size: layout.topButton) {
+                viewModel.selectPictureMode(fills ? .original : .fill)
+                viewModel.showControlsTemporarily()
+            } icon: {
+                Image(systemName: fills ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
+                    .font(.system(size: layout.topButton * 0.36, weight: .semibold))
+            }
+        }
     }
 
     // MARK: - Title, bar, times and buttons
@@ -262,8 +268,9 @@ private struct PhonePauseMark: View {
         .padding(.leading, layout.topLeading + 4)
         .padding(.top, layout.isWide || layout.mode == .folded ? layout.top + 6 : layout.picture(fills: false).minY + 14)
         .allowsHitTesting(false)
-        .accessibilityHidden(!isShown)
+        .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text("downloads.state.paused"))
+        .accessibilityHidden(!isShown)
     }
 }
 
