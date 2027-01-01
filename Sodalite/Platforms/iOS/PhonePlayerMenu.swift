@@ -72,6 +72,7 @@ struct PhonePlayerMenu: View {
         // Upright it stays under the picture, whose subtitles are read while they are being chosen.
         let most = layout.isWide ? area.height : layout.menu(isTall: true).height
         guard needed > most else { return needed }
+        if menu.page == .more(.info) { return most }
         // A list that goes on ends in half a row, or nothing would say that there is more.
         let hidden = ((needed - most) / Self.rowHeight - 0.45).rounded(.up) + 0.45
         return needed - hidden * Self.rowHeight
