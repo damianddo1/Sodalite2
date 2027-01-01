@@ -159,11 +159,12 @@ struct TraktProfileBindingTests {
                      cursors: TraktSyncCursors(lastSyncAt: Date()))
     }
 
-    private func makeService(store: MemoryStore, library: Library = Library()) -> TraktService {
+    private func makeService(store: MemoryStore, library: Library = Library(),
+                             clientID: String? = "test") -> TraktService {
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [TraktStubProtocol.self]
         let http = HTTPClient(session: URLSession(configuration: config))
-        return TraktService(clientID: "test", store: store, libraryService: library, itemService: Items(),
+        return TraktService(clientID: clientID, store: store, libraryService: library, itemService: Items(),
                             makeClient: { TraktClient(clientID: $0, http: http) })
     }
 
@@ -255,6 +256,36 @@ struct TraktProfileBindingTests {
         #expect(store.sessions[profileB]?.username == "B")
         #expect(service.session?.username == "B")
         #expect(service.isConnected)
+    }
+
+    /// A build without a Trakt app shows nothing of Trakt, also to someone who had connected it, and
+    /// leaves that connection and its settings saved.
+    @Test func withoutATraktAppASavedConnectionStaysHiddenAndSaved() async throws {
+        Wire.shared.reset(hold: [])
+        let profile = ProfileKey(serverID: "srv-\(UUID().uuidString)", userID: "u")
+        defer { TraktCacheStore.removeAll(profile) }
+        var options = TraktOptions()
+        options.syncRatings = false
+        let saved = session("A", expiresIn: 60, options: options)
+        let store = MemoryStore()
+        store.sessions[profile] = saved
+        let lists = TraktListsSnapshot(watchlist: [
+            TraktListItem(kind: .movie, ids: TraktIDs(tmdb: 1), title: "Saved", year: nil, posterURL: nil)
+        ])
+        TraktCacheStore.save(lists, name: TraktCacheStore.lists, profile: profile)
+        let service = makeService(store: store, clientID: nil)
+
+        service.activate(profile: profile)
+        service.sync(force: true)
+        service.playedChanged(for: try item("Movie"), played: true)
+        service.activate(profile: nil)
+        service.activate(profile: profile)
+
+        #expect(!service.isAvailable && !service.isConnected && !service.isSyncing)
+        #expect(service.lists.watchlist.isEmpty)
+        #expect(store.sessions[profile] == saved)
+        #expect(TraktCacheStore.load(TraktListsSnapshot.self, name: TraktCacheStore.lists, profile: profile)?
+            .watchlist.count == 1)
     }
 
     // MARK: - CAT-202 and review R-CATALOG-1, R-CATALOG-2

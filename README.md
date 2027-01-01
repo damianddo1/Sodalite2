@@ -48,9 +48,8 @@ Nexus can also show recommendation rows, Help Me Pick, a Watchlist, and Letterbo
 - Several servers and profiles, and parental controls with a PIN
 - Live TV, recordings and music
 - Offline downloads on iPhone and iPad
-- Trakt
 
-[Sodalite's README](https://github.com/superuser404notfound/Sodalite#readme) describes these in detail. Some things differ here: iCloud Sync is turned off in Nexus, and some newer texts are only in English.
+[Sodalite's README](https://github.com/superuser404notfound/Sodalite#readme) describes these in detail. Some things differ here: iCloud Sync and Trakt are turned off in Nexus, and some newer texts are only in English.
 
 ## What you need
 
@@ -103,7 +102,7 @@ Good to know:
 
 ## Privacy
 
-Nexus has no ads, analytics or tracking. It talks to the servers you enter. It can also contact TMDB for artwork, YouTube for trailers on iPhone, iPad and Mac, and Trakt if you connect it.
+Nexus has no ads, analytics or tracking. It talks to the servers you enter. It can also contact TMDB for artwork and YouTube for trailers on iPhone, iPad and Mac.
 
 ## Credits
 

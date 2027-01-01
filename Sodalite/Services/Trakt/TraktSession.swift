@@ -1,7 +1,7 @@
 import Foundation
 
 nonisolated enum TraktConfig {
-    /// From the `TRAKT_CLIENT_ID` build setting through Info.plist. Public by design: Trakt's device
+    /// From the `NEXUS_TRAKT_CLIENT_ID` build setting through Info.plist. Public by design: Trakt's device
     /// flow takes no client secret, and every request carries the id in a header anyway. Empty
     /// means this build has no Trakt app, and the feature stays hidden.
     static var clientID: String? {
