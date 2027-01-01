@@ -43,6 +43,7 @@ struct WhatsNewRuleTests {
     @Test("the privacy policy is a web page, with words for its tile")
     func privacy() {
         #expect(PrivacyPolicy.url.scheme == "https" && PrivacyPolicy.url.lastPathComponent == "PRIVACY.md")
+        #expect(PrivacyPolicy.url.pathComponents.contains("Nexus-for-Jellyfin"))
         #expect(String(localized: "settings.privacy.title") == "Privacy Policy")
     }
 

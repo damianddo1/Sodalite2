@@ -450,7 +450,7 @@ struct SettingsAboutPage: View {
 
 /// Apple asks for a way to the policy inside the app (rule 5.1.1).
 enum PrivacyPolicy {
-    static let url = URL(string: "https://github.com/damianddo1/Sodalite2/blob/main/PRIVACY.md")!
+    static let url = URL(string: "https://github.com/damianddo1/Nexus-for-Jellyfin/blob/main/PRIVACY.md")!
 }
 
 #if os(tvOS)
