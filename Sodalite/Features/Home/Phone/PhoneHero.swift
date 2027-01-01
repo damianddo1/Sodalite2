@@ -252,6 +252,7 @@ struct PhoneButtonStyle: ButtonStyle {
             .foregroundStyle(look == .white ? Color(red: 0.043, green: 0.043, blue: 0.059) : .white)
             .background { if look == .white { Capsule().fill(.white.opacity(0.93)) } }
             .modifier(PhoneGlassBackground(isOn: look != .white))
+            .padPointer()
             .scaleEffect(configuration.isPressed ? 0.96 : 1)
             .animation(.spring(duration: 0.3, bounce: 0.2), value: configuration.isPressed)
             .padding(.vertical, max(0, (PhoneMetrics.touch - grown) / 2))

@@ -217,6 +217,9 @@ struct SodaliteApp: App {
                 .navigationTitle(Text(verbatim: ""))
                 #endif
         }
+        #if os(iOS)
+        .commands { if PhoneLayout.isPad { PadCommands(appState: appState) } }
+        #endif
         #if os(macOS)
         // Wide enough for the sidebar plus a poster grid that is not one column, which is the shape
         // every library screen was laid out for.

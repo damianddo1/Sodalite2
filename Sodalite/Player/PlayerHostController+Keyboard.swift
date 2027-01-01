@@ -44,6 +44,7 @@ extension PlayerHostController {
     // MARK: - Edges
 
     private func handleKeyboardKeyDown(_ press: UIPress) -> Bool {
+        if swallowsVerticalArrow(press) { return true }
         guard let key = keyboardTransportKey(for: press) else { return false }
         guard keyboardOwnsTransport else {
             LogTap.shared.note("[Keyboard] \(key) ignored, an overlay owns the input")
@@ -54,6 +55,7 @@ extension PlayerHostController {
     }
 
     private func handleKeyboardKeyUp(_ press: UIPress) -> Bool {
+        if swallowsVerticalArrow(press) { return true }
         guard let key = keyboardTransportKey(for: press) else { return false }
         keyboardHoldTask?.cancel()
         keyboardHoldTask = nil
@@ -66,6 +68,12 @@ extension PlayerHostController {
         guard keyboardTransportKey(for: press) != nil else { return false }
         endKeyboardTransport()
         return true
+    }
+
+    /// Up and down do nothing in the touch player, and would reach Apple's own controls otherwise.
+    private func swallowsVerticalArrow(_ press: UIPress) -> Bool {
+        guard viewModel.usesPhonePlayer, keyboardSwallowsPress, let code = press.key?.keyCode else { return false }
+        return code == .keyboardUpArrow || code == .keyboardDownArrow
     }
 
     /// Modifier combinations belong to the system and to menu shortcuts, so only the bare key counts.
@@ -93,6 +101,43 @@ extension PlayerHostController {
     /// the player blind while the user is reading a menu. The subtitle search keeps its keys.
     private var keyboardSwallowsPress: Bool {
         !viewModel.subtitleSearchVisible
+    }
+
+    // MARK: - Named keys
+
+    /// The keys that do one thing each. They have names, so the list iPadOS shows while Command is held has them too.
+    override var keyCommands: [UIKeyCommand]? {
+        guard viewModel.usesPhonePlayer, PhoneLayout.isPad, keyboardSwallowsPress else { return super.keyCommands }
+        let commands = [
+            UIKeyCommand(title: String(localized: "player.key.fill"), action: #selector(keyFill), input: "f"),
+            UIKeyCommand(title: String(localized: "player.key.mute"), action: #selector(keyMute), input: "m"),
+            UIKeyCommand(title: String(localized: "common.back"), action: #selector(keyEscape), input: UIKeyCommand.inputEscape),
+        ]
+        for command in commands {
+            command.wantsPriorityOverSystemBehavior = true
+            command.repeatBehavior = .nonRepeatable
+        }
+        // Before Apple's own, whose Escape would close the film from inside a menu.
+        let inputs = commands.map(\.input)
+        return commands + (super.keyCommands ?? []).filter { !inputs.contains($0.input) || !$0.modifierFlags.isEmpty }
+    }
+
+    @objc private func keyFill() {
+        guard keyboardOwnsTransport, viewModel.phoneLayout?.allowsFill == true else { return }
+        viewModel.selectPictureMode(viewModel.pictureMode == .fill ? .original : .fill)
+    }
+
+    @objc private func keyMute() {
+        guard viewModel.errorMessage == nil else { return }
+        viewModel.toggleMute()
+    }
+
+    /// One step back: out of a menu or a prompt first, then out of the film.
+    @objc private func keyEscape() {
+        if viewModel.isSubtitleDeletePromptVisible { return }
+        if viewModel.isDropdownOpen { return viewModel.leaveMenu() }
+        if viewModel.showStatsOverlay { viewModel.showStatsOverlay = false; return }
+        dismissPlayer()
     }
 
     // MARK: - Actions

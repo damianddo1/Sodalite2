@@ -431,6 +431,16 @@ struct TabRootView: View {
                 #endif
             }
         }
+        #if os(iOS)
+        .onChange(of: tabsOnScreen, initial: true) { _, tabs in
+            if PhoneLayout.isPad, appState.barTabs != tabs { appState.barTabs = tabs }
+        }
+        .onChange(of: appState.requestedBarTab) { _, tab in
+            guard let tab else { return }
+            appState.requestedBarTab = nil
+            if tabsOnScreen.contains(tab) { tabSelection.wrappedValue = tab }
+        }
+        #endif
         .onChange(of: shellLayout) { old, new in
             let armed = switchOrigin
             let result = ProfileShellLayout.resolveSwitch(previous: old, current: new, armedOrigin: armed)

@@ -479,6 +479,7 @@ struct PhoneMainButtonStyle: ButtonStyle {
                 face.foregroundStyle(.white).appGlass(in: Capsule())
             }
         }
+        .padPointer()
         .scaleEffect(configuration.isPressed ? 0.97 : 1)
         .animation(.spring(duration: 0.3, bounce: 0.2), value: configuration.isPressed)
         .padding(.vertical, max(0, (PhoneMetrics.touch - grown) / 2))
