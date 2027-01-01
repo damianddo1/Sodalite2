@@ -37,10 +37,9 @@ settings:
     CLANG_CXX_LANGUAGE_STANDARD: "gnu++20"
     GCC_C_LANGUAGE_STANDARD: gnu17
     ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS: YES
-    # The client id of Nexus's own Trakt app (app.trakt.tv/settings/apps), written into Info.plist as
-    # TraktClientID. Empty hides Trakt and keeps every saved sign-in and setting. Put the id here to
-    # bring Trakt back. Public: Trakt's device sign-in needs no client secret.
-    NEXUS_TRAKT_CLIENT_ID: ""
+    # The Trakt app's client id (app.trakt.tv/settings/apps), written into Info.plist as
+    # TraktClientID. Public: Trakt's device sign-in needs no client secret. Empty hides Trakt.
+    TRAKT_CLIENT_ID: "T-4DBQSnS0rRZ_tYWWqdzc6CCzRyTxgw-1alVwJoIqw"
   configs:
     Release:
       VALIDATE_PRODUCT: YES
