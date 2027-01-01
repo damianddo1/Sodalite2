@@ -448,7 +448,7 @@ final class DependencyContainer {
     /// Background music belongs to the session it started in. Every path that changes who is signed
     /// in stops it first, synchronously, so no later hop can see the new identity (audit LTM-201).
     func stopSessionScopedMusic() {
-        #if os(iOS)
+        #if !os(macOS)
         // So does a video still playing in a window.
         PiPSessionCoordinator.shared.endActiveSession()
         #endif

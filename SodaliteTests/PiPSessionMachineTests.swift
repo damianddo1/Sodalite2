@@ -1,3 +1,5 @@
+import AetherEngine
+import Foundation
 import Testing
 @testable import Sodalite
 
@@ -142,5 +144,60 @@ struct PiPRemoteCommandTests {
         #expect(!PiPRemoteCommand.positionJumped(published: 10, rate: 0, secondsSince: 60, now: 10))
         #expect(PiPRemoteCommand.positionJumped(published: 10, rate: 1, secondsSince: 5, now: 25))
         #expect(PiPRemoteCommand.positionJumped(published: 40, rate: 1, secondsSince: 5, now: 35))
+    }
+}
+
+/// A video in the small window belongs to the profile that opened it. It must not play on for the next one,
+/// who may not even be allowed to open it.
+@Suite("Small window and a profile switch", .serialized)
+@MainActor
+struct PiPProfileSwitchTests {
+    private let server = JellyfinServer(
+        id: "srv-pip", name: "Home", internalURL: URL(string: "http://10.0.0.3:8096"), externalURL: nil)
+
+    private func container() throws -> DependencyContainer {
+        let container = DependencyContainer(keychainService: InMemoryKeychain(), httpClient: ProfileSwitchBoundaryTests.HookedHTTPClient())
+        let parent = try JSONDecoder().decode(
+            JellyfinUser.self, from: Data(#"{"Id":"user-a","Name":"Parent","ServerId":"srv-pip"}"#.utf8))
+        try container.saveSession(server: server, user: parent, token: "token-a", password: nil)
+        return container
+    }
+
+    private func openWindow() throws -> (PlayerHostController, PlayerViewModel) {
+        let item = try JSONDecoder().decode(JellyfinItem.self, from: Data(#"{"Id":"m1","Name":"Film","Type":"Movie"}"#.utf8))
+        let vm = PlayerViewModel(
+            item: item, startFromBeginning: true, playbackService: RecordingPlaybackService(), userID: "user-a",
+            preferences: PlaybackPreferences(store: UserDefaults(suiteName: "test.pipswitch.\(UUID())")!),
+            engine: try AetherEngine(), sharedOutputRole: .primary)
+        let host = PlayerHostController(viewModel: vm, theme: .default, mode: .standalone, onDismiss: {})
+        PiPSessionCoordinator.shared.beginSession(player: host, viewModel: vm)
+        return (host, vm)
+    }
+
+    @Test("switching to another profile closes the window")
+    func switchCloses() throws {
+        let container = try container()
+        let window = try openWindow()
+        #expect(PiPSessionCoordinator.shared.hasActiveSession)
+
+        try container.switchToUser(
+            RememberedUser(id: "user-b", serverID: server.id, name: "Kid", imageTag: nil, token: "token-b"), server: server)
+
+        #expect(!PiPSessionCoordinator.shared.hasActiveSession)
+        withExtendedLifetime(window) {}
+    }
+
+    @Test("signing out closes it as well, and the same profile again leaves it alone")
+    func sameProfileKeeps() throws {
+        let container = try container()
+        let window = try openWindow()
+
+        try container.switchToUser(
+            RememberedUser(id: "user-a", serverID: server.id, name: "Parent", imageTag: nil, token: "token-a"), server: server)
+        #expect(PiPSessionCoordinator.shared.hasActiveSession)
+
+        try container.clearSession()
+        #expect(!PiPSessionCoordinator.shared.hasActiveSession)
+        withExtendedLifetime(window) {}
     }
 }
