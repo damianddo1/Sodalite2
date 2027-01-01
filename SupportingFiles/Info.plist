@@ -33,16 +33,14 @@
 	<!-- Shared by both app targets; this file wins over any INFOPLIST_KEY_UIBackgroundModes.
 	     audio: tvOS otherwise kills the audio session on backgrounding and pauses playback
 	     the moment the user leaves the app, even with a live PiP window.
-	     remote-notification: CKSyncEngine receives remote changes through silent CloudKit
-	     pushes; without this mode they are never delivered and cloud sync only ever fetches
-	     when the app foregrounds.
+	     Not remote-notification: only the silent CloudKit pushes of cloud sync need it, and that is
+	     off (CloudSyncService.isEntitledForCloudKit). It has to come back together with sync.
 	     processing: Sodalite#81, the continued-processing task that shows download progress
 	     in the Dynamic Island (iOS). -->
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>audio</string>
 		<string>fetch</string>
-		<string>remote-notification</string>
 		<string>processing</string>
 	</array>
 	<key>BGTaskSchedulerPermittedIdentifiers</key>
