@@ -47,6 +47,8 @@ struct PhoneSettingsPage: View {
                     PhoneSettingsBeside(path: path)
                         .frame(maxWidth: .infinity)
                         .padding(.leading, 6)
+                        // Its own margin is 12; on an iPad it ends as far from the edge as the list begins.
+                        .padding(.trailing, PhoneLayout.isPad ? space.metrics.margin - 12 : 0)
                 }
             }
             .onChange(of: isSplit, initial: true) { _, split in path.isSplit = split }
