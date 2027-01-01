@@ -20,20 +20,20 @@ extension PhoneIcon {
         let isOn = watchlist.contains(title, for: identity)
         return PhoneIcon(
             id: "watchlist", symbol: isOn ? "bookmark.fill" : "bookmark",
-            label: isOn ? "watchlist.remove" : "watchlist.add", isOn: isOn
+            label: "watchlist.title", isOn: isOn
         ) { watchlist.toggle(title, for: identity) }
     }
 
     static func favorite(_ isOn: Bool, _ action: @escaping () -> Void) -> PhoneIcon {
         PhoneIcon(
             id: "favorite", symbol: isOn ? "heart.fill" : "heart",
-            label: isOn ? "detail.unfavorite" : "detail.favorite", isOn: isOn, action: action)
+            label: "detail.favorite", isOn: isOn, action: action)
     }
 
     static func watched(_ isOn: Bool, _ action: @escaping () -> Void) -> PhoneIcon {
         PhoneIcon(
             id: "watched", symbol: isOn ? "checkmark.circle.fill" : "checkmark.circle",
-            label: isOn ? "detail.markUnwatched" : "detail.markWatched", isOn: isOn, action: action)
+            label: "detail.markWatched", isOn: isOn, action: action)
     }
 
     static func tracks(_ action: @escaping () -> Void) -> PhoneIcon {

@@ -553,6 +553,7 @@ final class DetailViewModel {
         if let seriesID, item.type == .series, seriesID != item.id {
             return await beforeRefresh()
         }
+        if let itemID { PhoneMarks.shared.played(itemID) }
         func patch() {
             if let itemID, let ticks { applyPlaybackPosition(itemID: itemID, ticks: ticks) }
             patchView()
@@ -748,6 +749,7 @@ final class DetailViewModel {
             do {
                 try await itemService.setFavorite(userID: userID, itemID: item.id, isFavorite: target)
                 confirmed = target
+                PhoneMarks.shared.correct(item) { $0.isFavorite = target }
                 NotificationCenter.default.post(name: .homeFavoritesDidChange, object: nil)
             } catch {
                 queuedFavorite = nil
@@ -823,6 +825,11 @@ final class DetailViewModel {
         return Self.marked(candidate, played: override)
     }
 
+    /// A title of this page with what was marked on it here, for a card or a row.
+    func shown(_ candidate: JellyfinItem) -> JellyfinItem {
+        candidate.marked(.init(isPlayed: playedOverrides[candidate.id], isFavorite: favoriteOverrides[candidate.id]))
+    }
+
     /// The item as the server holds it after a mark: played flag set, resume position gone.
     private static func marked(_ candidate: JellyfinItem, played: Bool) -> JellyfinItem {
         var copy = candidate
@@ -847,6 +854,7 @@ final class DetailViewModel {
         do {
             try await itemService.setFavorite(
                 userID: userID, itemID: episode.id, isFavorite: isFavorite)
+            PhoneMarks.shared.correct(episode) { $0.isFavorite = isFavorite }
             NotificationCenter.default.post(name: .homeFavoritesDidChange, object: nil)
         } catch {
             favoriteOverrides[episode.id] = oldValue
@@ -892,6 +900,7 @@ final class DetailViewModel {
                 confirmed = target
                 confirmedOverride = target
                 trakt?.playedChanged(for: item, played: target)
+                PhoneMarks.shared.correct(item) { $0.isPlayed = target }
                 NotificationCenter.default.post(name: .homePlayedDidChange, object: nil)
                 // Marking watched drops the item out of Resume and advances Next Up, so both
                 // shelf sections are stale.
@@ -917,6 +926,7 @@ final class DetailViewModel {
         do {
             try await itemService.setPlayed(userID: userID, itemID: episode.id, isPlayed: isPlayed)
             trakt?.playedChanged(for: episode, played: isPlayed)
+            PhoneMarks.shared.correct(episode) { $0.isPlayed = isPlayed }
             NotificationCenter.default.post(name: .homePlayedDidChange, object: nil)
             // Marking watched drops the item out of Resume and advances Next Up, so both
             // shelf sections are stale.

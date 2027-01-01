@@ -55,6 +55,7 @@ struct PhonePressStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .contentShape(Rectangle())
+            .padPointer(RoundedRectangle(cornerRadius: 12), lifts: !reduceMotion)
             .scaleEffect(configuration.isPressed && !reduceMotion ? 0.97 : 1)
             .opacity(configuration.isPressed && reduceMotion ? 0.8 : 1)
             .animation(.spring(duration: 0.3, bounce: 0.2), value: configuration.isPressed)

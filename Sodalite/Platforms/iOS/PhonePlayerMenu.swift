@@ -313,7 +313,7 @@ struct PhonePlayerMenu: View {
 
     private var locks: [Lock] {
         let controls = viewModel.preferences.playerControls
-        return (controls.isVisible(.rotationLock, in: .topBar) ? [.rotation] : [])
+        return (controls.isVisible(.rotationLock, in: .topBar) && !PhoneLayout.isPad ? [.rotation] : [])
             + (controls.isVisible(.childLock, in: .topBar) ? [.touch] : [])
     }
 
@@ -364,6 +364,7 @@ private struct PhonePlayerRowPress: ButtonStyle {
         configuration.label.background {
             RoundedRectangle(cornerRadius: 17, style: .continuous).fill(.white.opacity(configuration.isPressed ? 0.12 : 0))
         }
+        .padPointer(RoundedRectangle(cornerRadius: 17, style: .continuous))
     }
 }
 

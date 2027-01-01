@@ -57,6 +57,10 @@ struct ProfileAvatar: View {
             Text(name.profileInitials)
                 .font(font)
                 .foregroundStyle(textStyle)
+                #if os(iOS)
+                // The name stands beside it, or on the button it is in.
+                .accessibilityHidden(true)
+                #endif
         }
     }
 }

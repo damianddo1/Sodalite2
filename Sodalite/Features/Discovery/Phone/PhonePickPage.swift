@@ -50,7 +50,13 @@ struct PhonePickPage: View {
                 kinds(metrics)
                 if !tiles.isEmpty {
                     moodTitle(metrics)
-                    moodRows(tiles, space, metrics)
+                    if space.metrics.isPad {
+                        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 3), spacing: 12) {
+                            ForEach(tiles) { mood($0, metrics, width: nil) }
+                        }
+                    } else {
+                        moodRows(tiles, space, metrics)
+                    }
                 }
                 times(metrics)
                 show(metrics)
@@ -265,8 +271,11 @@ struct PhonePickMetrics: Equatable {
         above = isSmall ? 17 : 24
         top = shape == .openTall ? 58 : metrics.pushed
         // Held upright and open, the page begins beside the Back button.
-        leading = shape == .openTall ? 84 : space.metrics.margin
-        trailing = shape == .openTall ? 84 : space.metrics.margin + space.rail
+        // On an iPad it is a column in the middle.
+        let column: CGFloat? = switch shape { case .padTall: 720; case .padWide: 840; default: nil }
+        let side = column.map { max(space.metrics.margin, ((space.size.width - $0) / 2).rounded()) }
+        leading = side ?? (shape == .openTall ? 84 : space.metrics.margin)
+        trailing = side ?? (shape == .openTall ? 84 : space.metrics.margin + space.rail)
     }
 }
 

@@ -18,6 +18,7 @@ nonisolated struct PhoneBrowseMetrics: Equatable, Sendable {
         case .short: (choice, option) = (max(window, 20), CGSize(width: 64, height: 33))
         // Beside the clock, which is on the right.
         case .openTall: (choice, option) = (46, CGSize(width: 76, height: 40))
+        case .padTall, .padWide: (choice, option) = (PhoneMetrics.padTop(insets, window: window) + 8, CGSize(width: 92, height: 40))
         case .openWide: (choice, option) = (max(window, 22), CGSize(width: 76, height: 40))
         }
         isSmall = shape == .short
@@ -26,6 +27,7 @@ nonisolated struct PhoneBrowseMetrics: Equatable, Sendable {
         pushed = switch shape {
         case .tall: choice + 54
         case .openTall: 88
+        case .padTall, .padWide: PhoneMetrics.padTop(insets, window: window) + 12
         case .short, .openWide: PhoneMetrics.keepsClockAside(insets) ? choice + 4 : max(insets.top, 20) + 4
         }
     }

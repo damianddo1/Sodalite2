@@ -284,7 +284,7 @@ struct TraktSettingsView: View {
 
     #if os(tvOS)
     /// Same recipe as the log export panel: M correction, nearest-neighbour scaling, white quiet zone.
-    private static func qrImage(for text: String) -> PlatformImage? {
+    static func qrImage(for text: String) -> PlatformImage? {
         let filter = CIFilter.qrCodeGenerator()
         filter.message = Data(text.utf8)
         filter.correctionLevel = "M"

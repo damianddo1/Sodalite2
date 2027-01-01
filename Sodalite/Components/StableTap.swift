@@ -76,7 +76,16 @@ struct StableTapModifier: ViewModifier {
         // drift and is meaningless on touch (and would never fire: isFocused stays false
         // without a focus engine, so focusAcquiredAt is always nil). A long press belongs to
         // the row's context menu here too, and `.onTapGesture` already declines it.
-        return tracked.onTapGesture { action() }
+        let tappable = tracked.onTapGesture { action() }
+        #if os(iOS)
+        // A row drawn by hand says nothing about being a button, and VoiceOver read its parts one by one.
+        // Buttons inside it stay within reach as its actions.
+        return tappable
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isButton)
+        #else
+        return tappable
+        #endif
         #endif
     }
 

@@ -242,7 +242,7 @@ enum MediaMarks {
 
     private static func send(
         _ item: JellyfinItem, _ dependencies: DependencyContainer, _ changed: Notification.Name,
-        shows: (inout PhoneMarks.Mark) -> Void,
+        shows: @escaping (inout PhoneMarks.Mark) -> Void,
         _ call: @escaping (JellyfinItemServiceProtocol, _ userID: String) async throws -> Void
     ) {
         let session = dependencies.sessionRegistry.session(for: item)

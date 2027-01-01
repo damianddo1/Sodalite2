@@ -109,10 +109,10 @@ extension NexusLoader.Style {
     func phoneMetrics(_ shape: PhoneMetrics.Shape) -> Metrics {
         switch self {
         case .splash:
-            let side: CGFloat = switch shape { case .short: 128; case .tall: 150; case .openTall: 180; case .openWide: 190 }
+            let side: CGFloat = switch shape { case .short: 128; case .tall: 150; case .openTall: 180; case .openWide, .padTall, .padWide: 190 }
             return Metrics(side: side, ground: .dark, delay: 0)
         case .page: return Metrics(side: 118, ground: .dark, delay: 0.3)
-        case .player: return Metrics(side: shape == .openWide ? 140 : 110, ground: .dark, delay: 0.3)
+        case .player: return Metrics(side: shape == .openWide || shape == .padTall || shape == .padWide ? 140 : 110, ground: .dark, delay: 0.3)
         case .section: return Metrics(side: 78, ground: .dark, delay: 0.3)
         case .inline: return Metrics(side: 24, ground: .dark, delay: 0.3)
         case .button(let ground): return Metrics(side: 24, ground: ground, delay: 0)

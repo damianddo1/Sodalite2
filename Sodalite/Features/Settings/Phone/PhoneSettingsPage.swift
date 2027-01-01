@@ -28,21 +28,27 @@ struct PhoneSettingsOpening: ViewModifier {
 struct PhoneSettingsPage: View {
     @State private var path = PhoneSettingsPath()
 
-    /// The list, and the gap before the page beside it.
-    private static let listWidth: CGFloat = 446
+    /// The list, and the gap before the page beside it. An iPad held upright has less room for both.
+    private static func listWidth(_ space: PhonePageSpace) -> CGFloat {
+        space.metrics.isPad ? min(446, max(330, (space.size.width * 0.42).rounded())) : 446
+    }
 
     var body: some View {
         GeometryReader { geometry in
             let space = PhonePageSpace(geometry)
-            let isSplit = space.metrics.shape == .openWide
+            let isSplit = space.metrics.splitsSettings
             HStack(spacing: 0) {
-                PhoneSettingsList()
+                PhoneSettingsList(isNarrow: space.metrics.shape == .padTall)
                     .modifier(PhoneSettingsScroll())
-                    .frame(width: isSplit ? Self.listWidth + space.metrics.margin : nil)
+                    .frame(width: isSplit ? Self.listWidth(space) + space.metrics.margin : nil)
+                    // The list keeps the page's margin at both sides, which an iPad held upright has no room for.
+                    .padding(.trailing, space.metrics.shape == .padTall ? -22 : 0)
                 if isSplit {
                     PhoneSettingsBeside(path: path)
                         .frame(maxWidth: .infinity)
                         .padding(.leading, 6)
+                        // Its own margin is 12; on an iPad it ends as far from the edge as the list begins.
+                        .padding(.trailing, PhoneLayout.isPad ? space.metrics.margin - 12 : 0)
                 }
             }
             .onChange(of: isSplit, initial: true) { _, split in path.isSplit = split }
@@ -126,7 +132,7 @@ struct PhoneSettingsFrame: ViewModifier {
             } action: {
                 metrics = $0
                 // The list is not measured while a page covers it, so the page in front tells it of an unfolding.
-                path?.isSplit = $0.shape == .openWide
+                path?.isSplit = $0.splitsSettings
             }
             .themedNavigationDestination()
     }
@@ -141,6 +147,11 @@ private struct PhoneSettingsScroll: ViewModifier {
 // MARK: - The list
 
 private struct PhoneSettingsList: View {
+    /// Too narrow for the name beside the button, as on an iPad held upright.
+    var isNarrow = false
+    @Environment(\.dynamicTypeSize) private var textSize
+    /// Large text leaves the name no room beside the button either.
+    private var standsBelow: Bool { isNarrow || textSize >= .xxLarge }
     @Environment(\.appState) private var appState
     @Environment(\.dependencies) private var dependencies
     @Environment(\.phonePlaces) private var phonePlaces
@@ -201,6 +212,21 @@ private struct PhoneSettingsList: View {
 
     private var chevron: some View { PhoneSettingsChevron() }
 
+    private var switchProfile: some View {
+        Button { appState.requestProfilePicker = true } label: {
+            Text("settings.card.switchProfile")
+                .phoneText(.facts)
+                .lineLimit(1)
+                .padding(.horizontal, 15)
+                .frame(minHeight: 38)
+                .background(.white.opacity(0.14), in: Capsule())
+                .frame(minHeight: PhoneMetrics.touch)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .fixedSize()
+    }
+
     private var profile: some View {
         HStack(spacing: 14) {
             ProfileAvatar(
@@ -219,20 +245,11 @@ private struct PhoneSettingsList: View {
             }
             .lineLimit(1)
             .frame(maxWidth: .infinity, alignment: .leading)
-            Button { appState.requestProfilePicker = true } label: {
-                Text("settings.card.switchProfile")
-                    .phoneText(.facts)
-                    .lineLimit(1)
-                    .padding(.horizontal, 15)
-                    .frame(minHeight: 38)
-                    .background(.white.opacity(0.14), in: Capsule())
-                    .frame(minHeight: PhoneMetrics.touch)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .fixedSize()
+            if !standsBelow { switchProfile }
         }
         .padding(15)
+        .padding(.bottom, standsBelow ? PhoneMetrics.touch + 4 : 0)
+        .overlay(alignment: .bottomLeading) { if standsBelow { switchProfile.padding(.leading, 83).padding(.bottom, 11) } }
         .background { PhoneSettingsGlass(radius: 26) }
     }
 }

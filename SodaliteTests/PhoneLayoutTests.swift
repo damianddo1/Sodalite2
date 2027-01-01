@@ -139,15 +139,146 @@ struct PhoneMarksTests {
         #expect(marks.mark(of: item) == nil)
     }
 
-    @Test("a mark the server refused is taken back, and one made before it stays")
+    /// Saves that come back when the test says so.
+    @MainActor private final class Saves {
+        private var waiting: [CheckedContinuation<Bool, Never>] = []
+        var count: Int { waiting.count }
+        func wait() async -> Bool { await withCheckedContinuation { waiting.append($0) } }
+        func answer(_ index: Int, _ took: Bool) { waiting[index].resume(returning: took) }
+    }
+
+    private func until(_ isDone: () -> Bool) async throws {
+        for _ in 0..<200 where !isDone() { try await Task.sleep(for: .milliseconds(5)) }
+        #expect(isDone())
+    }
+
+    @Test("a refused mark is taken back, and what the server took before it still leaves in time")
     func refused() async throws {
-        let marks = PhoneMarks(stays: .seconds(30)), item = try item()
+        let marks = PhoneMarks(stays: .milliseconds(150)), item = try item()
         marks.set(item, { $0.isFavorite = true }) { true }
-        try await Task.sleep(for: .milliseconds(50))
+        try await Task.sleep(for: .milliseconds(30))
         marks.set(item, { $0.isPlayed = true }) { false }
         #expect(marks.mark(of: item) == .init(isPlayed: true, isFavorite: true))
-        try await Task.sleep(for: .milliseconds(200))
+        try await until { marks.mark(of: item) == .init(isFavorite: true) }
+        try await until { marks.mark(of: item) == nil }
+    }
+
+    @Test("marked twice before the first save is done, and both refused: nothing stays")
+    func refusedTwice() async throws {
+        let marks = PhoneMarks(stays: .seconds(30)), item = try item(), saves = Saves()
+        marks.set(item, { $0.isPlayed = true }) { await saves.wait() }
+        marks.set(item, { $0.isPlayed = false }) { await saves.wait() }
+        try await until { saves.count == 2 }
+        saves.answer(1, false)
+        saves.answer(0, false)
+        try await until { marks.mark(of: item) == nil }
+    }
+
+    @Test("another profile sees no marks, not even from a save that comes back later")
+    func cleared() async throws {
+        let marks = PhoneMarks(stays: .seconds(30)), item = try item(), saves = Saves()
+        marks.set(item, { $0.isPlayed = true }) { await saves.wait() }
+        try await until { saves.count == 1 }
+        marks.clear()
+        #expect(marks.mark(of: item) == nil)
+        // The next one marks the same title, and the old save answers in between.
+        marks.set(item, { $0.isFavorite = true }) { await saves.wait() }
+        try await until { saves.count == 2 }
+        saves.answer(0, true)
+        try await Task.sleep(for: .milliseconds(50))
         #expect(marks.mark(of: item) == .init(isFavorite: true))
+        saves.answer(1, true)
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(marks.mark(of: item) == .init(isFavorite: true))
+    }
+
+    @Test("made on a page that reads its titles once, a mark stays until that page closes")
+    func heldByPage() async throws {
+        let marks = PhoneMarks(stays: .milliseconds(40)), item = try item()
+        var page: PhoneMarks.Page? = .init()
+        marks.appeared(page!)
+        marks.set(item, { $0.isPlayed = true }) { true }
+        // Another page over it, or another tab, does not close it.
+        marks.disappeared(page!)
+        try await Task.sleep(for: .milliseconds(250))
+        #expect(marks.mark(of: item) == .init(isPlayed: true))
+        page = nil
+        try await until { marks.mark(of: item) == nil }
+    }
+
+    @Test("a mark made where the page is not on screen does not wait for it")
+    func notHeldElsewhere() async throws {
+        let marks = PhoneMarks(stays: .milliseconds(40)), item = try item(), page = PhoneMarks.Page()
+        marks.appeared(page)
+        marks.disappeared(page)
+        marks.set(item, { $0.isPlayed = true }) { true }
+        try await until { marks.mark(of: item) == nil }
+        withExtendedLifetime(page) {}
+    }
+
+    @Test("a new search lets the marks of the old one go")
+    func reread() async throws {
+        let marks = PhoneMarks(stays: .milliseconds(40)), item = try item(), page = PhoneMarks.Page()
+        marks.appeared(page)
+        marks.set(item, { $0.isFavorite = true }) { true }
+        try await Task.sleep(for: .milliseconds(150))
+        #expect(marks.mark(of: item) != nil)
+        marks.reread(page)
+        try await until { marks.mark(of: item) == nil }
+    }
+
+    @Test("what the title's own page says, and what was played since, goes into a held mark")
+    func corrected() async throws {
+        let marks = PhoneMarks(stays: .milliseconds(40)), item = try item(), page = PhoneMarks.Page()
+        marks.appeared(page)
+        marks.correct(item) { $0.isPlayed = true }
+        #expect(marks.mark(of: item) == nil)
+        marks.set(item, { $0.isPlayed = true }) { true }
+        try await Task.sleep(for: .milliseconds(100))
+        marks.correct(item) { $0.isPlayed = false }
+        #expect(marks.mark(of: item)?.isPlayed == false)
+        marks.played(item.id)
+        #expect(marks.mark(of: item) == nil)
+    }
+
+    @Test("a collection saves through its page, which shows it and which Play asks")
+    func collection() async throws {
+        let item = try item(), service = DetailViewModelFavoriteTests.MockItemService()
+        let vm = DetailViewModel(
+            item: try JSONDecoder().decode(JellyfinItem.self, from: Data(#"{"Id":"c1","Name":"Set","Type":"BoxSet"}"#.utf8)),
+            itemService: service, imageService: JellyfinImageService(baseURLProvider: { nil }), userID: "u1")
+        #expect(vm.shown(item) == item)
+        await vm.setEpisodePlayed(item, isPlayed: true)
+        await vm.setEpisodeFavorite(item, isFavorite: true)
+        #expect(vm.shown(item).userData?.played == true && vm.shown(item).userData?.isFavorite == true)
+        #expect(CollectionPlaybackQueue.startIndex(playedFlags: [item, try other()].map { vm.isPlayed($0) }) == 1)
+
+        // The menu goes the page's way, and offers the opposite once the mark is on.
+        let container = DependencyContainer(keychainService: InMemoryKeychain(), httpClient: ProfileSwitchBoundaryTests.HookedHTTPClient())
+        var said: [Bool] = []
+        var ways = RowCardMenu.Ways(open: { _ in })
+        ways.setPlayed = { _, isPlayed in said.append(isPlayed) }
+        for title in [item, vm.shown(item)] {
+            RowCardMenu.menu(for: title, container, ways: ways).groups.joined().first {
+                guard case .symbol(let name) = $0.icon else { return false }
+                return ["eye.slash", "checkmark.circle"].contains(name)
+            }?.run()
+        }
+        #expect(said == [true, false])
+    }
+
+    private func other() throws -> JellyfinItem {
+        try JSONDecoder().decode(JellyfinItem.self, from: Data(#"{"Id":"m2","Name":"Film 2","Type":"Movie"}"#.utf8))
+    }
+
+    @Test("a profile switch clears them")
+    func switched() throws {
+        let item = try item()
+        let container = DependencyContainer(keychainService: InMemoryKeychain(), httpClient: ProfileSwitchBoundaryTests.HookedHTTPClient())
+        PhoneMarks.shared.set(item, { $0.isPlayed = true }) { true }
+        #expect(PhoneMarks.shared.mark(of: item) != nil)
+        container.stopSessionScopedMusic()
+        #expect(PhoneMarks.shared.mark(of: item) == nil)
     }
 }
 
@@ -298,5 +429,68 @@ struct PictureCopiesTests {
         copies.keep(url("https://image.example.com/t/p/w500/abc.jpg"))
         #expect(copies.url(for: url("https://image.example.com/t/p/w1280/abc.jpg")) != nil)
         #expect(copies.url(for: url("https://image.example.com/t/p/w500/abd.jpg")) == nil)
+    }
+}
+
+/// iPhone and iPad code is not part of the Apple TV tests, so these read it.
+@Suite("iPhone VoiceOver")
+struct PhoneVoiceOverTests {
+    private func source(_ path: String) throws -> String {
+        let repository = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+        return try String(contentsOf: repository.appendingPathComponent("Sodalite/\(path)"), encoding: .utf8)
+    }
+
+    @Test("A row drawn by hand is announced as one button")
+    func handDrawnRowsAreButtons() throws {
+        let text = try source("Components/StableTap.swift")
+        let touch = try #require(text.range(of: "let tappable = tracked.onTapGesture"))
+        let after = text[touch.upperBound...].prefix(500)
+        #expect(after.contains(".accessibilityElement(children: .combine)"))
+        #expect(after.contains(".accessibilityAddTraits(.isButton)"))
+    }
+
+    @Test("Backgrounds stay hidden on the page in front")
+    func backgroundsStayHidden() throws {
+        let text = try source("Features/Browse/Phone/PhoneBrowseTab.swift")
+        #expect(text.contains(".accessibilityHidden(true, isEnabled: !isChosen)"))
+        #expect(!text.contains(".accessibilityHidden(!isChosen)"))
+    }
+
+    @Test("Initials are not read before the name")
+    func initialsAreSilent() throws {
+        let text = try source("Components/ProfileAvatar.swift")
+        let initials = try #require(text.range(of: "Text(name.profileInitials)"))
+        #expect(text[initials.upperBound...].prefix(300).contains(".accessibilityHidden(true)"))
+    }
+
+    @Test("An iPad is not called a phone")
+    func padWording() throws {
+        let catalog = try #require(try JSONSerialization.jsonObject(
+            with: Data(source("Localizable.xcstrings").utf8)) as? [String: Any])
+        let strings = try #require(catalog["strings"] as? [String: [String: Any]])
+        for key in ["phone.trouble.offline.body", "phone.trouble.server.body", "phone.trouble.localNetwork.body",
+                    "phone.welcome.network", "settings.reset.detail.phone", "settings.appearance.nowPlayingPoster.subtitle"] {
+            let phone = try #require(strings[key]?["localizations"] as? [String: [String: Any]])
+            let pad = try #require(strings[key + ".ipad"]?["localizations"] as? [String: [String: Any]], "\(key)")
+            #expect(Set(pad.keys) == Set(phone.keys), "\(key)")
+            for (language, entry) in pad {
+                let value = try #require((entry["stringUnit"] as? [String: String])?["value"])
+                #expect(value.contains("iPad") && !value.lowercased().contains("phone"), "\(key) \(language)")
+            }
+        }
+        #expect(try source("App/PhoneNotice.swift").contains("\"phone.trouble.server.body.ipad\""))
+    }
+}
+
+@Suite("iPhone banner swipe")
+struct PhoneBannerSwipeTests {
+    @Test("The banner's swipe leaves up and down to the page")
+    func beginsOnlySideways() throws {
+        let repository = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+        let text = try String(
+            contentsOf: repository.appendingPathComponent("Sodalite/Features/Home/Phone/PhoneHero.swift"), encoding: .utf8)
+        #expect(!text.contains("DragGesture("))
+        #expect(text.contains("func gestureRecognizerShouldBegin"))
+        #expect(text.contains("return abs(way.x) > abs(way.y)"))
     }
 }

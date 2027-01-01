@@ -21,8 +21,6 @@ if staged "$PLIST"; then
         plutil -extract "$key" raw -o /dev/null "$BLOB" >/dev/null 2>&1 \
             || fail "$PLIST no longer has $key. Xcode's Info tab drops keys; edit the file as text."
     done
-    grep -q "remote-notification" "$BLOB" \
-        || fail "$PLIST lost the remote-notification background mode, CloudKit sync needs it."
     # grep -c prints its count but exits 1 when that count is zero, so swallow the status.
     was=$(git show "HEAD:$PLIST" 2>/dev/null | grep -c -- "<!--" || true)
     now=$(grep -c -- "<!--" "$BLOB" || true)

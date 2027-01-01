@@ -50,7 +50,8 @@ struct PhoneGridPage<Bar: View>: View {
         GeometryReader { geometry in
             let space = PhonePageSpace(geometry)
             let place = PhoneGridMetrics(
-                size: space.size, insets: space.insets, window: PhoneLayout.windowInsets.top, margin: space.metrics.margin)
+                size: space.size, insets: space.insets, window: PhoneLayout.windowInsets.top, margin: space.metrics.margin,
+                buttons: PhoneLayout.windowButtons)
             ScrollView(.vertical, showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 0) {
                     heading(space).padding(.top, hasBar ? place.title : place.plainTitle)
@@ -125,6 +126,7 @@ struct PhoneGridPage<Bar: View>: View {
         .environment(\.phonePicturesAhead, ahead)
         .onAppear { ahead.start(ImageAuth.snapshot(dependencies.sessionRegistry)) }
         .onDisappear { ahead.rest() }
+        .keepsPhoneMarks()
         .environment(\.colorScheme, .dark)
         .dynamicTypeSize(...DynamicTypeSize.accessibility2)
         .tint(.white)

@@ -136,6 +136,13 @@ struct SearchView: View {
         .onChange(of: appState.requestSearchFieldFocus) { _, _ in
             isSearchFieldEditing = true
         }
+        .task(id: appState.wantsSearchField) {
+            guard appState.wantsSearchField else { return }
+            // The field takes the cursor only once it is on screen.
+            try? await Task.sleep(for: .milliseconds(300))
+            appState.wantsSearchField = false
+            isSearchFieldEditing = true
+        }
         #endif
         // Who takes part changed (Combine servers, a server muted or back): the next search uses it (Sodalite#85).
         .onChange(of: dependencies.sessionRegistry.participantsRevision) { _, _ in

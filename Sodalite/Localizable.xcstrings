@@ -76309,6 +76309,138 @@
         }
       }
     },
+    "changelog.nexus_1_0_0.devices.body" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Every page has a layout of its own for iPhone and for iPad, down to small windows. A film can play on in a small window while you browse."
+          }
+        }
+      }
+    },
+    "changelog.nexus_1_0_0.devices.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "At Home on iPhone and iPad"
+          }
+        }
+      }
+    },
+    "changelog.nexus_1_0_0.jumps.body" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skipping several times no longer leaves the picture stuck or out of step with the sound."
+          }
+        }
+      }
+    },
+    "changelog.nexus_1_0_0.jumps.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skipping in a Film"
+          }
+        }
+      }
+    },
+    "changelog.nexus_1_0_0.look.body" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Home, Discover, Search, title pages and Settings are rebuilt around the artwork of what you watch."
+          }
+        }
+      }
+    },
+    "changelog.nexus_1_0_0.look.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A New Look"
+          }
+        }
+      }
+    },
+    "changelog.nexus_1_0_0.player.body" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New controls, quicker skipping, and a brightness and a volume bar on iPhone and iPad."
+          }
+        }
+      }
+    },
+    "changelog.nexus_1_0_0.player.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A Calmer Player"
+          }
+        }
+      }
+    },
+    "changelog.nexus_1_0_0.upcoming.body" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A show lists the episodes that are still to come, with their dates."
+          }
+        }
+      }
+    },
+    "changelog.nexus_1_0_0.upcoming.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Upcoming Episodes"
+          }
+        }
+      }
+    },
+    "changelog.nexus_1_0_0.watchlist.body" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keep movies and shows for later, and see where they can be watched. It needs the optional discovery service."
+          }
+        }
+      }
+    },
+    "changelog.nexus_1_0_0.watchlist.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Watchlist"
+          }
+        }
+      }
+    },
     "cloudSync.discovery.failed" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -143043,6 +143175,28 @@
         }
       }
     },
+    "pad.menu.find" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Search"
+          }
+        }
+      }
+    },
+    "pad.menu.go" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Go"
+          }
+        }
+      }
+    },
     "parental.pin.change.subtitle" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -151132,6 +151286,16 @@
           }
         }
       }
+    },    "phone.trouble.localNetwork.body.ipad" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your iPad keeps Nexus from finding your server. In Settings, turn on Local Network for Nexus."
+          }
+        }
+      }
     },
     "phone.trouble.offline.body" : {
       "extractionState" : "manual",
@@ -151140,6 +151304,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Your phone is offline. Nexus keeps trying."
+          }
+        }
+      }
+    },
+    "phone.trouble.offline.body.ipad" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your iPad is offline. Nexus keeps trying."
           }
         }
       }
@@ -151177,6 +151352,17 @@
         }
       }
     },
+    "phone.trouble.server.body.ipad" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your iPad is online, so the server may be off or restarting. Nexus keeps trying."
+          }
+        }
+      }
+    },
     "phone.trouble.server.title %@" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -151206,6 +151392,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Your iPhone will ask if Nexus may find devices on your network. Allow it, so Nexus can find your server."
+          }
+        }
+      }
+    },    "phone.welcome.network.ipad" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your iPad will ask if Nexus may find devices on your network. Allow it, so Nexus can find your server."
           }
         }
       }
@@ -160483,6 +160679,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "正在「%@」上播放"
+          }
+        }
+      }
+    },
+    "player.key.fill" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fit or Fill"
+          }
+        }
+      }
+    },
+    "player.key.mute" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mute"
           }
         }
       }
@@ -186846,6 +187064,168 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "在 iPhone 的播放控制中顯示海報，而非場景畫面。"
+          }
+        }
+      }
+    },
+    "settings.appearance.nowPlayingPoster.subtitle.ipad" : {
+      "comment" : "Subtitle for the Now Playing poster toggle",
+      "extractionState" : "manual",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "V ovládání přehrávání na iPadu zobrazí plakát místo scény."
+          }
+        },
+        "da" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vis plakaten i stedet for en scene i iPad'ens afspilningsbetjening."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In der iPad-Wiedergabeanzeige das Poster statt einer Szene zeigen."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Στα χειριστήρια αναπαραγωγής του iPad εμφανίζει την αφίσα αντί για μια σκηνή."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show the poster instead of a scene in the iPad playback controls."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Muestra el póster en lugar de una escena en los controles de reproducción del iPad."
+          }
+        },
+        "fi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Näyttää iPadin toistosäätimissä julisteen kohtauksen sijaan."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Affiche l'affiche au lieu d'une scène dans les commandes de lecture de l'iPad."
+          }
+        },
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "U kontrolama reprodukcije na iPadu prikazuje plakat umjesto scene."
+          }
+        },
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Az iPad lejátszásvezérlőjén a posztert jeleníti meg egy jelenet helyett."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostra la locandina invece di una scena nei controlli di riproduzione dell'iPad."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPad の再生コントロールで、シーンの代わりにポスターを表示します。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPad 재생 제어에서 장면 대신 포스터를 표시합니다."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Viser plakaten i stedet for en scene i avspillingskontrollene på iPad."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Toont de poster in plaats van een scène in de afspeelregelaars van de iPad."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "W elementach sterowania odtwarzaniem na iPadzie pokazuje plakat zamiast sceny."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostra o pôster em vez de uma cena nos controles de reprodução do iPad."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostra o cartaz em vez de uma cena nos controlos de reprodução do iPad."
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Afișează afișul în loc de o scenă în comenzile de redare ale iPad-ului."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Показывает постер вместо сцены в управлении воспроизведением на iPad."
+          }
+        },
+        "sk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "V ovládaní prehrávania na iPad zobrazí plagát namiesto scény."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Visar affischen i stället för en scen i iPads uppspelningskontroller."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPad oynatma denetimlerinde sahne yerine afişi gösterir."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "У керуванні відтворенням на iPad показує постер замість сцени."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在 iPad 的播放控制中显示海报，而非场景画面。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在 iPad 的播放控制中顯示海報，而非場景畫面。"
           }
         }
       }
@@ -243723,6 +244103,39 @@
         }
       }
     },
+    "settings.privacy.scan" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scan the code with your phone, or open this address:"
+          }
+        }
+      }
+    },
+    "settings.privacy.subtitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "What Nexus keeps on this device, and what it sends where"
+          }
+        }
+      }
+    },
+    "settings.privacy.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Privacy Policy"
+          }
+        }
+      }
+    },
     "settings.profile.default.detail" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -247706,6 +248119,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Removes Everything From This iPhone"
+          }
+        }
+      }
+    },    "settings.reset.detail.phone.ipad" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Removes Everything From This iPad"
           }
         }
       }
@@ -264851,10 +265274,6 @@
           }
         }
       }
-    },
-    "Version %@" : {
-      "comment" : "A title that shows the version of a release.",
-      "isCommentAutoGenerated" : true
     },
     "watchlist.add" : {
       "extractionState" : "manual",

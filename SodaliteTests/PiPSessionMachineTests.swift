@@ -1,3 +1,5 @@
+import AetherEngine
+import Foundation
 import Testing
 @testable import Sodalite
 
@@ -114,10 +116,10 @@ struct PiPPlayRequestTests {
 struct PiPOwnerTests {
     @Test func onlyIPhoneTitlesUseTheOwnWindow() {
         let mode = PlayerPresentationMode.standalone
-        #expect(mode.usesOwnPictureInPicture(isPhone: true, isLive: false))
-        #expect(!mode.usesOwnPictureInPicture(isPhone: false, isLive: false))
-        #expect(!mode.usesOwnPictureInPicture(isPhone: true, isLive: true))
-        #expect(!PlayerPresentationMode.multiviewTile.usesOwnPictureInPicture(isPhone: true, isLive: false))
+        #expect(mode.usesOwnPictureInPicture(isTouch: true, isLive: false))
+        #expect(!mode.usesOwnPictureInPicture(isTouch: false, isLive: false))
+        #expect(!mode.usesOwnPictureInPicture(isTouch: true, isLive: true))
+        #expect(!PlayerPresentationMode.multiviewTile.usesOwnPictureInPicture(isTouch: true, isLive: false))
     }
 }
 
@@ -142,5 +144,86 @@ struct PiPRemoteCommandTests {
         #expect(!PiPRemoteCommand.positionJumped(published: 10, rate: 0, secondsSince: 60, now: 10))
         #expect(PiPRemoteCommand.positionJumped(published: 10, rate: 1, secondsSince: 5, now: 25))
         #expect(PiPRemoteCommand.positionJumped(published: 40, rate: 1, secondsSince: 5, now: 35))
+    }
+}
+
+/// A video in the small window belongs to the profile that opened it. It must not play on for the next one,
+/// who may not even be allowed to open it.
+@Suite("Small window and a profile switch", .serialized)
+@MainActor
+struct PiPProfileSwitchTests {
+    private let server = JellyfinServer(
+        id: "srv-pip", name: "Home", internalURL: URL(string: "http://10.0.0.3:8096"), externalURL: nil)
+
+    private func container() throws -> DependencyContainer {
+        let container = DependencyContainer(keychainService: InMemoryKeychain(), httpClient: ProfileSwitchBoundaryTests.HookedHTTPClient())
+        let parent = try JSONDecoder().decode(
+            JellyfinUser.self, from: Data(#"{"Id":"user-a","Name":"Parent","ServerId":"srv-pip"}"#.utf8))
+        try container.saveSession(server: server, user: parent, token: "token-a", password: nil)
+        return container
+    }
+
+    private func openWindow() throws -> (PlayerHostController, PlayerViewModel) {
+        let item = try JSONDecoder().decode(JellyfinItem.self, from: Data(#"{"Id":"m1","Name":"Film","Type":"Movie"}"#.utf8))
+        let vm = PlayerViewModel(
+            item: item, startFromBeginning: true, playbackService: RecordingPlaybackService(), userID: "user-a",
+            preferences: PlaybackPreferences(store: UserDefaults(suiteName: "test.pipswitch.\(UUID())")!),
+            engine: try AetherEngine(), sharedOutputRole: .primary)
+        let host = PlayerHostController(viewModel: vm, theme: .default, mode: .standalone, onDismiss: {})
+        PiPSessionCoordinator.shared.beginSession(player: host, viewModel: vm)
+        return (host, vm)
+    }
+
+    @Test("switching to another profile closes the window")
+    func switchCloses() throws {
+        let container = try container()
+        let window = try openWindow()
+        #expect(PiPSessionCoordinator.shared.hasActiveSession)
+
+        try container.switchToUser(
+            RememberedUser(id: "user-b", serverID: server.id, name: "Kid", imageTag: nil, token: "token-b"), server: server)
+
+        #expect(!PiPSessionCoordinator.shared.hasActiveSession)
+        withExtendedLifetime(window) {}
+    }
+
+    @Test("signing out closes it as well, and the same profile again leaves it alone")
+    func sameProfileKeeps() throws {
+        let container = try container()
+        let window = try openWindow()
+
+        try container.switchToUser(
+            RememberedUser(id: "user-a", serverID: server.id, name: "Parent", imageTag: nil, token: "token-a"), server: server)
+        #expect(PiPSessionCoordinator.shared.hasActiveSession)
+
+        try container.clearSession()
+        #expect(!PiPSessionCoordinator.shared.hasActiveSession)
+        withExtendedLifetime(window) {}
+    }
+}
+
+/// The tests run on Apple TV, where these lines do not exist, so they are read instead.
+@Suite("Volume indicator and the small window")
+struct PiPVolumeIndicatorTests {
+    private func source(_ path: String) throws -> String {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+        return try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
+    }
+
+    /// Every play in the window used to hide the system's indicator, with no page of ours to show one.
+    @Test("playing takes the indicator over only while the player's page watches the volume")
+    func onlyWithPage() throws {
+        let lines = try source("Sodalite/Player/PlayerViewModel.swift").components(separatedBy: "\n")
+            .filter { $0.contains("PlayerSystemVolume.activate()") }
+        #expect(lines.count == 1)
+        #expect(lines.allSatisfy { $0.contains("if self.volumeObservation != nil") })
+    }
+
+    @Test("closing the window gives it back")
+    func givenBack() throws {
+        let host = try source("Sodalite/Player/PlayerHostController.swift")
+        let start = try #require(host.range(of: "func letGoAfterPiP() {"))
+        let end = try #require(host.range(of: "\n    }\n", range: start.upperBound..<host.endIndex))
+        #expect(host[start.upperBound..<end.lowerBound].contains("viewModel.stopVolumeObservation()"))
     }
 }

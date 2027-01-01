@@ -59,14 +59,7 @@ struct PhoneHero: View {
         .frame(maxWidth: .infinity, minHeight: metrics.hero, alignment: .bottomLeading)
         .contentShape(Rectangle())
         .onTapGesture { open(title.item) }
-        .simultaneousGesture(
-            DragGesture(minimumDistance: 20)
-                .onChanged { _ in if !isDragging { isDragging = true } }
-                .onEnded { drag in
-                    isDragging = false
-                    guard abs(drag.translation.width) > max(40, abs(drag.translation.height)) else { return }
-                    step(drag.translation.width < 0 ? 1 : -1)
-                })
+        .gesture(PhoneSidewaysSwipe(changed: { isDragging = $0 }) { step($0) })
         .accessibilityElement(children: .contain)
         .onAppear { if shownID == nil { shownID = Self.remembered } }
         .task(id: "\(title.id)|\(title.art?.absoluteString ?? "")") { await light(title) }
@@ -167,6 +160,43 @@ struct PhoneHero: View {
     }
 }
 
+/// Turns the banner. It begins only when the finger moves sideways: a SwiftUI drag beside the page's own
+/// scrolling began for every direction, and the page then often stayed where it was.
+private struct PhoneSidewaysSwipe: UIGestureRecognizerRepresentable {
+    let changed: (Bool) -> Void
+    /// One title on or one back.
+    let turned: (Int) -> Void
+
+    func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator { Coordinator() }
+
+    func makeUIGestureRecognizer(context: Context) -> UIPanGestureRecognizer {
+        let pan = UIPanGestureRecognizer()
+        pan.maximumNumberOfTouches = 1
+        pan.delegate = context.coordinator
+        return pan
+    }
+
+    func handleUIGestureRecognizerAction(_ pan: UIPanGestureRecognizer, context: Context) {
+        switch pan.state {
+        case .began: changed(true)
+        case .ended:
+            changed(false)
+            let way = pan.translation(in: pan.view)
+            if abs(way.x) > max(40, abs(way.y)) { turned(way.x < 0 ? 1 : -1) }
+        case .cancelled, .failed: changed(false)
+        default: break
+        }
+    }
+
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
+            guard let pan = recognizer as? UIPanGestureRecognizer else { return true }
+            let way = pan.translation(in: pan.view)
+            return abs(way.x) > abs(way.y)
+        }
+    }
+}
+
 extension JellyfinItem {
     /// Whatever the server knows, in the order Apple TV's banner has it.
     var bannerFacts: [String] {
@@ -191,6 +221,8 @@ struct PhoneLogo: View {
     /// The name's own size and lines, where they differ from the logo's.
     var nameSize: CGFloat?
     var lines = 3
+    /// The width the name has, where that is narrow.
+    var width: CGFloat?
     @State private var failed = false
 
     var body: some View {
@@ -219,7 +251,7 @@ struct PhoneLogo: View {
 
     private var written: some View {
         Text(verbatim: name)
-            .phoneText(.hero(nameSize ?? size))
+            .phoneText(.hero(nameSize ?? size), keeping: name, in: width ?? 0)
             .lineLimit(lines)
             .minimumScaleFactor(0.6)
             .fixedSize(horizontal: false, vertical: true)
@@ -252,6 +284,7 @@ struct PhoneButtonStyle: ButtonStyle {
             .foregroundStyle(look == .white ? Color(red: 0.043, green: 0.043, blue: 0.059) : .white)
             .background { if look == .white { Capsule().fill(.white.opacity(0.93)) } }
             .modifier(PhoneGlassBackground(isOn: look != .white))
+            .padPointer()
             .scaleEffect(configuration.isPressed ? 0.96 : 1)
             .animation(.spring(duration: 0.3, bounce: 0.2), value: configuration.isPressed)
             .padding(.vertical, max(0, (PhoneMetrics.touch - grown) / 2))

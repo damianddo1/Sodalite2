@@ -134,10 +134,10 @@ struct PhoneServerTrouble: View {
 
     private var words: (title: Text, detail: Text) {
         switch shown {
-        case .noNetwork: (Text("phone.trouble.offline.title"), Text("phone.trouble.offline.body"))
+        case .noNetwork: (Text("phone.trouble.offline.title"), Text(PhoneLayout.isPad ? "phone.trouble.offline.body.ipad" : "phone.trouble.offline.body"))
         case .offNetwork: (Text("phone.trouble.away.title \(name)"), Text("phone.trouble.away.body"))
         case .foreignNetwork: (Text("phone.trouble.foreign.title \(name)"), Text("server.foreignNetwork.body"))
-        default: (Text("phone.trouble.server.title \(name)"), Text("phone.trouble.server.body"))
+        default: (Text("phone.trouble.server.title \(name)"), Text(PhoneLayout.isPad ? "phone.trouble.server.body.ipad" : "phone.trouble.server.body"))
         }
     }
 

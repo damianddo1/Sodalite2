@@ -57,6 +57,12 @@ final class AppState {
     /// search field the way the Apple TV app does (Sodalite#209). SearchView observes the bump.
     var requestSearchFieldFocus: Int = 0
 
+    /// iPad: the tabs in its bar, for the keyboard, and the one a key asked for.
+    var barTabs: [ShellTab] = []
+    var requestedBarTab: ShellTab?
+    /// Command-F, which may come before Search was ever open.
+    var wantsSearchField = false
+
     /// True while a deep-link is in flight; AppRouter overlays a loading view so the prior detail view doesn't flash.
     var isResolvingDeepLink: Bool = false
 

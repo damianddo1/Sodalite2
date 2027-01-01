@@ -301,7 +301,7 @@ final class DependencyContainer {
         )
         let discovery = discoveryStore
         self.watchlist = WatchlistStore(service: discovery) { text in
-            #if os(tvOS)
+            #if !os(macOS)
             RequestDesk.say(verbatim: text)
             #endif
         }
@@ -428,6 +428,7 @@ final class DependencyContainer {
         profileSettings.isApplyingCloudChanges = { [weak self] in self?.isApplyingCloudChanges ?? false }
         profileSettings.migrateIfNeeded(profiles: profileKeysOnThisDevice())
         profileSettings.markEarlierMigrationSeedsIfNeeded()
+        profileSettings.adoptStandardValuesIfNeeded()
 
         #if !os(tvOS)
         let manager = makeDownloadManager()
@@ -448,10 +449,12 @@ final class DependencyContainer {
     /// Background music belongs to the session it started in. Every path that changes who is signed
     /// in stops it first, synchronously, so no later hop can see the new identity (audit LTM-201).
     func stopSessionScopedMusic() {
-        #if os(iOS)
+        #if !os(macOS)
         // So does a video still playing in a window.
         PiPSessionCoordinator.shared.endActiveSession()
         #endif
+        // And so do the marks just made on cards.
+        PhoneMarks.shared.clear()
         if musicPlaybackCoordinator.currentItem != nil {
             musicPlaybackCoordinator.stop()
         }

@@ -232,7 +232,11 @@ struct TabRootView: View {
     private var styledTabShell: some View {
         #if !os(tvOS)
         tabShell
+            #if os(iOS)
+            .modifier(TouchTabStyle())
+            #else
             .tabViewStyle(.sidebarAdaptable)
+            #endif
             #if os(iOS)
             // White on the iPhone's bar. Each page gets its own tint back (`tabContent`).
             .tint(PhoneLayout.isOn ? .white : nil)
@@ -427,6 +431,16 @@ struct TabRootView: View {
                 #endif
             }
         }
+        #if os(iOS)
+        .onChange(of: tabsOnScreen, initial: true) { _, tabs in
+            if PhoneLayout.isPad, appState.barTabs != tabs { appState.barTabs = tabs }
+        }
+        .onChange(of: appState.requestedBarTab) { _, tab in
+            guard let tab else { return }
+            appState.requestedBarTab = nil
+            if tabsOnScreen.contains(tab) { tabSelection.wrappedValue = tab }
+        }
+        #endif
         .onChange(of: shellLayout) { old, new in
             let armed = switchOrigin
             let result = ProfileShellLayout.resolveSwitch(previous: old, current: new, armedOrigin: armed)
@@ -857,6 +871,15 @@ private struct LiveTVShellPage: View {
 
     var body: some View {
         LiveTVTabView(isTabSelected: isShown, capableServerIDs: capableServerIDs)
+    }
+}
+#endif
+
+#if os(iOS)
+/// Four tabs need no side bar on an iPad. The iPhone keeps the style it has.
+private struct TouchTabStyle: ViewModifier {
+    func body(content: Content) -> some View {
+        if PhoneLayout.isPad { content.tabViewStyle(.tabBarOnly) } else { content.tabViewStyle(.sidebarAdaptable) }
     }
 }
 #endif

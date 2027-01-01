@@ -164,7 +164,7 @@ nonisolated struct LogExportSession: Sendable {
     /// lines, which are English themselves.
     var document: String {
         let header = """
-        Sodalite \(environment.appVersion) (\(environment.build)) - \
+        Nexus \(environment.appVersion) (\(environment.build)) - \
         \(environment.systemName) \(environment.systemVersion) - \(environment.hardware)
         \(lines.count) lines captured \(LogTimestamp.stamp(capturedAt))
         """
@@ -178,7 +178,7 @@ nonisolated struct LogExportSession: Sendable {
     var persistedLogHeader: String? {
         guard let persistedLog else { return nil }
         return """
-        Sodalite \(environment.appVersion) (\(environment.build)) - \
+        Nexus \(environment.appVersion) (\(environment.build)) - \
         \(environment.systemName) \(environment.systemVersion) - \(environment.hardware)
         Persistent log, \(persistedLog.length) bytes, captured \(LogTimestamp.stamp(capturedAt))
         """

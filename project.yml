@@ -16,7 +16,7 @@ configFiles:
   Release: SupportingFiles/Signing.xcconfig
 settings:
   base:
-    MARKETING_VERSION: "1.1.1"
+    MARKETING_VERSION: "1.0.0"
     CURRENT_PROJECT_VERSION: "16"
     SWIFT_VERSION: "6.0"
     # Xcode's project template sets this, XcodeGen does not, so without it the build-setting
@@ -37,9 +37,10 @@ settings:
     CLANG_CXX_LANGUAGE_STANDARD: "gnu++20"
     GCC_C_LANGUAGE_STANDARD: gnu17
     ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS: YES
-    # The Trakt app's client id (app.trakt.tv/settings/apps), written into Info.plist as
-    # TraktClientID. Public: Trakt's device sign-in needs no client secret. Empty hides Trakt.
-    TRAKT_CLIENT_ID: "T-4DBQSnS0rRZ_tYWWqdzc6CCzRyTxgw-1alVwJoIqw"
+    # The client id of Nexus's own Trakt app (app.trakt.tv/settings/apps), written into Info.plist as
+    # TraktClientID. Empty hides Trakt and keeps every saved sign-in and setting. Put the id here to
+    # bring Trakt back. Public: Trakt's device sign-in needs no client secret.
+    NEXUS_TRAKT_CLIENT_ID: ""
   configs:
     Release:
       VALIDATE_PRODUCT: YES
@@ -56,9 +57,10 @@ settingGroups:
     ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
 packages:
   AetherEngine:
-    # 7.75.0 plus the fix for files that store their sound well ahead of the picture (branch audio-stored-early).
+    # 7.75.0 plus two fixes: files that store their sound well ahead of the picture (branch audio-stored-early),
+    # and a jump that the play, pause or speed change right after it undid (branch clock-after-jump).
     url: https://github.com/damianddo1/AetherEngine
-    revision: 4fa6b824572ad3660b2fd44c67bf19b86d4c482b
+    revision: 62a0ee50299204c9ad1e48d3f010db468bf771c6
     # Package traits the engine is built with. XcodeGen does not know the key and ignores it;
     # Scripts/generate-project.sh writes it into the generated project (AetherEngine#731, #744).
     traits: [TrueHDObjectAudio, DTSXObjectAudio, DolbyVisionStillReshaping, DolbyVisionFelCurves]
@@ -113,6 +115,9 @@ targets:
         - app
       base:
         TARGETED_DEVICE_FAMILY: "1,2"
+        # iPadOS 26 may build a ForEach's rows on its drawing thread, where the compiler's added main
+        # actor check stops the app. SwiftUI keeps those closures in step with the main thread itself.
+        OTHER_SWIFT_FLAGS: "$(inherited) -Xfrontend -disable-dynamic-actor-isolation"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight

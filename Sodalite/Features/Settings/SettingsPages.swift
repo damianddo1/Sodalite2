@@ -17,6 +17,8 @@ enum SettingsPage: Hashable {
     case changelog, licenses
     #if os(iOS)
     case downloads
+    #else
+    case privacy
     #endif
 
     var icon: String {
@@ -44,6 +46,8 @@ enum SettingsPage: Hashable {
         case .licenses: "doc.text"
         #if os(iOS)
         case .downloads: "arrow.down.circle"
+        #else
+        case .privacy: "hand.raised"
         #endif
         }
     }
@@ -77,6 +81,8 @@ enum SettingsPage: Hashable {
         case .licenses: "settings.licenses.title"
         #if os(iOS)
         case .downloads: "settings.downloads.title"
+        #else
+        case .privacy: "settings.privacy.title"
         #endif
         }
     }
@@ -110,6 +116,8 @@ enum SettingsPage: Hashable {
         case .licenses: "settings.licenses.subtitle"
         #if os(iOS)
         case .downloads: "settings.downloads.subtitle"
+        #else
+        case .privacy: "settings.privacy.subtitle"
         #endif
         }
     }
@@ -144,6 +152,7 @@ enum SettingsPage: Hashable {
         #if os(tvOS)
         case .homeAndTabs: HomeAndTabsPage()
         case .tabs: TabVisibilitySettingsView()
+        case .privacy: PrivacyPolicyPage()
         #else
         case .homeAndTabs: HomeCustomizeView()
         case .tabs: PhoneShownPages()
@@ -328,7 +337,7 @@ struct SettingsDataPage: View {
             Button { reset?.ask() } label: {
                 SettingsTileLabel(
                     icon: "arrow.counterclockwise", title: "settings.reset.button",
-                    detail: Text(PhoneLayout.isOn ? "settings.reset.detail.phone" : "settings.reset.detail")
+                    detail: Text(PhoneLayout.isPad ? "settings.reset.detail.phone.ipad" : PhoneLayout.isOn ? "settings.reset.detail.phone" : "settings.reset.detail")
                 )
             }
             .buttonStyle(SettingsGlassTileStyle())
@@ -356,18 +365,28 @@ struct SettingsDataPage: View {
 struct SettingsAboutPage: View {
     @Environment(\.appState) private var appState
     @Environment(\.dependencies) private var dependencies
+    @Environment(\.openURL) private var openURL
 
     var body: some View {
         SettingsTilePage(title: "settings.group.about") {
             SettingsGlassTile(page: .changelog)
             SettingsGlassTile(page: .licenses)
             #if os(tvOS)
+            SettingsGlassTile(page: .privacy)
             facts.padding(.top, 28)
             Text("settings.about.tmdbAttribution")
                 .font(AppType.cardSubtitle)
                 .foregroundStyle(.white.opacity(0.5))
                 .frame(maxWidth: 900, alignment: .leading)
             #else
+            Button { openURL(PrivacyPolicy.url) } label: {
+                PhoneSettingsRow(title: Text("settings.privacy.title"), detail: Text("settings.privacy.subtitle")) {
+                    Image(systemName: "arrow.up.right").font(.system(size: 13, weight: .semibold)).opacity(0.5)
+                        .accessibilityHidden(true)
+                }
+            }
+            .buttonStyle(PhoneSettingsPress())
+            .accessibilityAddTraits(.isLink)
             Color.clear.frame(height: 18).containerValue(\.isOutsideSettingsCard, true)
             facts
             Text("settings.about.tmdbAttribution")
@@ -428,6 +447,44 @@ struct SettingsAboutPage: View {
         Bundle.main.infoDictionary?[key] as? String ?? "1"
     }
 }
+
+/// Apple asks for a way to the policy inside the app (rule 5.1.1).
+enum PrivacyPolicy {
+    static let url = URL(string: "https://github.com/damianddo1/Nexus-for-Jellyfin/blob/main/PRIVACY.md")!
+}
+
+#if os(tvOS)
+/// Apple TV has no browser, so the policy opens on the phone.
+struct PrivacyPolicyPage: View {
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        VStack(spacing: 36) {
+            SettingsSubpageTitle("settings.privacy.title")
+            Text("settings.privacy.scan")
+                .font(AppType.cardTitle)
+                .multilineTextAlignment(.center)
+            if let code = TraktSettingsView.qrImage(for: PrivacyPolicy.url.absoluteString) {
+                Image(uiImage: code)
+                    .interpolation(.none)
+                    .resizable()
+                    .frame(width: 380, height: 380)
+                    .padding(28)
+                    .background(.white, in: RoundedRectangle(cornerRadius: 24))
+                    .accessibilityHidden(true)
+            }
+            Text(verbatim: PrivacyPolicy.url.absoluteString.replacingOccurrences(of: "https://", with: ""))
+                .font(AppType.cardSubtitle)
+                .foregroundStyle(.white.opacity(0.66))
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        // Something has to hold the focus, or Back would leave the app.
+        .focusable()
+        .hidesNavigationBarChrome()
+        .onExitCommandCompat { dismiss() }
+    }
+}
+#endif
 
 /// The app reset, which the root page asks about and runs: it has to outlive the page it starts on.
 struct SettingsReset {

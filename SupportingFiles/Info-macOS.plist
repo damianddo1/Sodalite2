@@ -9,13 +9,13 @@
 		<true/>
 	</dict>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Nexus reaches Jellyfin and AetherEngine media servers on your local network. Required for direct play of media from a server in your home.</string>
+	<string>Nexus connects to the Jellyfin and Seerr servers on your home network so you can browse and play your media.</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
-	<!-- Trakt app id, from the TRAKT_CLIENT_ID build setting in project.yml. Public by design (the
+	<!-- Trakt app id, from the NEXUS_TRAKT_CLIENT_ID build setting in project.yml. Public by design (the
 	     device sign-in takes no client secret). Empty hides Trakt in the app. -->
 	<key>TraktClientID</key>
-	<string>$(TRAKT_CLIENT_ID)</string>
+	<string>$(NEXUS_TRAKT_CLIENT_ID)</string>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>

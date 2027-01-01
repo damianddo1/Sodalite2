@@ -25,6 +25,9 @@ final class PlaybackPreferences {
         static let preferredAudioLanguage = "playback.preferredAudioLanguage"
         static let originalAudioForForeignTitles = "playback.originalAudioForForeignTitles"
         static let preferredSubtitleLanguage = "playback.preferredSubtitleLanguage"
+        /// Set while the viewer chose no language. The language itself is then stored as nothing, which
+        /// without this would read as never chosen, and so as the default.
+        static func leftOpen(_ language: String) -> String { language + ".leftOpen" }
         static let autoSkipIntro = "playback.autoSkipIntro"
         static let autoSkipRecap = "playback.autoSkipRecap"
         static let autoSkipOutro = "playback.autoSkipOutro"
@@ -59,6 +62,84 @@ final class PlaybackPreferences {
         static let showPlayerClock = "playback.showPlayerClock"
         static let showChapterMarks = "playback.showChapterMarks"
         static let musicNormalization = "playback.musicNormalization"
+    }
+
+    // MARK: - Defaults
+
+    /// What a setting is until someone chooses. `standard` is today's; `before` is what profiles were
+    /// filled with until the first public version, see `adoptStandard`.
+    enum Standard {
+        static let language = "eng"
+        static let originalAudioForForeignTitles = true
+        static let skipSeconds = 10
+        static let nextEpisodeCountdownSeconds = 10
+        static let askForRatingAfterMovie = false
+        static let subtitleFont = SubtitleFont.highLegibility
+        static let subtitleBackground = SubtitleBackground.shadow
+        static let subtitleVerticalPosition = SubtitleVerticalPosition.edge6
+        /// Read from across the room on a television.
+        static var subtitleFontSize: SubtitleFontSize {
+            #if os(tvOS)
+            .large
+            #else
+            .medium
+            #endif
+        }
+    }
+
+    /// Gives a new profile the standard values, whatever the profile it was copied from had chosen.
+    func takeStandardValues() {
+        preferredAudioLanguage = Standard.language
+        preferredSubtitleLanguage = Standard.language
+        originalAudioForForeignTitles = Standard.originalAudioForForeignTitles
+        skipForwardSeconds = Standard.skipSeconds
+        skipBackwardSeconds = Standard.skipSeconds
+        autoplayCountdown = true
+        nextEpisodeCountdownSeconds = Standard.nextEpisodeCountdownSeconds
+        nextEpisodeCountdownAnchor = .outro
+        askForRatingAfterMovie = Standard.askForRatingAfterMovie
+        subtitleFont = Standard.subtitleFont
+        subtitleBackground = Standard.subtitleBackground
+        subtitleVerticalPosition = Standard.subtitleVerticalPosition
+        subtitleFontSize = Standard.subtitleFontSize
+    }
+
+    /// Once per profile that existed before the standard values changed. Every profile was filled with
+    /// all its values at the start, so a stored one may never have been chosen, and only a profile
+    /// nobody ever edited says so for certain: there, what equals the old default moves to the new one.
+    /// An edited profile keeps everything, a language left open included. Written past `onWrite`, it is
+    /// no edit by the viewer.
+    static func adoptStandard(in store: PreferenceKeyspace, neverEdited: Bool) {
+        let defaults = store.defaults
+        guard neverEdited else {
+            for key in [Keys.preferredAudioLanguage, Keys.preferredSubtitleLanguage] where store.string(forKey: key) == nil {
+                defaults.set(true, forKey: store.fullKey(Keys.leftOpen(key)))
+            }
+            return
+        }
+        func move(_ key: String, from old: some Equatable, to new: Any) {
+            if let stored = store.object(forKey: key), "\(stored)" == "\(old)" { defaults.set(new, forKey: store.fullKey(key)) }
+        }
+        move(Keys.nextEpisodeCountdownSeconds, from: 15, to: Standard.nextEpisodeCountdownSeconds)
+        move(Keys.subtitleFont, from: SubtitleFont.system.rawValue, to: Standard.subtitleFont.rawValue)
+        move(Keys.subtitleBackgroundV2, from: SubtitleBackground.box.rawValue, to: Standard.subtitleBackground.rawValue)
+        move(Keys.subtitleVerticalPosition, from: SubtitleVerticalPosition.default.rawValue, to: Standard.subtitleVerticalPosition.rawValue)
+        move(Keys.subtitleFontSize, from: SubtitleFontSize.medium.rawValue, to: Standard.subtitleFontSize.rawValue)
+        for (key, new) in [(Keys.askForRatingAfterMovie, Standard.askForRatingAfterMovie),
+                           (Keys.originalAudioForForeignTitles, Standard.originalAudioForForeignTitles)]
+        where store.object(forKey: key) as? Bool == !new {
+            defaults.set(new, forKey: store.fullKey(key))
+        }
+    }
+
+    private static func language(_ key: String, in store: PreferenceKeyspace) -> String? {
+        if let chosen = store.string(forKey: key) { return chosen }
+        return store.object(forKey: Keys.leftOpen(key)) as? Bool == true ? nil : Standard.language
+    }
+
+    private func keepLanguage(_ language: String?, forKey key: String) {
+        store.defaults.set(language == nil ? true : nil, forKey: store.fullKey(Keys.leftOpen(key)))
+        store.set(language, forKey: key)
     }
 
     // MARK: - Allowed Values
@@ -421,17 +502,17 @@ final class PlaybackPreferences {
     }
 
     var preferredAudioLanguage: String? {
-        didSet { store.set(preferredAudioLanguage, forKey: Keys.preferredAudioLanguage) }
+        didSet { keepLanguage(preferredAudioLanguage, forKey: Keys.preferredAudioLanguage) }
     }
 
     /// ON plays a title made in another language in its own, even where a dub in the preferred one
-    /// exists. Default OFF. See `OriginalAudio`.
+    /// exists. Default ON. See `OriginalAudio`.
     var originalAudioForForeignTitles: Bool {
         didSet { store.set(originalAudioForForeignTitles, forKey: Keys.originalAudioForForeignTitles) }
     }
 
     var preferredSubtitleLanguage: String? {
-        didSet { store.set(preferredSubtitleLanguage, forKey: Keys.preferredSubtitleLanguage) }
+        didSet { keepLanguage(preferredSubtitleLanguage, forKey: Keys.preferredSubtitleLanguage) }
     }
 
     /// Auto-enable subs when audio isn't in preferred language; default ON per streaming-app convention.
@@ -746,20 +827,20 @@ final class PlaybackPreferences {
     private let store: PreferenceKeyspace
     let device: DevicePreferences
 
-    /// Prefer v2 versioned key, else migrate legacy: legacy "none" -> .shadow (it drew a drop shadow); fallback .box.
+    /// Prefer v2 versioned key, else migrate legacy: legacy "none" -> .shadow (it drew a drop shadow); nothing stored is the default.
     private static func loadSubtitleBackground(from store: PreferenceKeyspace) -> SubtitleBackground {
         if let v2 = store.string(forKey: Keys.subtitleBackgroundV2),
            let parsed = SubtitleBackground(rawValue: v2) {
             return parsed
         }
         guard let legacy = store.string(forKey: Keys.subtitleBackground) else {
-            return .box
+            return Standard.subtitleBackground
         }
         switch legacy {
         case "none":    return .shadow
         case "box":     return .box
         case "outline": return .outline
-        default:        return .box
+        default:        return Standard.subtitleBackground
         }
     }
 
@@ -769,7 +850,7 @@ final class PlaybackPreferences {
         self.autoplayNextEpisode = store.object(forKey: Keys.autoplayNextEpisode) as? Bool ?? true
         self.autoplayCountdown = store.object(forKey: Keys.autoplayCountdown) as? Bool ?? true
         self.showNextEpisodeCard = store.object(forKey: Keys.showNextEpisodeCard) as? Bool ?? true
-        self.askForRatingAfterMovie = store.object(forKey: Keys.askForRatingAfterMovie) as? Bool ?? true
+        self.askForRatingAfterMovie = store.object(forKey: Keys.askForRatingAfterMovie) as? Bool ?? Standard.askForRatingAfterMovie
         self.playThemeSongs = store.object(forKey: Keys.playThemeSongs) as? Bool ?? false
         self.playPrerolls = store.object(forKey: Keys.playPrerolls) as? Bool ?? true
         self.showPlayerClock = store.object(forKey: Keys.showPlayerClock) as? Bool ?? true
@@ -781,28 +862,30 @@ final class PlaybackPreferences {
         self.autoSkipRecap = store.object(forKey: Keys.autoSkipRecap) as? Bool ?? false
         self.autoSkipOutro = store.object(forKey: Keys.autoSkipOutro) as? Bool ?? false
         self.autoSkipCommercials = store.object(forKey: Keys.autoSkipCommercials) as? Bool ?? false
-        self.nextEpisodeCountdownSeconds = store.object(forKey: Keys.nextEpisodeCountdownSeconds) as? Int ?? 15
+        self.nextEpisodeCountdownSeconds = store.object(forKey: Keys.nextEpisodeCountdownSeconds) as? Int
+            ?? Standard.nextEpisodeCountdownSeconds
         self.nextEpisodeCountdownAnchor = (store.string(forKey: Keys.nextEpisodeCountdownAnchor))
             .flatMap(NextEpisodePolicy.CountdownAnchor.init(rawValue:)) ?? .outro
-        let legacySkipInterval = store.object(forKey: Keys.legacySkipIntervalSeconds) as? Int ?? 10
+        let legacySkipInterval = store.object(forKey: Keys.legacySkipIntervalSeconds) as? Int ?? Standard.skipSeconds
         self.skipForwardSeconds = store.object(forKey: Keys.skipForwardSeconds) as? Int ?? legacySkipInterval
         self.skipBackwardSeconds = store.object(forKey: Keys.skipBackwardSeconds) as? Int ?? legacySkipInterval
-        self.preferredAudioLanguage = store.string(forKey: Keys.preferredAudioLanguage)
-        self.originalAudioForForeignTitles = store.object(forKey: Keys.originalAudioForForeignTitles) as? Bool ?? false
-        self.preferredSubtitleLanguage = store.string(forKey: Keys.preferredSubtitleLanguage)
+        self.preferredAudioLanguage = Self.language(Keys.preferredAudioLanguage, in: store)
+        self.originalAudioForForeignTitles = store.object(forKey: Keys.originalAudioForForeignTitles) as? Bool
+            ?? Standard.originalAudioForForeignTitles
+        self.preferredSubtitleLanguage = Self.language(Keys.preferredSubtitleLanguage, in: store)
         self.autoSubtitleForForeignAudio = store.object(forKey: Keys.autoSubtitleForForeignAudio) as? Bool ?? true
         self.autoForcedSubtitles = store.object(forKey: Keys.autoForcedSubtitles) as? Bool ?? true
         self.styledASSSubtitles = store.object(forKey: Keys.styledASSSubtitles) as? Bool ?? true
         self.subtitleFontSize = (store.string(forKey: Keys.subtitleFontSize))
-            .flatMap(SubtitleFontSize.init(rawValue:)) ?? .medium
+            .flatMap(SubtitleFontSize.init(rawValue:)) ?? Standard.subtitleFontSize
         self.subtitleColor = (store.string(forKey: Keys.subtitleColor))
             .flatMap(SubtitleColor.init(rawValue:)) ?? .white
         self.subtitleBackground = Self.loadSubtitleBackground(from: store)
         self.subtitleDelaySeconds = store.object(forKey: Keys.subtitleDelaySeconds) as? Double ?? 0
         self.subtitleVerticalPosition = (store.string(forKey: Keys.subtitleVerticalPosition))
-            .flatMap(SubtitleVerticalPosition.init(rawValue:)) ?? .default
+            .flatMap(SubtitleVerticalPosition.init(rawValue:)) ?? Standard.subtitleVerticalPosition
         self.subtitleFont = (store.string(forKey: Keys.subtitleFont))
-            .flatMap(SubtitleFont.init(rawValue:)) ?? .system
+            .flatMap(SubtitleFont.init(rawValue:)) ?? Standard.subtitleFont
         self.subtitleWeight = (store.string(forKey: Keys.subtitleWeight))
             .flatMap(SubtitleWeight.init(rawValue:)) ?? .regular
         self.pictureMode = (store.string(forKey: Keys.pictureMode))

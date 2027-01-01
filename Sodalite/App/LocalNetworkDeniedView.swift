@@ -41,7 +41,7 @@ struct LocalNetworkDeniedView: View {
 
     private var phonePage: some View {
         PhoneNotice(
-            symbol: "network.slash", title: Text("localNetwork.denied.title"), detail: Text("phone.trouble.localNetwork.body")
+            symbol: "network.slash", title: Text("localNetwork.denied.title"), detail: Text(PhoneLayout.isPad ? "phone.trouble.localNetwork.body.ipad" : "phone.trouble.localNetwork.body")
         ) {
             if canOpenSettings, let settingsURL {
                 OnboardingPrimaryButton(title: "localNetwork.denied.openSettings") { UIApplication.shared.open(settingsURL) }

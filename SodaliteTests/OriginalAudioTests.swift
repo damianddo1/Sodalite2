@@ -66,8 +66,8 @@ struct OriginalAudioTests {
         #expect(service.asked.isEmpty)
     }
 
-    @Test func itIsOffUntilAskedFor() async throws {
-        #expect(!PlaybackPreferences(store: UserDefaults(suiteName: "test.originalaudio.\(UUID())")!).originalAudioForForeignTitles)
+    @Test func itIsOnUntilSwitchedOff() async throws {
+        #expect(PlaybackPreferences(store: UserDefaults(suiteName: "test.originalaudio.\(UUID())")!).originalAudioForForeignTitles)
         #expect(await player(try item(film + #","OriginalLanguage":"ja"}"#), on: false).originalAudioLanguage() == nil)
     }
 

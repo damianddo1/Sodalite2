@@ -81,6 +81,8 @@ struct PhoneAvatarButton: View {
         switch PhoneMetrics.shape(of: screen) {
         case .tall: return CGSize(width: 16, height: max(insets.top - 4, 20))
         case .openTall: return CGSize(width: 22, height: max(insets.top, 46))
+        // On a line with the tabs, which are at the top.
+        case .padTall, .padWide: return CGSize(width: 28, height: max(insets.top - 44, 32))
         case .short, .openWide:
             // In the column of the clock and the signal, below both.
             // A phone on its side keeps both edges clear instead.
@@ -88,5 +90,82 @@ struct PhoneAvatarButton: View {
             return CGSize(width: 26, height: PhoneMetrics.shape(of: screen) == .short ? 158 : 106)
         }
     }
+}
+#endif
+
+#if os(iOS)
+/// The iPad keyboard's way around: a number for each tab, Command-F for Search, and Escape for one step back.
+/// iPadOS lists them while Command is held and in the menus at the top of the screen.
+struct PadCommands: Commands {
+    let appState: AppState
+
+    var body: some Commands {
+        CommandMenu(Text("pad.menu.go")) {
+            ForEach(Array(appState.barTabs.enumerated()), id: \.element) { index, tab in
+                Button { PadKeys.open(tab, appState) } label: { tab.title }
+                    .keyboardShortcut(KeyEquivalent(Character(String(index + 1))), modifiers: .command)
+            }
+            Divider()
+            if appState.barTabs.contains(.search) {
+                Button("pad.menu.find") {
+                    PadKeys.open(.search, appState)
+                    if appState.requestedBarTab != nil { appState.wantsSearchField = true }
+                }
+                .keyboardShortcut("f", modifiers: .command)
+            }
+            Button("common.back") { PadKeys.back() }.keyboardShortcut(.escape, modifiers: [])
+        }
+    }
+}
+
+@MainActor
+enum PadKeys {
+    /// Under a film, a sheet or a page that covers the screen, a tab would change out of sight.
+    static func open(_ tab: ShellTab, _ appState: AppState) {
+        guard root?.presentedViewController == nil else { return }
+        appState.requestedBarTab = tab
+    }
+
+    /// The keyboard goes first, then the page on top, then the sheet it is in.
+    static func back() {
+        guard let root, let window = root.view.window else { return }
+        var top = root
+        while let next = top.presentedViewController, !next.isBeingDismissed { top = next }
+        // The film has its own Escape.
+        if PlayerLauncherHostVC.isPlayer(top) { return }
+        // Asked first: without a keyboard `endEditing` says yes as well.
+        if isTyping { window.endEditing(true); return }
+        if let pages = pages(in: top) { pages.popViewController(animated: true); return }
+        if top !== root, !top.isModalInPresentation { top.dismiss(animated: true) }
+    }
+
+    private static var isTyping: Bool {
+        PadFirstResponder.found = nil
+        UIApplication.shared.sendAction(#selector(UIResponder.padReportsItself), to: nil, from: nil, for: nil)
+        return PadFirstResponder.found is UITextInput
+    }
+
+    private static var root: UIViewController? {
+        UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow?.rootViewController }.first
+    }
+
+    /// The stack on screen that has a page to leave.
+    private static func pages(in controller: UIViewController) -> UINavigationController? {
+        for child in controller.children.reversed() where child.viewIfLoaded?.window != nil {
+            if let found = pages(in: child) { return found }
+        }
+        guard let stack = controller as? UINavigationController, stack.viewControllers.count > 1 else { return nil }
+        return stack
+    }
+}
+
+@MainActor
+private enum PadFirstResponder {
+    static weak var found: UIResponder?
+}
+
+private extension UIResponder {
+    /// Sent to nobody in particular, which iPadOS hands to whoever has the keyboard.
+    @objc func padReportsItself() { PadFirstResponder.found = self }
 }
 #endif

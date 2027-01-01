@@ -5,7 +5,6 @@ final class JellyfinClient {
     let httpClient: HTTPClientProtocol
     /// Stable per-install device id (auth header + stream URLs). Exposed because /Videos/ActiveEncodings kills transcodes by (DeviceId, PlaySessionId).
     private(set) var deviceID: String
-    private let appVersion: String
 
     var baseURL: URL?
     var accessToken: String? {
@@ -40,7 +39,6 @@ final class JellyfinClient {
     init(httpClient: HTTPClientProtocol = HTTPClient()) {
         self.httpClient = httpClient
         self.deviceID = Self.getOrCreateDeviceID()
-        self.appVersion = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0"
     }
 
     func request<T: Decodable>(
@@ -124,16 +122,7 @@ final class JellyfinClient {
 
     /// Single owner of the MediaBrowser header so client/device/version can't drift between the engine device profile and per-request headers.
     private func buildMediaBrowserHeader(includeToken: Bool) -> String {
-        var authParts = [
-            "Client=\"Sodalite\"",
-            "Device=\"Apple TV\"",
-            "DeviceId=\"\(deviceID)\"",
-            "Version=\"\(appVersion)\"",
-        ]
-        if includeToken, let token = accessToken {
-            authParts.append("Token=\"\(token)\"")
-        }
-        return "MediaBrowser \(authParts.joined(separator: ", "))"
+        ClientIdentity.authorizationHeader(deviceID: deviceID, token: includeToken ? accessToken : nil)
     }
 
     private func buildHeaders(requiresAuth: Bool) -> [String: String] {

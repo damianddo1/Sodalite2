@@ -11,6 +11,9 @@ enum RowCardMenu {
         var play: ((JellyfinItem, _ fromBeginning: Bool) -> Void)?
         var hideShow: ((JellyfinItem) -> Void)?
         var removeHistory: ((JellyfinItem) -> Void)?
+        /// A page that keeps its own word on what is watched and what is a favorite saves through it.
+        var setPlayed: ((JellyfinItem, Bool) -> Void)?
+        var setFavorite: ((JellyfinItem, Bool) -> Void)?
     }
 
     static func menu(for item: JellyfinItem, _ dependencies: DependencyContainer, ways: Ways) -> GlassMenu {
@@ -36,11 +39,19 @@ enum RowCardMenu {
             changes.append(.init(
                 isPlayed ? "contextMenu.markUnwatched" : "contextMenu.markWatched",
                 isPlayed ? "eye.slash" : "checkmark.circle"
-            ) { MediaMarks.setPlayed(!isPlayed, item, dependencies) })
+            ) {
+                if let setPlayed = ways.setPlayed { setPlayed(item, !isPlayed) } else {
+                    MediaMarks.setPlayed(!isPlayed, item, dependencies)
+                }
+            })
         }
         changes.append(.init(
             isFavorite ? "contextMenu.unfavorite" : "contextMenu.favorite", isFavorite ? "heart.slash" : "heart"
-        ) { MediaMarks.setFavorite(!isFavorite, item, dependencies) })
+        ) {
+            if let setFavorite = ways.setFavorite { setFavorite(item, !isFavorite) } else {
+                MediaMarks.setFavorite(!isFavorite, item, dependencies)
+            }
+        })
         if hasPosition, isOneTitle {
             changes.append(.init("contextMenu.removeFromContinueWatching", "xmark.circle") {
                 MediaMarks.clearPosition(item, dependencies)

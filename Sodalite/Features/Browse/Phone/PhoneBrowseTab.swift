@@ -42,7 +42,8 @@ struct PhoneBrowseTab<All: View>: View {
             .opacity(isChosen ? 1 : 0)
             .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: isChosen)
             .allowsHitTesting(isChosen)
-            .accessibilityHidden(!isChosen)
+            // Only ever hides: a plain `false` would bring back what the page itself hides, its backgrounds.
+            .accessibilityHidden(true, isEnabled: !isChosen)
             .zIndex(isChosen ? 1 : 0)
     }
 
@@ -54,7 +55,7 @@ struct PhoneBrowseTab<All: View>: View {
                 made.insert(tab)
                 chosen = tab
             }
-            .padding(.leading, space.metrics.margin)
+            .padding(.leading, PhoneLayout.leading(space))
             .padding(.top, metrics.choice)
             .ignoresSafeArea()
         }

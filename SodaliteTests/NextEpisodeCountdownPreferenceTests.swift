@@ -13,8 +13,8 @@ struct NextEpisodeCountdownPreferenceTests {
         return store
     }
 
-    @Test func lengthDefaultsToFifteenSeconds() {
-        #expect(PlaybackPreferences(store: defaults(#function)).nextEpisodeCountdownSeconds == 15)
+    @Test func lengthDefaultsToTenSeconds() {
+        #expect(PlaybackPreferences(store: defaults(#function)).nextEpisodeCountdownSeconds == 10)
     }
 
     /// The credits anchor is what shipped, so an untouched install keeps behaving as it did.
@@ -86,6 +86,6 @@ struct NextEpisodeCountdownPreferenceTests {
         prefs.autoplayCountdown = false
         #expect(prefs.nextEpisodeCountdownLength == 0)
         prefs.autoplayCountdown = true
-        #expect(prefs.nextEpisodeCountdownLength == 15)
+        #expect(prefs.nextEpisodeCountdownLength == 10)
     }
 }

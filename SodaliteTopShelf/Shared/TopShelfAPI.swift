@@ -87,14 +87,7 @@ nonisolated struct TopShelfAPI: Sendable {
     }
 
     private var authHeader: String {
-        let parts = [
-            "Client=\"Sodalite\"",
-            "Device=\"Apple TV\"",
-            "DeviceId=\"\(Self.deviceID)\"",
-            "Version=\"1.0\"",
-            "Token=\"\(session.accessToken)\"",
-        ]
-        return "MediaBrowser " + parts.joined(separator: ", ")
+        ClientIdentity.authorizationHeader(deviceID: Self.deviceID, token: session.accessToken)
     }
 
     /// `ParentThumbImageTag` rides along for the Thumb artwork option; a server that does not fill

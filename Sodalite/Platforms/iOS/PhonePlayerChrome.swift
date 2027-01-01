@@ -427,6 +427,7 @@ struct PhonePlayerCapsule: View {
 struct PhonePlayerPress: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
+            .padPointer()
             .scaleEffect(configuration.isPressed ? 0.93 : 1)
             .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
     }

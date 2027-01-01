@@ -2,10 +2,20 @@ import Foundation
 
 /// One release worth of user-visible changes; newest-first in `Changelog.entries`.
 struct ChangelogEntry: Identifiable, Sendable {
+    /// Whose release it was: Nexus counts its versions from 1.0.0 again, so a number alone is ambiguous.
+    enum App: String, Sendable {
+        case nexus = "Nexus"
+        case sodalite = "Sodalite"
+    }
+
+    var app: App = .nexus
     let version: String
     let highlights: [ChangelogHighlight]
 
-    var id: String { version }
+    var id: String { title }
+
+    /// Brand name + version, verbatim across languages.
+    var title: String { "\(app.rawValue) \(version)" }
 }
 
 /// One bullet point in a changelog entry; kind (new / improve / fix) selects colour + icon.

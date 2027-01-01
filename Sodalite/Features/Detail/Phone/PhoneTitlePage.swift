@@ -151,7 +151,7 @@ struct PhoneTitlePage<Hero: View, Rows: View>: View {
             }
             .onScrollPhaseChange { _, phase in if phase == .idle { state.rest() } }
             .onChange(of: space.size.height, initial: true) { ahead.height = $1 }
-            .onChange(of: space.size) { _, _ in hold(bar: space.metrics.shape == .openTall ? 60 : 0) }
+            .onChange(of: space.size) { _, _ in hold(bar: space.metrics.isPad ? 80 : space.metrics.shape == .openTall ? 60 : 0) }
             .overlay(alignment: .top) { PhoneTopShade(isShown: state.hasLeftTop, metrics: space.metrics, isStrong: true) }
         }
         .foregroundStyle(.white)
@@ -159,6 +159,7 @@ struct PhoneTitlePage<Hero: View, Rows: View>: View {
         .environment(\.phonePicturesAhead, ahead)
         .onAppear { ahead.start(ImageAuth.snapshot(dependencies.sessionRegistry)) }
         .onDisappear { ahead.rest() }
+        .keepsPhoneMarks()
         .environment(\.colorScheme, .dark)
         .dynamicTypeSize(...DynamicTypeSize.accessibility2)
         // Menus and alerts of the system, which would take the app's accent.

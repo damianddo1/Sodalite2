@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The measurements of the top of a title's page in each of the four shapes.
+/// The measurements of the top of a title's page in each of the shapes.
 nonisolated struct PhoneHeroMetrics: Equatable, Sendable {
     let isOpen: Bool
     let top: CGFloat
@@ -13,10 +13,13 @@ nonisolated struct PhoneHeroMetrics: Equatable, Sendable {
     let gap: CGFloat
     let logo: CGFloat
     let name: CGFloat
+    /// How much of the story shows before it is tapped.
+    let story: Int
 
-    init(size: CGSize, margin: CGFloat, title: String) {
-        let isLong = title.count > 48
-        switch PhoneMetrics.shape(of: size) {
+    init(size: CGSize, margin: CGFloat, title: String, isPad: Bool = PhoneLayout.isPad) {
+        let isLong = title.count > 48, shape = PhoneMetrics.shape(of: size, isPad: isPad)
+        story = shape == .padWide || shape == .padTall ? 3 : 2
+        switch shape {
         case .tall:
             isOpen = false
             top = min(232, (size.height * 0.243).rounded())
@@ -48,6 +51,17 @@ nonisolated struct PhoneHeroMetrics: Equatable, Sendable {
             // Just past the fold, which nothing may stand on.
             words = (size.width / 2).rounded() + 18
             (gap, logo, name) = (14, 36, isLong ? 27 : 30)
+        case .padTall, .padWide:
+            isOpen = true
+            // Below the Back button and the tabs.
+            top = 96
+            let isWide = shape == .padWide, foot = (size.height * (isWide ? 0.8 : 0.56)).rounded()
+            let width = min((foot - top) / 1.5, size.width * 0.36).rounded()
+            height = foot
+            poster = CGSize(width: width, height: (width * 1.5).rounded())
+            // Right after the poster: there is no fold to stay clear of.
+            words = margin + width + (isWide ? 40 : 30)
+            (gap, logo, name) = (16, isWide ? 48 : 44, isLong ? 30 : 38)
         }
     }
 }
@@ -61,8 +75,9 @@ nonisolated struct PhonePersonMetrics: Equatable, Sendable {
     let words: CGFloat
     let name: CGFloat
 
-    init(size: CGSize, margin: CGFloat) {
-        switch PhoneMetrics.shape(of: size) {
+    init(size: CGSize, margin: CGFloat, isPad: Bool = PhoneLayout.isPad) {
+        let shape = PhoneMetrics.shape(of: size, isPad: isPad)
+        switch shape {
         case .tall:
             (isOpen, top, height, photo) = (false, 116, nil, CGSize(width: 166, height: 249))
             (words, name) = (margin + 166 + 18, 32)
@@ -78,6 +93,12 @@ nonisolated struct PhonePersonMetrics: Equatable, Sendable {
             (isOpen, top, height) = (true, 28, foot)
             photo = CGSize(width: ((foot - 28) / 1.5).rounded(), height: foot - 28)
             (words, name) = ((size.width / 2).rounded() + 18, 40)
+        case .padTall, .padWide:
+            let isWide = shape == .padWide, foot = (size.height * (isWide ? 0.72 : 0.46)).rounded()
+            let width = min((foot - 96) / 1.5, size.width * 0.34).rounded()
+            (isOpen, top, height) = (true, 96, isWide ? foot : nil)
+            photo = CGSize(width: width, height: (width * 1.5).rounded())
+            (words, name) = (margin + width + (isWide ? 40 : 30), 44)
         }
     }
 }
@@ -87,8 +108,8 @@ nonisolated struct PhoneSheetMetrics: Equatable, Sendable {
     let edges: EdgeInsets
     let button: CGFloat
 
-    init(size: CGSize) {
-        switch PhoneMetrics.shape(of: size) {
+    init(size: CGSize, isPad: Bool = PhoneLayout.isPad) {
+        switch PhoneMetrics.shape(of: size, isPad: isPad) {
         case .tall: (edges, button) = (EdgeInsets(top: 60, leading: 8, bottom: 8, trailing: 8), 50)
         case .short: (edges, button) = (EdgeInsets(top: 16, leading: 8, bottom: 8, trailing: 8), 41)
         case .openTall: (edges, button) = (EdgeInsets(top: 60, leading: 85, bottom: 24, trailing: 85), 50)
@@ -96,6 +117,9 @@ nonisolated struct PhoneSheetMetrics: Equatable, Sendable {
         case .openWide:
             (edges, button) = (
                 EdgeInsets(top: 20, leading: (size.width / 2).rounded() + 16, bottom: 14, trailing: 14), 50)
+        case .padTall, .padWide:
+            let side = max(40, (size.width - 560) / 2).rounded()
+            (edges, button) = (EdgeInsets(top: 60, leading: side, bottom: 30, trailing: side), 50)
         }
     }
 }

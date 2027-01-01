@@ -18,13 +18,13 @@
 		<true/>
 	</dict>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Nexus reaches Jellyfin and AetherEngine media servers on your local network. Required for direct play of media from a server in your home.</string>
+	<string>Nexus connects to the Jellyfin and Seerr servers on your home network so you can browse and play your media.</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
-	<!-- Trakt app id, from the TRAKT_CLIENT_ID build setting in project.yml. Public by design (the
+	<!-- Trakt app id, from the NEXUS_TRAKT_CLIENT_ID build setting in project.yml. Public by design (the
 	     device sign-in takes no client secret). Empty hides Trakt in the app. -->
 	<key>TraktClientID</key>
-	<string>$(TRAKT_CLIENT_ID)</string>
+	<string>$(NEXUS_TRAKT_CLIENT_ID)</string>
 	<!-- Sodalite#232: lets AVKit use the full wide area when the Apple TV is set to a wide
 	     system aspect ratio (constant-image-height / anamorphic projectors) instead of a centered
 	     16:9 region. Undocumented key, no API or entitlement behind it; no effect on iOS. -->
@@ -33,16 +33,14 @@
 	<!-- Shared by both app targets; this file wins over any INFOPLIST_KEY_UIBackgroundModes.
 	     audio: tvOS otherwise kills the audio session on backgrounding and pauses playback
 	     the moment the user leaves the app, even with a live PiP window.
-	     remote-notification: CKSyncEngine receives remote changes through silent CloudKit
-	     pushes; without this mode they are never delivered and cloud sync only ever fetches
-	     when the app foregrounds.
+	     Not remote-notification: only the silent CloudKit pushes of cloud sync need it, and that is
+	     off (CloudSyncService.isEntitledForCloudKit). It has to come back together with sync.
 	     processing: Sodalite#81, the continued-processing task that shows download progress
 	     in the Dynamic Island (iOS). -->
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>audio</string>
 		<string>fetch</string>
-		<string>remote-notification</string>
 		<string>processing</string>
 	</array>
 	<key>BGTaskSchedulerPermittedIdentifiers</key>
@@ -101,6 +99,11 @@
 		<string>Inter.ttf</string>
 		<string>Sora.ttf</string>
 	</array>
+	<key>UILaunchScreen~ipad</key>
+	<dict>
+		<key>UIColorName</key>
+		<string>PhoneLaunchGround</string>
+	</dict>
 	<key>UILaunchScreen~iphone</key>
 	<dict>
 		<key>UIColorName</key>

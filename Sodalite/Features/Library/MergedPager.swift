@@ -43,6 +43,7 @@ final class MergedPager {
         while page.count < pageSize {
             // The active server failing a later page ends this page early instead of letting the
             // grid continue on the secondaries alone and lose the active server for good (BRW-208).
+            // A page that was called off ends the same way.
             if await refill() { break }
             guard let index = headIndex() else { break }
             let item = cursors[index].buffer.removeFirst()
@@ -53,7 +54,8 @@ final class MergedPager {
     }
 
     /// Every cursor that ran dry and is not exhausted fetches its next page, all at once, so the
-    /// head comparison always sees one item from every server still in play. Returns true when the active server failed a page after its first one; it stays in play for a retry.
+    /// head comparison always sees one item from every server still in play. Returns true when the active server failed a page after its first one, or the page was called off;
+    /// every server concerned stays in play for a retry.
     private func refill() async -> Bool {
         let needy = cursors.indices.filter { cursors[$0].buffer.isEmpty && !cursors[$0].exhausted }
         guard !needy.isEmpty else { return false }
@@ -72,11 +74,16 @@ final class MergedPager {
             for await (index, response) in group { collected[index] = response }
             return collected
         }
-        var activeStalled = false
+        var stalled = false
         for index in needy {
             guard let response = results[index] ?? nil else {
+                // Called off, by another letter for instance, which says nothing about the server.
+                if Task.isCancelled {
+                    stalled = true
+                    continue
+                }
                 if cursors[index].source.isActive, cursors[index].loaded {
-                    activeStalled = true
+                    stalled = true
                     continue
                 }
                 cursors[index].exhausted = true
@@ -97,7 +104,7 @@ final class MergedPager {
                 cursors[index].exhausted = true
             }
         }
-        return activeStalled
+        return stalled
     }
 
     private func headIndex() -> Int? {

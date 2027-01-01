@@ -93,16 +93,24 @@ struct PhoneCollectionPage: View {
                 ForEach(Array(section.items.enumerated()), id: \.element.id) { index, item in
                     PhoneCard(
                         card: maker.poster(
-                            item, id: item.id, picture: dependencies.jellyfinImageService.posterURL(for: item), policy: policy,
+                            vm.shown(item), id: item.id, picture: dependencies.jellyfinImageService.posterURL(for: item), policy: policy,
                             style: section.style),
                         metrics: metrics, open: { open(item) }
                     ) { card in
-                        card.item.map { RowCardMenu.menu(for: $0, dependencies, ways: .init(open: open)) }
+                        card.item.map { RowCardMenu.menu(for: $0, dependencies, ways: ways) }
                     }
                     .modifier(PhoneGridAhead(index: index, columns: columns, items: section.items, images: dependencies.jellyfinImageService))
                 }
             }
         }
+    }
+
+    /// Marks go through the page, which Play and Shuffle ask as well.
+    private var ways: RowCardMenu.Ways {
+        var ways = RowCardMenu.Ways(open: open)
+        ways.setPlayed = { item, isPlayed in Task { await vm.setEpisodePlayed(item, isPlayed: isPlayed) } }
+        ways.setFavorite = { item, isFavorite in Task { await vm.setEpisodeFavorite(item, isFavorite: isFavorite) } }
+        return ways
     }
 
     private func list(_ items: [JellyfinItem]) -> some View {
@@ -111,7 +119,9 @@ struct PhoneCollectionPage: View {
                 Button { open(item) } label: { row(item) }
                     .buttonStyle(PhonePressStyle())
                     .modifier(PhoneCardMenu(isOffered: true, corner: 13) {
-                        RowCardMenu.menu(for: item, dependencies, ways: .init(open: open))
+                        let item = vm.shown(item)
+                        return RowCardMenu.menu(
+                            for: item.marked(PhoneMarks.shared.mark(of: item)), dependencies, ways: ways)
                     })
             }
         }

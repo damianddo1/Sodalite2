@@ -58,7 +58,7 @@ struct PhoneTitleHero<Buttons: View>: View {
             }
             lines
             buttons()
-            storyLine
+            storyLine(hero)
             creditLines
         }
         .padding(.leading, space.metrics.margin)
@@ -72,7 +72,7 @@ struct PhoneTitleHero<Buttons: View>: View {
             VStack(alignment: .leading, spacing: hero.gap) {
                 heading(hero)
                 lines
-                storyLine
+                storyLine(hero)
                 creditLines
                 buttons()
             }
@@ -85,7 +85,9 @@ struct PhoneTitleHero<Buttons: View>: View {
 
     private func heading(_ hero: PhoneHeroMetrics) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            PhoneLogo(url: logo, name: name, size: hero.logo, nameSize: hero.name, lines: 6)
+            PhoneLogo(
+                url: logo, name: name, size: hero.logo, nameSize: hero.name, lines: 6,
+                width: space.size.width - hero.words - space.metrics.margin - space.rail)
             if let eyebrow { Text(verbatim: eyebrow).phoneText(.control).lineLimit(2).modifier(PhoneWordShadow()) }
             if !facts.isEmpty {
                 let line = Text(verbatim: facts.joined(separator: " · "))
@@ -131,9 +133,9 @@ struct PhoneTitleHero<Buttons: View>: View {
     }
 
     @ViewBuilder
-    private var storyLine: some View {
-        if let story, !story.isEmpty { PhoneStory(text: story, isHidden: isStoryHidden, reveal: reveal) }
-        else if awaited.contains(.story) { PhoneStory(text: " \n ").hidden() }
+    private func storyLine(_ hero: PhoneHeroMetrics) -> some View {
+        if let story, !story.isEmpty { PhoneStory(text: story, lines: hero.story, isHidden: isStoryHidden, reveal: reveal) }
+        else if awaited.contains(.story) { PhoneStory(text: Array(repeating: " ", count: hero.story).joined(separator: "\n"), lines: hero.story).hidden() }
     }
 
     @ViewBuilder
@@ -339,6 +341,7 @@ struct PhoneMainButton {
 struct PhoneIcon: Identifiable {
     let id: String
     let symbol: String
+    /// What it stands for, not what pressing it does: VoiceOver adds "selected" where it is on.
     let label: LocalizedStringKey
     var isOn = false
     let action: () -> Void
@@ -479,6 +482,7 @@ struct PhoneMainButtonStyle: ButtonStyle {
                 face.foregroundStyle(.white).appGlass(in: Capsule())
             }
         }
+        .padPointer()
         .scaleEffect(configuration.isPressed ? 0.97 : 1)
         .animation(.spring(duration: 0.3, bounce: 0.2), value: configuration.isPressed)
         .padding(.vertical, max(0, (PhoneMetrics.touch - grown) / 2))

@@ -42,6 +42,8 @@ final class MergedGridState {
         let fresh = MergedPager(sources: sources, sort: sort, pageSize: pageSize)
         let first = filter(await fresh.nextPage())
         guard current == generation else { return .kept }
+        // Called off before anything came: an empty page would read as an empty library.
+        guard !Task.isCancelled else { return .failed }
         if let active = sources.first(where: \.isActive)?.serverID, fresh.failedServerIDs.contains(active) {
             return .failed
         }
@@ -57,6 +59,8 @@ final class MergedGridState {
         let started = generation
         let page = filter(await current.nextPage())
         guard started == generation, current === pager else { return false }
+        // Called off with nothing to add. What did come stays, its cursor has moved past it.
+        if page.isEmpty, Task.isCancelled { return false }
         let known = Set(items.map(\.originKey))
         items += page.filter { !known.contains($0.originKey) }
         paginated = true

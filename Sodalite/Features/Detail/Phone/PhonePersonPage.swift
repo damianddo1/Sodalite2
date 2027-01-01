@@ -22,7 +22,9 @@ struct PhonePersonPage<Rows: View>: View {
                 photo(metrics).frame(width: metrics.words - space.metrics.margin, alignment: .leading)
                 VStack(alignment: .leading, spacing: 0) {
                     Text(verbatim: facts.name)
-                        .phoneText(.hero(facts.name.count > 22 ? metrics.name - 5 : metrics.name))
+                        .phoneText(
+                            .hero(facts.name.count > 22 ? metrics.name - 5 : metrics.name), keeping: facts.name,
+                            in: space.size.width - metrics.words - space.metrics.margin - space.rail)
                         .lineLimit(4)
                         .minimumScaleFactor(0.7)
                         .accessibilityAddTraits(.isHeader)

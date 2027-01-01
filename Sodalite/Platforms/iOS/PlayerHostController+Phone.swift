@@ -10,7 +10,8 @@ extension PlayerHostController {
         let layout = PhonePlayerLayout(
             size: view.bounds.size,
             insets: .init(top: insets.top, left: insets.left, bottom: insets.bottom, right: insets.right),
-            fold: viewModel.externalPlaybackDestination == nil ? viewModel.foldLayout : nil)
+            fold: viewModel.externalPlaybackDestination == nil ? viewModel.foldLayout : nil,
+            corner: PhoneLayout.windowButtons, isPad: PhoneLayout.isPad)
         let before = viewModel.phoneLayout
         if layout != before {
             viewModel.phoneLayout = layout
@@ -21,6 +22,19 @@ extension PlayerHostController {
         // A turn animates by itself. The fold moves nothing but the picture, so that is done here.
         let folds = before.map { ($0.mode == .folded) != (layout.mode == .folded) } == true
         placePhonePicture(animated: folds && view.window != nil)
+    }
+
+    /// Moving a pointer over the film brings the controls, as a touch does.
+    func observePhonePointer() {
+        guard viewModel.usesPhonePlayer, PhoneLayout.isPad else { return }
+        view.addGestureRecognizer(UIHoverGestureRecognizer(target: self, action: #selector(pointerMoved)))
+    }
+
+    @objc private func pointerMoved(_ hover: UIHoverGestureRecognizer) {
+        // A Pencil held above the glass is on its way to a touch.
+        guard hover.state == .changed, hover.zOffset == 0, !viewModel.isInputLocked, !viewModel.isDropdownOpen,
+              !viewModel.isNextUpVisible, !viewModel.isSeekBrowsing, viewModel.errorMessage == nil else { return }
+        viewModel.showControls ? viewModel.scheduleControlsHide() : viewModel.showControlsTemporarily()
     }
 
     /// Apple's view brings its own black and moves with the picture, so the rest of the screen needs some too.

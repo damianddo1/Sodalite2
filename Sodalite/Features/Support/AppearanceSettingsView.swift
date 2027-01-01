@@ -320,11 +320,18 @@ struct AppearanceSettingsView: View {
             boolRow(
                 icon: "music.note.tv",
                 title: "settings.appearance.nowPlayingPoster",
-                subtitle: "settings.appearance.nowPlayingPoster.subtitle",
+                subtitle: nowPlayingPosterSubtitle,
                 value: Binding(get: { appearance.nowPlayingUsesSeriesPoster },
                                set: { appearance.nowPlayingUsesSeriesPoster = $0 })
             )
         }
+    }
+
+    private var nowPlayingPosterSubtitle: LocalizedStringKey {
+        #if os(iOS)
+        if PhoneLayout.isPad { return "settings.appearance.nowPlayingPoster.subtitle.ipad" }
+        #endif
+        return "settings.appearance.nowPlayingPoster.subtitle"
     }
 
     private func boolRow(

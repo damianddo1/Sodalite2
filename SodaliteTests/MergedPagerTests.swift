@@ -110,4 +110,64 @@ struct MergedPagerTests {
         #expect(await pager.nextPage().map(\.id) == Array(a.dropFirst(50)).map(\.id))
         #expect(!pager.hasMore)
     }
+
+    // MARK: Called off
+
+    /// A server that answers its first page at once and holds every later one until the test lets go.
+    private final class Gate {
+        var isOpen = false
+        var waiting = 0
+        func pass() async throws {
+            waiting += 1
+            defer { waiting -= 1 }
+            while !isOpen { try await Task.sleep(for: .milliseconds(5)) }
+        }
+    }
+
+    private func gated(_ server: String, _ all: [JellyfinItem], _ gate: Gate) -> MergedPager.Source {
+        MergedPager.Source(serverID: server, isActive: false) { start, limit in
+            if start > 0 { try await gate.pass() }
+            return JellyfinItemsResponse(items: Array(all.dropFirst(start).prefix(limit)), totalRecordCount: all.count)
+        }
+    }
+
+    /// Another letter picked while a jump still loads cancels it. The server it was waiting for may not pay for that.
+    @Test func aPageThatWasCalledOffCostsNoServerItsTitles() async throws {
+        let a = try (0..<90).map { try item("a\($0)", server: "a", sort: String(format: "a%03d", $0 * 2)) }
+        let b = try (0..<90).map { try item("b\($0)", server: "b", sort: String(format: "a%03d", $0 * 2 + 1)) }
+        let gate = Gate()
+        let grid = MergedGridState()
+        let first = await grid.load(
+            sources: [source("a", a, active: true), gated("b", b, gate)], sort: .default, pageSize: 30)
+        #expect(first == .replaced(cacheable: true))
+
+        let jump = Task { while grid.hasMore, !Task.isCancelled { guard await grid.loadMore() else { break } } }
+        while gate.waiting == 0 { try await Task.sleep(for: .milliseconds(5)) }
+        jump.cancel()
+        await jump.value
+        #expect(grid.hasMore)
+
+        gate.isOpen = true
+        while grid.hasMore { #expect(await grid.loadMore()) }
+        #expect(grid.items.count == 180)
+        #expect(grid.items.map { $0.sortName ?? "" } == (a + b).map { $0.sortName ?? "" }.sorted())
+    }
+
+    /// An empty first page would read as an empty library, and could be stored as one.
+    @Test func aFirstPageThatWasCalledOffIsNoEmptyLibrary() async throws {
+        let a = [try item("a1", server: "a", sort: "a")]
+        let gate = Gate()
+        let slow = MergedPager.Source(serverID: "a", isActive: true) { _, _ in
+            try await gate.pass()
+            return JellyfinItemsResponse(items: a, totalRecordCount: 1)
+        }
+        let grid = MergedGridState()
+        let load = Task { await grid.load(sources: [slow], sort: .default, pageSize: 30) }
+        while gate.waiting == 0 { try await Task.sleep(for: .milliseconds(5)) }
+        load.cancel()
+        #expect(await load.value == .failed)
+        gate.isOpen = true
+        #expect(await grid.load(sources: [slow], sort: .default, pageSize: 30) == .replaced(cacheable: true))
+        #expect(grid.items.map(\.id) == ["a1"])
+    }
 }

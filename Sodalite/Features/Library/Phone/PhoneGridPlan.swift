@@ -27,8 +27,11 @@ nonisolated struct PhoneGridPlan: Equatable, Sendable {
     }
 
     /// Three side by side on a phone, four on a folding one held upright and six across it. More where a
-    /// phone lies on its side.
+    /// phone lies on its side, and five to eight on an iPad.
     static func columns(width: CGFloat, poster: CGFloat, spacing: CGFloat, shape: PhoneMetrics.Shape) -> Int {
+        if shape == .padTall || shape == .padWide {
+            return min(8, max(5, Int(((width + spacing) / (poster * 0.84 + spacing)).rounded())))
+        }
         let fits = Int(((width + spacing) / (poster + spacing)).rounded())
         return max(shape == .openWide ? 6 : shape == .openTall ? 4 : 3, fits)
     }
@@ -44,18 +47,21 @@ nonisolated struct PhoneGridMetrics: Equatable, Sendable {
     /// Beside the Back button the bar has to be part of the system's own, which takes every touch there.
     let isInSystemBar: Bool
 
-    /// `insets` count the bar with the Back button, `window` is the top of the screen without it.
-    init(size: CGSize, insets: EdgeInsets, window: CGFloat, margin: CGFloat) {
+    /// `insets` count the bar with the Back button, `window` is the top of the screen without it. `buttons` is how
+    /// far an iPad window's own buttons move Back to the right.
+    init(size: CGSize, insets: EdgeInsets, window: CGFloat, margin: CGFloat, buttons: CGFloat = 0) {
         let rail = insets.trailing, isAside = PhoneMetrics.keepsClockAside(insets)
-        isInSystemBar = !isAside
+        let shape = PhoneMetrics.shape(of: size)
+        // On an iPad the tabs are there, so the bar stands under them.
+        isInSystemBar = !isAside && shape != .padTall && shape != .padWide
         func bar(_ x: CGFloat, _ y: CGFloat, to end: CGFloat, _ height: CGFloat) -> CGRect {
             CGRect(x: x, y: y, width: max(120, end - x), height: height)
         }
-        switch PhoneMetrics.shape(of: size) {
+        switch shape {
         case .tall:
             // Beside the Back button.
             let top = max(window - 2, 18)
-            self.bar = bar(70, top, to: size.width - 14, 48)
+            self.bar = bar(70 + buttons, top, to: size.width - 14, 48)
             (title, plainTitle) = (top + 66, top + 60)
             strip = EdgeInsets(top: top + 94, leading: 0, bottom: insets.bottom + 44, trailing: 2)
         case .openTall:
@@ -66,13 +72,19 @@ nonisolated struct PhoneGridMetrics: Equatable, Sendable {
         case .short where !isAside:
             // A phone on its side, with the Back button on the left.
             let top = max((window + insets.top) / 2 - 20, 8)
-            self.bar = bar(margin + 58, top, to: size.width - margin - rail, 40)
+            self.bar = bar(margin + 58 + buttons, top, to: size.width - margin - rail, 40)
             (title, plainTitle) = (top + 58, top + 52)
             strip = EdgeInsets(top: top + 50, leading: 0, bottom: 22, trailing: rail)
         case .short:
             self.bar = bar(margin, 20, to: size.width - rail - 10, 40)
             (title, plainTitle) = (84, 24)
             strip = EdgeInsets(top: 88, leading: 0, bottom: 22, trailing: rail)
+        case .padTall, .padWide:
+            // Under the tabs and the Back button, which share the top of the screen.
+            let top = PhoneMetrics.padTop(insets, window: window)
+            self.bar = bar(margin, top + 8, to: min(size.width - margin, margin + 700), 48)
+            (title, plainTitle) = (top + 72, top + 12)
+            strip = EdgeInsets(top: top + 72, leading: 0, bottom: insets.bottom + 22, trailing: 2)
         case .openWide:
             self.bar = bar(margin, 22, to: min(size.width - rail - 20, margin + 700), 48)
             (title, plainTitle) = (88, 28)

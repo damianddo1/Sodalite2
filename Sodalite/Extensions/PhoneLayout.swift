@@ -1,12 +1,23 @@
 import SwiftUI
 
-/// The one switch for the iPhone's own layout. iPad, Mac and Apple TV keep theirs.
+/// The one switch for the layout iPhone and iPad share. Mac and Apple TV keep theirs.
 enum PhoneLayout {
+    /// What only a phone does, such as turning the player sideways, asks for a phone instead.
     @MainActor static let isOn: Bool = {
         #if os(iOS)
-        UIDevice.current.userInterfaceIdiom == .phone
+        true
         #else
         false
+        #endif
+    }()
+
+    /// An iPad has no fold and no clock at the side, so its large shapes are its own.
+    nonisolated static let isPad: Bool = {
+        #if os(iOS)
+        if Thread.isMainThread { return MainActor.assumeIsolated { UIDevice.current.userInterfaceIdiom == .pad } }
+        return DispatchQueue.main.sync { UIDevice.current.userInterfaceIdiom == .pad }
+        #else
+        return false
         #endif
     }()
 
@@ -17,11 +28,39 @@ enum PhoneLayout {
             .first ?? CGSize(width: 440, height: 956)
     }
 
+    /// How far a window's own buttons reach into it from the left, on an iPad. Nothing on a phone or a full screen.
+    @MainActor static var windowButtons: CGFloat {
+        guard isPad, let window = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first
+        else { return 0 }
+        return max(0, window.edgeInsets(for: .safeArea(cornerAdaptation: .horizontal)).left - window.safeAreaInsets.left)
+    }
+
+    /// Where the bar at the top of a page may begin.
+    @MainActor static func leading(_ space: PhonePageSpace) -> CGFloat {
+        PhoneMetrics.leading(space.metrics, insets: space.insets, window: windowInsets.top, buttons: windowButtons)
+    }
+
     /// What the clock and the bars at the edges of the screen take, without the bar of a pushed page.
     @MainActor static var windowInsets: UIEdgeInsets {
         UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow?.safeAreaInsets }.first ?? .zero
     }
     #endif
+}
+
+extension View {
+    /// Apple's own answer to a pointer, on an iPad alone.
+    @ViewBuilder
+    func padPointer(_ shape: some Shape = Capsule(), lifts: Bool = false) -> some View {
+        #if os(iOS)
+        if PhoneLayout.isPad {
+            contentShape(.hoverEffect, shape).hoverEffect(lifts ? .lift : .highlight)
+        } else {
+            self
+        }
+        #else
+        self
+        #endif
+    }
 }
 
 /// What the phone's bar tells the page of one tab.
@@ -39,7 +78,7 @@ extension EnvironmentValues {
     @Entry var phoneTab: PhoneTab?
 }
 
-/// The sizes of the iPhone's pages, chosen by the space there is and never by the name of a phone.
+/// The sizes of the iPhone's and the iPad's pages, chosen by the space there is and never by the name of a device.
 nonisolated struct PhoneMetrics: Equatable, Sendable {
     enum Shape: Equatable, Sendable {
         /// An ordinary phone held upright.
@@ -48,6 +87,8 @@ nonisolated struct PhoneMetrics: Equatable, Sendable {
         case short
         /// A folding phone that is open.
         case openTall, openWide
+        /// An iPad, or a window on it that is about as large. A smaller window is one of the phones above.
+        case padTall, padWide
     }
 
     let shape: Shape
@@ -66,16 +107,24 @@ nonisolated struct PhoneMetrics: Equatable, Sendable {
     /// Under the last row, besides what the system keeps clear.
     var bottom: CGFloat
 
-    var isOpen: Bool { shape == .openTall || shape == .openWide }
+    /// Room for a large poster with everything else beside it.
+    var isOpen: Bool { shape == .openTall || shape == .openWide || isPad }
+    var isWide: Bool { shape == .openWide || shape == .padWide }
+    var isPad: Bool { shape == .padTall || shape == .padWide }
+    /// Settings with its list at the left and the page beside it.
+    var splitsSettings: Bool { isWide || isPad }
 
-    static func shape(of size: CGSize) -> Shape {
-        if min(size.width, size.height) >= 600 { return size.width > size.height ? .openWide : .openTall }
+    static func shape(of size: CGSize, isPad: Bool = PhoneLayout.isPad) -> Shape {
+        if min(size.width, size.height) >= 600 {
+            if isPad { return size.width > size.height ? .padWide : .padTall }
+            return size.width > size.height ? .openWide : .openTall
+        }
         return size.height < size.width * 1.6 ? .short : .tall
     }
 
     /// `size` is the whole screen, bars included.
-    init(size: CGSize) {
-        shape = Self.shape(of: size)
+    init(size: CGSize, isPad: Bool = PhoneLayout.isPad) {
+        shape = Self.shape(of: size, isPad: isPad)
         func wideCard(_ width: CGFloat) -> CGSize { CGSize(width: width, height: (width * 9 / 16).rounded()) }
         func posterCard(_ width: CGFloat) -> CGSize { CGSize(width: width, height: width * 1.5) }
         switch shape {
@@ -95,6 +144,15 @@ nonisolated struct PhoneMetrics: Equatable, Sendable {
             (margin, spacing, wide, poster) = (30, 16, wideCard(292), posterCard(142))
             (hero, art, heroTrailing, titleSize, button, bottom) = (
                 480, size.height, (size.width / 2 + 20).rounded(), 46, 48, 36)
+        case .padTall, .padWide:
+            // By the area, so that turning an iPad changes how many cards there are and not how large they are.
+            let card = min(178, max(146, ((size.width * size.height).squareRoot() * 0.16).rounded()))
+            (margin, spacing, wide, poster) = (40, 18, wideCard(card * 2), posterCard(card))
+            // The first row stays in view under the banner.
+            hero = (size.height * (shape == .padWide ? 0.64 : 0.58)).rounded()
+            art = shape == .padWide ? size.height : hero + 70
+            heroTrailing = max(40, size.width - 40 - Self.padWords)
+            (titleSize, button, bottom) = (54, 50, 36)
         }
     }
 
@@ -102,7 +160,9 @@ nonisolated struct PhoneMetrics: Equatable, Sendable {
     /// large or small enough to fill the width.
     func filling(_ width: CGFloat, isWide: Bool) -> (metrics: PhoneMetrics, columns: Int) {
         let drawn = isWide ? wide : poster
-        let columns = max(1, Int(((width + spacing) / (drawn.width + spacing)).rounded()))
+        // A grid on an iPad holds a few more than its rows show side by side.
+        let asked = drawn.width * (isPad && !isWide ? 0.84 : 1)
+        let columns = max(1, Int(((width + spacing) / (asked + spacing)).rounded()))
         let side = max(1, ((width - spacing * CGFloat(columns - 1)) / CGFloat(columns)).rounded(.down))
         let card = CGSize(width: side, height: (side * drawn.height / drawn.width).rounded())
         var metrics = self
@@ -112,6 +172,22 @@ nonisolated struct PhoneMetrics: Equatable, Sendable {
 
     /// Whether the clock and the bars stand in a column on the right, as on a folding phone.
     static func keepsClockAside(_ insets: EdgeInsets) -> Bool { insets.trailing > 60 && insets.leading < 20 }
+
+    /// Where an iPad's tabs end. The system counts a second bar for a moment where a page comes up first.
+    static func padTop(_ insets: EdgeInsets, window: CGFloat) -> CGFloat { min(insets.top, window + 62) }
+
+    /// Whether a page's own bar is the first thing in an iPad's window: in a narrow one the tabs are at the bottom.
+    static func padTabsAreBelow(_ insets: EdgeInsets, window: CGFloat) -> Bool { insets.top < window + 30 }
+
+    /// Where a page's own bar begins: after the window's own buttons, `buttons` wide, when it stands beside them.
+    static func leading(_ metrics: PhoneMetrics, insets: EdgeInsets, window: CGFloat, buttons: CGFloat) -> CGFloat {
+        let isPadShape = metrics.shape == .padTall || metrics.shape == .padWide
+        guard buttons > 0, !isPadShape || padTabsAreBelow(insets, window: window) else { return metrics.margin }
+        return max(metrics.margin, buttons + 8)
+    }
+
+    /// No line of words on an iPad is longer.
+    static let padWords: CGFloat = 620
 
     static let wideCorner: CGFloat = 13
     static let posterCorner: CGFloat = 12

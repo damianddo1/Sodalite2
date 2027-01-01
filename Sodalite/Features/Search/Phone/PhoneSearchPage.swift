@@ -43,13 +43,14 @@ struct PhoneSearchPage: View {
         // The keyboard covers the page; it does not make it another shape.
         .ignoresSafeArea(.keyboard)
         .hidesToolbarBackground()
+        .keepsPhoneMarks(until: vm.query)
         .onChange(of: vm.query) { _, _ in vm.scheduleSearch() }
         .onChange(of: isEditing) { _, isEditing in if isFocused != isEditing { isFocused = isEditing } }
         .onChange(of: isFocused) { _, isFocused in if isEditing != isFocused { isEditing = isFocused } }
     }
 
     private static func field(_ space: PhonePageSpace) -> CGRect {
-        let window = PhoneLayout.windowInsets.top, margin = space.metrics.margin
+        let window = PhoneLayout.windowInsets.top, margin = PhoneLayout.leading(space)
         let isAside = PhoneMetrics.keepsClockAside(space.insets)
         return switch space.metrics.shape {
         case .tall: CGRect(x: margin, y: max(window - 5, 18), width: space.size.width - margin - 70, height: 46)
@@ -57,6 +58,11 @@ struct PhoneSearchPage: View {
             x: margin, y: isAside ? 18 : max(window, 14), width: space.size.width - margin - max(space.rail + 8, 74), height: 42)
         // Up to the clock.
         case .openTall: CGRect(x: margin, y: 45, width: space.size.width - margin - 132, height: 46)
+        case .padTall, .padWide:
+            // Up to the profile, where the tabs are at the bottom.
+            CGRect(x: margin, y: PhoneMetrics.padTop(space.insets, window: window) + 8,
+                   width: min(620, space.size.width - margin
+                       - (PhoneMetrics.padTabsAreBelow(space.insets, window: window) ? space.metrics.margin + 62 : margin)), height: 48)
         // Up to the fold.
         case .openWide: CGRect(x: margin, y: 22, width: space.size.width / 2 - margin, height: 46)
         }
