@@ -201,3 +201,29 @@ struct PiPProfileSwitchTests {
         withExtendedLifetime(window) {}
     }
 }
+
+/// The tests run on Apple TV, where these lines do not exist, so they are read instead.
+@Suite("Volume indicator and the small window")
+struct PiPVolumeIndicatorTests {
+    private func source(_ path: String) throws -> String {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+        return try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
+    }
+
+    /// Every play in the window used to hide the system's indicator, with no page of ours to show one.
+    @Test("playing takes the indicator over only while the player's page watches the volume")
+    func onlyWithPage() throws {
+        let lines = try source("Sodalite/Player/PlayerViewModel.swift").components(separatedBy: "\n")
+            .filter { $0.contains("PlayerSystemVolume.activate()") }
+        #expect(lines.count == 1)
+        #expect(lines.allSatisfy { $0.contains("if self.volumeObservation != nil") })
+    }
+
+    @Test("closing the window gives it back")
+    func givenBack() throws {
+        let host = try source("Sodalite/Player/PlayerHostController.swift")
+        let start = try #require(host.range(of: "func letGoAfterPiP() {"))
+        let end = try #require(host.range(of: "\n    }\n", range: start.upperBound..<host.endIndex))
+        #expect(host[start.upperBound..<end.lowerBound].contains("viewModel.stopVolumeObservation()"))
+    }
+}

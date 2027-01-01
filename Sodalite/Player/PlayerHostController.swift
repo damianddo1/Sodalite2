@@ -712,6 +712,9 @@ final class PlayerHostController: AVPlayerViewController {
         pipActive = false
         viewModel.player.pictureInPictureActive = false
         unbindForDismissal(path: "pip", stops: true)
+        #if os(iOS)
+        viewModel.stopVolumeObservation()
+        #endif
         externalPlaybackObservation?.invalidate()
         externalPlaybackObservation = nil
         externalScreenObservers.forEach(NotificationCenter.default.removeObserver)

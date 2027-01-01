@@ -2130,7 +2130,8 @@ final class PlayerViewModel {
                     #if os(iOS)
                     // Take over the native volume overlay only now that playback is up; during load the
                     // native overlay stays visible so hardware volume presses always show an indicator.
-                    PlayerSystemVolume.activate()
+                    // Not without the page either: a small window has no bar of ours to show it.
+                    if self.volumeObservation != nil { PlayerSystemVolume.activate() }
                     #endif
                     if self.isLiveSession, firstPlay {
                         // Marks the cold-transcode window; recomputeLoadingIndicator() debounces the spinner
