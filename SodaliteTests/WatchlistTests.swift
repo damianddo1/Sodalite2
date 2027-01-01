@@ -270,6 +270,21 @@ struct WatchlistStoreTests {
 }
 
 /// Where the row stands on Home.
+/// The store says why a save failed; only the Mac has no place to show it. The tests run on Apple TV, so the
+/// condition is read from the source.
+struct WatchlistMessageTests {
+    @Test("a failed save is said on iPhone and iPad as well")
+    func said() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+        let source = try String(
+            contentsOf: root.appendingPathComponent("Sodalite/App/Environment/DependencyContainer.swift"), encoding: .utf8)
+        let store = try #require(source.range(of: "self.watchlist = WatchlistStore("))
+        let lines = source[store.lowerBound...].components(separatedBy: "\n").prefix(4)
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+        #expect(Array(lines.dropFirst().prefix(2)) == ["#if !os(macOS)", "RequestDesk.say(verbatim: text)"])
+    }
+}
+
 @MainActor
 struct WatchlistRowTests {
     private func place(_ configs: [HomeRowConfig]) -> HomeRowType? {

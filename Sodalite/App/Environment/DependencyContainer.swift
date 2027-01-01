@@ -301,7 +301,7 @@ final class DependencyContainer {
         )
         let discovery = discoveryStore
         self.watchlist = WatchlistStore(service: discovery) { text in
-            #if os(tvOS)
+            #if !os(macOS)
             RequestDesk.say(verbatim: text)
             #endif
         }
