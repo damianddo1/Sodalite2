@@ -11,7 +11,9 @@ struct DownloadsView: View {
     /// Measured off the render path: a directory walk per body pass would run on every progress tick.
     @State private var usageText = ""
 
+    #if os(iOS)
     @Environment(\.phoneBrowse) private var phoneBrowse
+    #endif
 
     private var store: DownloadStore { dependencies.downloadStore }
 
@@ -64,6 +66,7 @@ struct DownloadsView: View {
                 }
             }
             .scrollContentBackground(.hidden)
+            #if os(iOS)
             .overlay {
                 if PhoneLayout.isOn, store.items.isEmpty {
                     PhoneEmpty(
@@ -72,6 +75,7 @@ struct DownloadsView: View {
                     ) { phoneBrowse?(.movies) }
                 }
             }
+            #endif
             .navigationTitle("tab.downloads")
             .task(id: usageKey) { measureUsage() }
             .toolbar {
