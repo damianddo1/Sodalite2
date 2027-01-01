@@ -17,8 +17,10 @@
 
 set -e
 
-ENGINE_REPO="https://github.com/superuser404notfound/AetherEngine.git"
-ENGINE_API="https://api.github.com/repos/superuser404notfound/AetherEngine/commits"
+# Nexus is pinned to its own copy, which carries a playback fix the original lacks. It has no release
+# tags, so this script stops instead of replacing the fixed engine with the original.
+ENGINE_REPO="https://github.com/damianddo1/AetherEngine.git"
+ENGINE_API="https://api.github.com/repos/damianddo1/AetherEngine/commits"
 
 PROJECT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 PROJECT_YML="$PROJECT_DIR/project.yml"
@@ -100,7 +102,7 @@ sed -i '' "s/revision: $CURRENT_SHA/revision: $LATEST_SHA/" "$PROJECT_YML"
 # match each transitive's pin against Sodalite's; rewrite mismatches.
 TRANSITIVE_DEPS=("ffmpegbuild")
 for DEP in "${TRANSITIVE_DEPS[@]}"; do
-    ENGINE_DEP_SHA=$(curl -sf "https://raw.githubusercontent.com/superuser404notfound/AetherEngine/$LATEST_SHA/Package.resolved" 2>/dev/null | python3 -c "
+    ENGINE_DEP_SHA=$(curl -sf "https://raw.githubusercontent.com/damianddo1/AetherEngine/$LATEST_SHA/Package.resolved" 2>/dev/null | python3 -c "
 import json, sys
 try:
     data = json.load(sys.stdin)
