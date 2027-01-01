@@ -54,7 +54,13 @@ struct PlayerOverlayView: View {
             // while subtitles are active. (perf: observation altitude)
             #if os(iOS)
             if let layout = viewModel.phoneLayout {
-                phoneSubtitles(layout)
+                FoldRegion(rect: layout.videoArea(fills: viewModel.pictureMode == .fill && layout.allowsFill)
+                    ?? CGRect(origin: .zero, size: layout.size)) {
+                    SubtitleLayer(viewModel: viewModel, role: .pictureBound)
+                }
+                .opacity(hidesPhoneSubtitles(layout) ? 0 : 1)
+                // With the controls they are drawn over them, further down.
+                if viewModel.isInputLocked { phoneSubtitles(layout) }
             } else if let fold {
                 // The picture-bound cues follow the picture into the upright half; the text lines
                 // are drawn by the panel below the fold.
@@ -225,6 +231,8 @@ struct PlayerOverlayView: View {
                     FoldRegion(rect: screen) {
                         PhonePlayerChrome(viewModel: viewModel, layout: layout, onDismiss: onDismiss)
                     }
+                    // Over the shading behind the controls, or it would dim the words.
+                    phoneSubtitles(layout)
                     FoldRegion(rect: screen) {
                         PhonePlayerMenu(viewModel: viewModel, layout: layout, episodeImageURL: { episodeThumbnailURL(for: $0) })
                     }
@@ -418,23 +426,21 @@ struct PlayerOverlayView: View {
     }
 
     #if os(iOS)
-    /// What belongs to the picture stays on it; the plain lines get out of the way of controls and menus.
-    @ViewBuilder
+    private func hidesPhoneSubtitles(_ layout: PhonePlayerLayout) -> Bool {
+        viewModel.isNextUpVisible || (layout.isWide && viewModel.isSeekBrowsing)
+    }
+
+    /// The plain lines, out of the way of controls and menus. What belongs to the picture stays on it.
     private func phoneSubtitles(_ layout: PhonePlayerLayout) -> some View {
         let fills = viewModel.pictureMode == .fill && layout.allowsFill
-        let isOverPicture = layout.isWide
-        let isHidden = viewModel.isNextUpVisible || (isOverPicture && viewModel.isSeekBrowsing)
-        FoldRegion(rect: layout.videoArea(fills: fills) ?? CGRect(origin: .zero, size: layout.size)) {
-            SubtitleLayer(viewModel: viewModel, role: .pictureBound)
-        }
-        .opacity(isHidden ? 0 : 1)
-        FoldRegion(rect: layout.subtitleArea(
+        return FoldRegion(rect: layout.subtitleArea(
             fills: fills, controlsShown: viewModel.showControls && !viewModel.isDropdownOpen && !viewModel.isHoldingFast,
             fraction: viewModel.preferences.subtitleVerticalPosition.fractionFromBottom.map { CGFloat($0) },
             beside: viewModel.isDropdownOpen ? layout.menuClearance : 0)) {
                 SubtitleLayer(viewModel: viewModel, role: .textStackAtBottom)
         }
-        .opacity(isHidden ? 0 : 1)
+        .opacity(hidesPhoneSubtitles(layout) ? 0 : 1)
+        .allowsHitTesting(false)
         .animation(.easeOut(duration: 0.25), value: viewModel.showControls)
     }
 

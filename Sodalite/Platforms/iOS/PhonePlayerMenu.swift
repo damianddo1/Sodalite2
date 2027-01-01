@@ -34,8 +34,9 @@ struct PhonePlayerMenu: View {
         let area = layout.menu(isTall: menu.isPictures)
         let rows = viewModel.menuRows(on: menu.page).filter { layout.allowsFill || $0 != .zoom }
         return VStack(spacing: 0) {
-            head(menu.page).frame(height: Self.headHeight)
-            list(rows, on: menu.page)
+            // Close to the edge of the screen iOS stretches the list out under the safe area, behind the tabs.
+            head(menu.page).frame(height: Self.headHeight).zIndex(1)
+            VStack(spacing: 0) { list(rows, on: menu.page) }.clipped()
         }
         .padding(Self.padding)
         .frame(width: area.width, height: height(rows, on: menu, in: area), alignment: .top)
