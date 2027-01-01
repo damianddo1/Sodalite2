@@ -100,4 +100,28 @@ nonisolated struct PadLayoutTests {
         #expect(PhoneMetrics.padTop(EdgeInsets(top: 86, leading: 0, bottom: 0, trailing: 0), window: 24) == 86)
         #expect(PhoneMetrics.padTop(EdgeInsets(top: 146, leading: 0, bottom: 0, trailing: 0), window: 24) == 86)
     }
+
+    @Test("a small window's own buttons move the grid's filters along with Back, and nothing moves without them")
+    func windowButtons() {
+        func bar(_ buttons: CGFloat) -> PhoneGridMetrics {
+            PhoneGridMetrics(size: CGSize(width: 431, height: 907), insets: EdgeInsets(top: 86, leading: 0, bottom: 84, trailing: 0),
+                             window: 32, margin: 22, buttons: buttons)
+        }
+        #expect(bar(0).bar.minX == 70)
+        #expect(bar(73).bar.minX == 143)
+        #expect(bar(73).bar.maxX == bar(0).bar.maxX)
+        #expect(bar(73).title == bar(0).title && bar(73).strip == bar(0).strip)
+    }
+
+    @Test("a page's own bar makes room for a window's buttons only where it stands beside them")
+    func besideWindowButtons() {
+        func x(_ width: CGFloat, top: CGFloat, buttons: CGFloat, isPad: Bool = true) -> CGFloat {
+            let metrics = PhoneMetrics(size: CGSize(width: width, height: 907), isPad: isPad)
+            return PhoneMetrics.leading(metrics, insets: EdgeInsets(top: top, leading: 0, bottom: 84, trailing: 0),
+                                        window: 32, buttons: buttons) - metrics.margin
+        }
+        #expect(x(431, top: 32, buttons: 73) > 0 && x(668, top: 32, buttons: 73) > 0)
+        #expect(x(870, top: 86, buttons: 73) == 0)
+        #expect(x(440, top: 62, buttons: 0, isPad: false) == 0 && x(669, top: 32, buttons: 0, isPad: false) == 0)
+    }
 }

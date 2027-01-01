@@ -49,7 +49,7 @@ struct PhoneSearchPage: View {
     }
 
     private static func field(_ space: PhonePageSpace) -> CGRect {
-        let window = PhoneLayout.windowInsets.top, margin = PhoneLayout.leading(space.metrics.margin, space.metrics.shape)
+        let window = PhoneLayout.windowInsets.top, margin = PhoneLayout.leading(space)
         let isAside = PhoneMetrics.keepsClockAside(space.insets)
         return switch space.metrics.shape {
         case .tall: CGRect(x: margin, y: max(window - 5, 18), width: space.size.width - margin - 70, height: 46)
@@ -58,7 +58,10 @@ struct PhoneSearchPage: View {
         // Up to the clock.
         case .openTall: CGRect(x: margin, y: 45, width: space.size.width - margin - 132, height: 46)
         case .padTall, .padWide:
-            CGRect(x: margin, y: PhoneMetrics.padTop(space.insets, window: window) + 8, width: min(620, space.size.width - 2 * margin), height: 48)
+            // Up to the profile, where the tabs are at the bottom.
+            CGRect(x: margin, y: PhoneMetrics.padTop(space.insets, window: window) + 8,
+                   width: min(620, space.size.width - margin
+                       - (PhoneMetrics.padTabsAreBelow(space.insets, window: window) ? space.metrics.margin + 62 : margin)), height: 48)
         // Up to the fold.
         case .openWide: CGRect(x: margin, y: 22, width: space.size.width / 2 - margin, height: 46)
         }

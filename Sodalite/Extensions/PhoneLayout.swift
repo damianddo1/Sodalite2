@@ -35,10 +35,9 @@ enum PhoneLayout {
         return max(0, window.edgeInsets(for: .safeArea(cornerAdaptation: .horizontal)).left - window.safeAreaInsets.left)
     }
 
-    /// Where a bar at the very top of a small window may begin.
-    @MainActor static func leading(_ margin: CGFloat, _ shape: PhoneMetrics.Shape) -> CGFloat {
-        guard shape == .tall || shape == .short, windowButtons > 0 else { return margin }
-        return max(margin, windowButtons + 8)
+    /// Where the bar at the top of a page may begin.
+    @MainActor static func leading(_ space: PhonePageSpace) -> CGFloat {
+        PhoneMetrics.leading(space.metrics, insets: space.insets, window: windowInsets.top, buttons: windowButtons)
     }
 
     /// What the clock and the bars at the edges of the screen take, without the bar of a pushed page.
@@ -176,6 +175,16 @@ nonisolated struct PhoneMetrics: Equatable, Sendable {
 
     /// Where an iPad's tabs end. The system counts a second bar for a moment where a page comes up first.
     static func padTop(_ insets: EdgeInsets, window: CGFloat) -> CGFloat { min(insets.top, window + 62) }
+
+    /// Whether a page's own bar is the first thing in an iPad's window: in a narrow one the tabs are at the bottom.
+    static func padTabsAreBelow(_ insets: EdgeInsets, window: CGFloat) -> Bool { insets.top < window + 30 }
+
+    /// Where a page's own bar begins: after the window's own buttons, `buttons` wide, when it stands beside them.
+    static func leading(_ metrics: PhoneMetrics, insets: EdgeInsets, window: CGFloat, buttons: CGFloat) -> CGFloat {
+        let isPadShape = metrics.shape == .padTall || metrics.shape == .padWide
+        guard buttons > 0, !isPadShape || padTabsAreBelow(insets, window: window) else { return metrics.margin }
+        return max(metrics.margin, buttons + 8)
+    }
 
     /// No line of words on an iPad is longer.
     static let padWords: CGFloat = 620
