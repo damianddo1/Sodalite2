@@ -50,10 +50,11 @@ struct SpoilerSurfaceTests {
     /// Apple TV draws Home's rows itself, so the veil is a line of its own there.
     @Test("Home's own cards on Apple TV veil an episode's picture")
     func homeCardsVeiled() throws {
-        let page = try sourceFile("Sodalite/Features/Home/HomeRowsPage.swift")
+        let page = try sourceFile("Sodalite/Features/Home/HomeCardMaker.swift")
         #expect(page.contains("let veils = rules.image(row.type) == .still"))
         #expect(page.contains("card.isVeiled = veils && policy.isHidden(item, surface: .artwork)"))
-        #expect(page.contains("images.parentBackdropURL(for: item, maxWidth: 960)"))
+        let banner = try sourceFile("Sodalite/Features/Home/HomeRowsPage.swift")
+        #expect(banner.contains("images.parentBackdropURL(for: item, maxWidth: 960)"))
         let cell = try sourceFile("Sodalite/Features/Rows/CardCell.swift")
         #expect(cell.contains("isVeiled ? VeiledArtwork.known("))
         #expect(cell.contains("? await VeiledArtwork.make("))
