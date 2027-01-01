@@ -150781,6 +150781,446 @@
         }
       }
     },
+    "phone.empty.browseMovies" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Browse Movies"
+          }
+        }
+      }
+    },
+    "phone.empty.downloads.body" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Download a movie or episode to watch it without a connection."
+          }
+        }
+      }
+    },
+    "phone.empty.downloads.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No Downloads Yet"
+          }
+        }
+      }
+    },
+    "phone.empty.favorites.body" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tap the heart on a movie or show and it will wait for you here."
+          }
+        }
+      }
+    },
+    "phone.empty.favorites.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No Favorites Yet"
+          }
+        }
+      }
+    },
+    "phone.empty.library.body" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "What you add to your server shows up here."
+          }
+        }
+      }
+    },
+    "phone.empty.library.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing Here Yet"
+          }
+        }
+      }
+    },
+    "phone.empty.lookAgain" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Look Again"
+          }
+        }
+      }
+    },
+    "phone.empty.openDiscover" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Discover"
+          }
+        }
+      }
+    },
+    "phone.empty.requests.body" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Find a movie or show in Discover and request it."
+          }
+        }
+      }
+    },
+    "phone.empty.requests.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No Requests Yet"
+          }
+        }
+      }
+    },
+    "phone.empty.watchlist.body" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add a movie or show to your Watchlist and it will wait for you here."
+          }
+        }
+      }
+    },
+    "phone.empty.watchlist.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing on Your Watchlist"
+          }
+        }
+      }
+    },
+    "phone.enterAddress" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enter an Address"
+          }
+        }
+      }
+    },
+    "phone.enterAddress.body" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Like jellyfin.example.com. It works at home and away."
+          }
+        }
+      }
+    },
+    "phone.findServer.again" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Search Again"
+          }
+        }
+      }
+    },
+    "phone.findServer.found" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Found on your Wi-Fi"
+          }
+        }
+      }
+    },
+    "phone.findServer.join" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Joining someone else’s server? Enter the address they sent you."
+          }
+        }
+      }
+    },
+    "phone.findServer.looking" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nexus is looking on your network."
+          }
+        }
+      }
+    },
+    "phone.findServer.none" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No server was found on this network. Enter its address instead."
+          }
+        }
+      }
+    },
+    "phone.findServer.tap" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tap yours to continue."
+          }
+        }
+      }
+    },
+    "phone.findServer.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Find Your Server"
+          }
+        }
+      }
+    },
+    "phone.login.both" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enter your Jellyfin name and password."
+          }
+        }
+      }
+    },
+    "phone.login.hi %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hi, %@"
+          }
+        }
+      }
+    },
+    "phone.login.password" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enter your Jellyfin password."
+          }
+        }
+      }
+    },
+    "phone.someoneElse" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Someone Else"
+          }
+        }
+      }
+    },
+    "phone.trouble.addAddress" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add an Address"
+          }
+        }
+      }
+    },
+    "phone.trouble.away.body" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add the address it has outside your home to reach it from anywhere."
+          }
+        }
+      }
+    },
+    "phone.trouble.away.title %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ Is Only Reachable at Home"
+          }
+        }
+      }
+    },
+    "phone.trouble.downloads" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Watch Downloads"
+          }
+        }
+      }
+    },
+    "phone.trouble.foreign.title %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ Isn’t on This Wi-Fi"
+          }
+        }
+      }
+    },
+    "phone.trouble.localNetwork.body" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your iPhone keeps Nexus from finding your server. In Settings, turn on Local Network for Nexus."
+          }
+        }
+      }
+    },
+    "phone.trouble.offline.body" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your phone is offline. Nexus keeps trying."
+          }
+        }
+      }
+    },
+    "phone.trouble.offline.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No Connection"
+          }
+        }
+      }
+    },
+    "phone.trouble.pill.server" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Server Isn’t Answering"
+          }
+        }
+      }
+    },
+    "phone.trouble.server.body" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your phone is online, so the server may be off or restarting. Nexus keeps trying."
+          }
+        }
+      }
+    },
+    "phone.trouble.server.title %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ Isn’t Answering"
+          }
+        }
+      }
+    },
+    "phone.welcome.body" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your movies and shows, from your own server."
+          }
+        }
+      }
+    },
+    "phone.welcome.network" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your iPhone will ask if Nexus may find devices on your network. Allow it, so Nexus can find your server."
+          }
+        }
+      }
+    },
+    "phone.welcome.start" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Get Started"
+          }
+        }
+      }
+    },
     "pick.detail" : {
       "extractionState" : "manual",
       "localizations" : {

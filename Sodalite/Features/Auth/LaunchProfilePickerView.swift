@@ -40,7 +40,7 @@ struct LaunchProfilePickerView: View {
 
     var body: some View {
         ThemeNavigationStack {
-            page
+            shownPage
             .focusScopeCompat(focusNamespace)
             // The reprompt cover cannot be dismissed (AppRouter), so Menu is the same "continue as
             // current" as tapping the active card, PIN included. On the root only: a pushed screen
@@ -56,8 +56,7 @@ struct LaunchProfilePickerView: View {
             }
             #endif
             #if !os(tvOS)
-            .screenContentInset()
-            .scrollsWhenTooTall()
+            .modifier(PickerFrame())
             #endif
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .navigationDestination(isPresented: $navigateToAddProfile) {
@@ -231,7 +230,35 @@ struct LaunchProfilePickerView: View {
             ]).open(at: .above(place))
         }
     }
+    private var shownPage: some View { page }
     #else
+    @ViewBuilder
+    private var shownPage: some View {
+        #if os(iOS)
+        if PhoneLayout.isOn { phonePage } else { page }
+        #else
+        page
+        #endif
+    }
+
+    #if os(iOS)
+    private var phonePage: some View {
+        OnboardingScaffold(title: Text("profile.launch.subtitle"), subtitle: Text(verbatim: server.name)) {
+            LazyVGrid(
+                columns: Array(repeating: GridItem(.fixed(92), spacing: 16), count: max(1, min(3, rememberedUsers.count))),
+                spacing: 24
+            ) {
+                ForEach(rememberedUsers) { card(for: $0) }
+            }
+            .padding(.vertical, 8)
+        } actions: {
+            OnboardingSecondaryButton(title: "profile.addAnother") { gateThenAddProfile() }
+            OnboardingSecondaryButton(title: "multiServer.switchSheet.title") { gateThenServerSwitch() }
+            if !rememberedUsers.isEmpty { OnboardingFootnote(text: Text("profile.launch.removeHint")) }
+        }
+    }
+    #endif
+
     private var page: some View {
         VStack(spacing: 40) {
             header
@@ -325,32 +352,34 @@ struct LaunchProfilePickerView: View {
                 ),
                 spacing: 32
             ) {
-                ForEach(rememberedUsers) { user in
-                    let isCurrent = user.id == activeSessionUserID
-                    RememberedProfileCard(
-                        user: user,
-                        server: server,
-                        isCurrent: isCurrent,
-                        // The signed-in profile takes the session with it, so its menu says so
-                        // (Sodalite#90). A plain forget would leave the active token behind and
-                        // SessionRestorer's migration block would resurrect the entry next launch.
-                        removal: removal(for: user, isCurrent: isCurrent),
-                        onSelect: { select(user) },
-                        onLongPress: {
-                            if isCurrent {
-                                signOutOfCurrentProfile()
-                            } else {
-                                forget(user)
-                            }
-                        }
-                    )
-                    // Pre-focus default profile, else the active-session profile, else the first card (issues #25, #41).
-                    .prefersDefaultFocusCompat(isPreferredDefault(user), in: focusNamespace)
-                }
+                ForEach(rememberedUsers) { card(for: $0) }
             }
             Spacer(minLength: 0)
         }
         .focusSectionCompat()
+    }
+
+    private func card(for user: RememberedUser) -> some View {
+        let isCurrent = user.id == activeSessionUserID
+        return RememberedProfileCard(
+            user: user,
+            server: server,
+            isCurrent: isCurrent,
+            // The signed-in profile takes the session with it, so its menu says so
+            // (Sodalite#90). A plain forget would leave the active token behind and
+            // SessionRestorer's migration block would resurrect the entry next launch.
+            removal: removal(for: user, isCurrent: isCurrent),
+            onSelect: { select(user) },
+            onLongPress: {
+                if isCurrent {
+                    signOutOfCurrentProfile()
+                } else {
+                    forget(user)
+                }
+            }
+        )
+        // Pre-focus default profile, else the active-session profile, else the first card (issues #25, #41).
+        .prefersDefaultFocusCompat(isPreferredDefault(user), in: focusNamespace)
     }
 
     private func isPreferredDefault(_ user: RememberedUser) -> Bool {
@@ -559,7 +588,7 @@ struct RememberedProfileCard: View {
     @Environment(\.horizontalSizeClass) private var hSizeClass
     @FocusState private var isFocused: Bool
 
-    private var diameter: CGFloat { hSizeClass == .compact ? 110 : 160 }
+    private var diameter: CGFloat { PhoneLayout.isOn ? 76 : hSizeClass == .compact ? 110 : 160 }
 
     var body: some View {
         // The menu is attached or it is not; no branch inside it, so a card never swaps identity
@@ -645,7 +674,7 @@ struct RememberedProfileCard: View {
     private var avatar: some View {
         ProfileAvatar(
             name: user.name, url: profileImageURL, diameter: diameter,
-            font: .system(size: 52, weight: .semibold, design: .rounded)
+            font: .system(size: PhoneLayout.isOn ? 28 : 52, weight: .semibold, design: .rounded)
         )
         .overlay(
             // Green idle ring on the active profile; suppressed when focused (focus-tint ring takes over).
@@ -665,7 +694,7 @@ struct RememberedProfileCard: View {
         .overlay(alignment: .bottomTrailing) {
             if isCurrent {
                 Image(systemName: "checkmark.circle.fill")
-                    .font(.system(size: 36, weight: .bold))
+                    .font(.system(size: PhoneLayout.isOn ? 22 : 36, weight: .bold))
                     .symbolRenderingMode(.palette)
                     .foregroundStyle(.white, .green)
                     .background(Circle().fill(.black.opacity(0.6)).blur(radius: 4))
@@ -680,6 +709,13 @@ struct RememberedProfileCard: View {
         // when the target has no token slot on this device, which is exactly when this picker opens,
         // so the active client can still be pointing at the previous server (Sodalite#119).
         dependencies.profileAvatarURL(userID: user.id, tag: user.imageTag, baseURL: dependencies.preferredURL(for: server))
+    }
+}
+
+/// The iPhone's page brings its own frame.
+private struct PickerFrame: ViewModifier {
+    func body(content: Content) -> some View {
+        if PhoneLayout.isOn { content } else { content.screenContentInset().scrollsWhenTooTall() }
     }
 }
 

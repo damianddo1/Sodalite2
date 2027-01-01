@@ -308,6 +308,7 @@ struct TabRootView: View {
         #if os(iOS)
         .sheet(isPresented: $showDownloads) {
             DownloadsView(onClose: { showDownloads = false })
+                .environment(\.phoneBrowse, phoneBrowse)
                 .themedPresentationBackground()
         }
         .fullScreenCover(item: $phonePlace, onDismiss: {
@@ -625,6 +626,7 @@ struct TabRootView: View {
                          ? Self.gearChromeHeight : 0)
         .environment(\.phoneTab, PhoneLayout.isOn ? phoneTabs[tab] : nil)
         .environment(\.phonePlaces, phonePlaces)
+        .environment(\.phoneBrowse, phoneBrowse)
         .environment(\.phoneSharedPlaces, phoneSharedPlaces)
         .tint(PhoneLayout.isOn ? appearance.effectiveTint : nil)
         .environment(\.detailCoverStack, pushStacks.stack(for: tab))
@@ -735,12 +737,26 @@ struct TabRootView: View {
     /// A page under Settings may be one the next profile must not see, and every tab starts over anyway.
     private func closePhoneSettings() { phoneTabs.values.forEach { $0.showsSettings = false } }
 
+    /// Where an empty page's button leads, out of whatever covers the tabs.
+    private var phoneBrowse: ((PhoneBrowseGoal) -> Void)? {
+        guard PhoneLayout.isOn else { return nil }
+        return { goal in
+            let tab: ShellTab = goal == .discover && tabsOnScreen.contains(.discover) ? .discover : .browse(.library)
+            if goal != .discover { phoneTabs[tab]?.wants = goal == .movies ? .movies : .library }
+            phoneTabs[tab]?.showsSettings = false
+            showDownloads = false
+            phonePlace = nil
+            selectedTab = tab
+        }
+    }
+
     private func open(_ place: PhonePlace) {
         if place == .downloads { showDownloads = true } else { phonePlace = place }
     }
 
     private func phonePage(_ place: PhonePlace) -> some View {
         appTabContent(place.tab)
+            .environment(\.phoneBrowse, phoneBrowse)
             .environment(\.shellChromeTopInset, Self.scrollsUnderChrome.contains(.app(place.tab)) ? 0 : Self.gearChromeHeight)
             .environment(\.shellPageIsShown, true)
             .background { AppBackgroundView(theme: appearanceTheme, mode: .automatic) }

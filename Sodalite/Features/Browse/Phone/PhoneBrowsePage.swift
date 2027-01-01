@@ -139,7 +139,7 @@ struct PhoneRowsWaiting: View {
 
     var body: some View {
         if hasFailed {
-            PhoneTrouble(text: Text("search.error.connection")) {
+            PhoneServerTrouble {
                 await dependencies.retryAfterFailure()
                 await load()
             }

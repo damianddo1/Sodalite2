@@ -8,6 +8,7 @@ struct PhoneBrowseTab<All: View>: View {
     let isShown: Bool
     @ViewBuilder let all: () -> All
 
+    @Environment(\.phoneTab) private var phoneTab
     @State private var chosen = BrowseTab.library
     /// A page stays as it was left, and is made only once it is asked for.
     @State private var made: Set<BrowseTab> = [.library]
@@ -25,6 +26,12 @@ struct PhoneBrowseTab<All: View>: View {
                 if made.contains(.shows) { layer(.shows) { PhoneBrowsePage(kind: .shows) } }
             }
             .overlay { choice }
+        }
+        .onChange(of: phoneTab?.wants, initial: true) { _, wanted in
+            guard let wanted else { return }
+            phoneTab?.wants = nil
+            made.insert(wanted)
+            chosen = wanted
         }
     }
 

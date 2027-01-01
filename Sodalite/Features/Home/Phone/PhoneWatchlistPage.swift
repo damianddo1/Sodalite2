@@ -50,6 +50,8 @@ extension PhoneEntriesPage where Bar == EmptyView {
 struct PhoneWatchlistPage: View {
     @Environment(\.appState) private var appState
     @Environment(\.dependencies) private var dependencies
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.phoneBrowse) private var phoneBrowse
     @State private var type = BrowseTab.library
     @State private var selected: DiscoveryEntry?
 
@@ -57,7 +59,7 @@ struct PhoneWatchlistPage: View {
         let entries = WatchlistRef.entries(dependencies.watchlist.shelf(for: appState.cacheIdentity)?.entries ?? [], of: type)
         PhoneEntriesPage(
             title: String(localized: "watchlist.title"), count: entries.count, entries: entries,
-            status: entries.isEmpty ? AnyView(Text("search.empty.noResults").phoneText(.body).opacity(0.76)) : nil,
+            status: entries.isEmpty ? empty : nil,
             select: { selected = $0 }
         ) {
             PhoneGridBar { PhoneBarMenu(control: choice) }
@@ -72,6 +74,17 @@ struct PhoneWatchlistPage: View {
         .onReceive(NotificationCenter.default.publisher(for: .homePlayedDidChange)) { _ in noteChange() }
         .onReceive(NotificationCenter.default.publisher(for: .homeFavoritesDidChange)) { _ in noteChange() }
         .onReceive(NotificationCenter.default.publisher(for: .playbackProgressDidChange)) { _ in noteChange() }
+    }
+
+    private var empty: AnyView {
+        guard type == .library else { return AnyView(Text("search.empty.noResults").phoneText(.body).opacity(0.76)) }
+        return AnyView(PhoneEmpty(
+            symbol: "bookmark", title: "phone.empty.watchlist.title", detail: "phone.empty.watchlist.body",
+            button: "phone.empty.browseMovies"
+        ) {
+            dismiss()
+            phoneBrowse?(.movies)
+        })
     }
 
     private func noteChange() { dependencies.watchlist.marksDidChange() }

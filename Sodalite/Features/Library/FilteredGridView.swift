@@ -589,14 +589,28 @@ struct FilteredGridView: View {
         }
     }
 
+    @Environment(\.phoneBrowse) private var phoneBrowse
+
     private var phoneStatus: AnyView? {
         if isLoading { return AnyView(NexusLoader(.page)) }
         if unreachableState != nil {
-            return AnyView(PhoneTrouble(text: Text("search.error.connection")) { await retry() })
+            return AnyView(PhoneServerTrouble(state: unreachableState) { await retry() })
         }
         guard gridIsEmpty else { return nil }
+        if watchFilter == .all, filterSelection == LibraryFilterSelection(states: [.favorites]) {
+            return AnyView(PhoneEmpty(
+                symbol: "heart", title: "phone.empty.favorites.title", detail: "phone.empty.favorites.body",
+                button: "phone.empty.browseMovies"
+            ) {
+                dismiss()
+                phoneBrowse?(.movies)
+            })
+        }
         guard !filterSelection.isEmpty || watchFilter != .all else {
-            return AnyView(Text("library.empty.message").phoneText(.body).opacity(0.76))
+            return AnyView(PhoneEmpty(
+                symbol: "film", title: "phone.empty.library.title", detail: "phone.empty.library.body",
+                button: "phone.empty.lookAgain"
+            ) { Task { await retry() } })
         }
         return AnyView(VStack(spacing: 4) {
             Text("library.filter.noMatch").phoneText(.body).opacity(0.76)

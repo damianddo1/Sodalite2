@@ -34,7 +34,32 @@ struct LocalNetworkDeniedView: View {
         return UIApplication.shared.canOpenURL(settingsURL)
     }
 
+    @ViewBuilder
     var body: some View {
+        if PhoneLayout.isOn { phonePage } else { page }
+    }
+
+    private var phonePage: some View {
+        PhoneNotice(
+            symbol: "network.slash", title: Text("localNetwork.denied.title"), detail: Text("phone.trouble.localNetwork.body")
+        ) {
+            if canOpenSettings, let settingsURL {
+                OnboardingPrimaryButton(title: "localNetwork.denied.openSettings") { UIApplication.shared.open(settingsURL) }
+            }
+            OnboardingSecondaryButton(title: "home.retry", isLoading: isRetrying) {
+                Task {
+                    isRetrying = true
+                    await onRetry()
+                    isRetrying = false
+                }
+            }
+            DiagnosticLogLink(style: .inline)
+        }
+        .frame(maxHeight: .infinity)
+        .background { PhoneGlowGround() }
+    }
+
+    private var page: some View {
         VStack(spacing: 40) {
             Spacer()
 

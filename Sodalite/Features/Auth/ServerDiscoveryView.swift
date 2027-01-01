@@ -9,6 +9,14 @@ struct ServerDiscoveryView: View {
     var addMode: Bool = false
     var onCompletion: (() -> Void)? = nil
 
+    #if os(iOS)
+    /// The iPhone greets first and says what iOS is about to ask. Looking for servers is what makes it ask.
+    @State private var isWelcomed = false
+    private var greets: Bool { PhoneLayout.isOn && !addMode && !isWelcomed }
+    #else
+    private var greets: Bool { false }
+    #endif
+
     private enum Route: Hashable {
         case login(JellyfinServer)
         case manual
@@ -57,7 +65,7 @@ struct ServerDiscoveryView: View {
                         trustStore: dependencies.serverTrustStore
                     )
                 }
-                await viewModel?.scan()
+                if !greets { await viewModel?.scan() }
             }
         }
     }
@@ -65,7 +73,7 @@ struct ServerDiscoveryView: View {
     @ViewBuilder
     private var screen: some View {
         #if os(iOS)
-        touchScreen
+        if PhoneLayout.isOn { phoneScreen } else { touchScreen }
         #elseif os(tvOS)
         tvScreen
         #else
@@ -147,6 +155,89 @@ struct ServerDiscoveryView: View {
     #endif
 
     #if os(iOS)
+    private var phoneScreen: some View {
+        ZStack {
+            if greets { welcome.transition(.opacity) } else { findServer.transition(.opacity) }
+        }
+        .animation(.easeInOut(duration: 0.3), value: greets)
+    }
+
+    private var welcome: some View {
+        OnboardingScaffold(title: Text("auth.welcome.title"), subtitle: Text("phone.welcome.body")) {
+            OnboardingLogo(size: 128)
+        } content: {
+            EmptyView()
+        } actions: {
+            OnboardingPrimaryButton(title: "phone.welcome.start") {
+                isWelcomed = true
+                Task { await viewModel?.scan() }
+            }
+            OnboardingFootnote(text: Text("phone.welcome.network"))
+                .padding(.top, 6)
+        }
+    }
+
+    private var findServer: some View {
+        OnboardingScaffold(title: Text("phone.findServer.title"), subtitle: findServerDetail) {
+            if let vm = viewModel {
+                if !vm.servers.isEmpty {
+                    OnboardingCard {
+                        ForEach(Array(vm.servers.enumerated()), id: \.element.id) { index, server in
+                            if index > 0 { OnboardingCardDivider(leadingInset: 56) }
+                            OnboardingServerRow(
+                                server: server, alreadyAdded: vm.isAlreadyAdded(server),
+                                // Two with one name are told apart by their address.
+                                showsAddress: vm.servers.contains { $0.id != server.id && $0.name == server.name }
+                            ) {
+                                Task {
+                                    if let resolved = await vm.selectServer(server) { path.append(Route.login(resolved)) }
+                                }
+                            }
+                        }
+                    }
+                }
+                if vm.phase == .scanning {
+                    HStack(spacing: 10) {
+                        NexusLoader(.inline)
+                        Text("auth.discovery.scanning").phoneText(.facts).foregroundStyle(.white.opacity(0.7))
+                    }
+                    .frame(minHeight: PhoneMetrics.touch)
+                }
+                if let error = vm.errorMessage { OnboardingFootnote(text: Text(verbatim: error), isError: true) }
+            }
+        } actions: {
+            Button { path.append(Route.manual) } label: { Text("phone.enterAddress") }
+                .buttonStyle(PhoneMainButtonStyle(
+                    height: PhoneNoticeMetrics.button, grows: true, isPrimary: viewModel?.phase == .empty))
+            if let vm = viewModel, vm.phase != .scanning {
+                OnboardingSecondaryButton(title: "phone.findServer.again") { Task { await vm.scan() } }
+            }
+            if dependencies.cloudSync != nil {
+                OnboardingSecondaryButton(title: "cloudSync.discovery.load", isLoading: cloudLoadState == .loading) {
+                    loadFromCloud()
+                }
+            }
+            if let status = cloudStatusText { OnboardingFootnote(text: Text(verbatim: status)) }
+            OnboardingFootnote(text: Text("phone.findServer.join"))
+            if viewModel?.phase == .empty { DiagnosticLogLink(style: .inline) }
+        }
+        .toolbar {
+            if addMode {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("common.cancel") { onCompletion?() }
+                }
+            }
+        }
+    }
+
+    private var findServerDetail: Text {
+        switch viewModel?.phase {
+        case .results: Text("phone.findServer.tap")
+        case .empty: Text("phone.findServer.none")
+        default: Text("phone.findServer.looking")
+        }
+    }
+
     private var touchScreen: some View {
         OnboardingScaffold(
             title: Text("auth.welcome.title"),
@@ -434,6 +525,7 @@ private struct DiscoveredServerRow: View {
 private struct OnboardingServerRow: View {
     let server: DiscoveredServer
     let alreadyAdded: Bool
+    var showsAddress = true
     let onSelect: () -> Void
 
     var body: some View {
@@ -448,9 +540,15 @@ private struct OnboardingServerRow: View {
                         .font(.body.weight(.semibold))
                         .foregroundStyle(.primary)
                         .lineLimit(2)
-                    Text(server.address.host() ?? server.address.absoluteString)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                    Group {
+                        if showsAddress {
+                            Text(server.address.host() ?? server.address.absoluteString)
+                        } else {
+                            Text("phone.findServer.found")
+                        }
+                    }
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 12)
                 if alreadyAdded {

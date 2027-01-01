@@ -31,6 +31,8 @@ final class PhoneTab {
     var toTop = 0
     /// Settings, pushed in the tab it was opened from.
     var showsSettings = false
+    /// Which of All, Movies and Shows an empty page's button asked for; spent by the tab.
+    var wants: BrowseTab?
 }
 
 extension EnvironmentValues {

@@ -256,13 +256,24 @@ struct LoginView: View {
     #if os(iOS)
     private enum Field { case username, password }
 
+    private var loginTitle: Text {
+        guard PhoneLayout.isOn else { return Text(verbatim: preSelectedUser?.name ?? server.name) }
+        return preSelectedUser.map { Text("phone.login.hi \($0.name)") } ?? Text("auth.login.signIn")
+    }
+
+    private var loginDetail: Text {
+        guard PhoneLayout.isOn else { return Text("auth.login.subtitle") }
+        if showQuickConnect { return Text(verbatim: server.name) }
+        return Text(preSelectedUser == nil ? "phone.login.both" : "phone.login.password")
+    }
+
     private var touchLoginContent: some View {
         OnboardingScaffold(
-            title: Text(verbatim: preSelectedUser?.name ?? server.name),
-            subtitle: Text("auth.login.subtitle")
+            title: loginTitle,
+            subtitle: loginDetail
         ) {
             if let preSelectedUser {
-                userAvatar(for: preSelectedUser, diameter: 112)
+                userAvatar(for: preSelectedUser, diameter: PhoneLayout.isOn ? 76 : 112)
             } else {
                 OnboardingLogo()
             }

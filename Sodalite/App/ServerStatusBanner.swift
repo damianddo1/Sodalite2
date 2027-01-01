@@ -129,8 +129,9 @@ private struct ServerStatusBannerModifier: ViewModifier {
                 // and a Bool is the whole payload.
                 Task { @MainActor in fullScreenIsShowing = isShowing }
             }
+            .modifier(PhoneBanner(state: PhoneLayout.isOn ? bannerState : nil, retry: retryAction))
             .safeAreaInset(edge: .bottom) {
-                if let bannerState {
+                if let bannerState, !PhoneLayout.isOn {
                     ServerStatusBanner(
                         state: bannerState,
                         serverName: appState.activeServer?.name ?? "",
@@ -150,6 +151,19 @@ private struct ServerStatusBannerModifier: ViewModifier {
         { await dependencies.retryAfterFailure() }
         #else
         nil
+        #endif
+    }
+}
+
+private struct PhoneBanner: ViewModifier {
+    let state: ServerReachability?
+    let retry: (() async -> Void)?
+
+    func body(content: Content) -> some View {
+        #if os(iOS)
+        if PhoneLayout.isOn { content.modifier(PhoneConnectionPlace(state: state) { await retry?() }) } else { content }
+        #else
+        content
         #endif
     }
 }
