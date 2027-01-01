@@ -149,6 +149,9 @@ private struct PhoneSettingsScroll: ViewModifier {
 private struct PhoneSettingsList: View {
     /// Too narrow for the name beside the button, as on an iPad held upright.
     var isNarrow = false
+    @Environment(\.dynamicTypeSize) private var textSize
+    /// Large text leaves the name no room beside the button either.
+    private var standsBelow: Bool { isNarrow || textSize >= .xxLarge }
     @Environment(\.appState) private var appState
     @Environment(\.dependencies) private var dependencies
     @Environment(\.phonePlaces) private var phonePlaces
@@ -242,11 +245,11 @@ private struct PhoneSettingsList: View {
             }
             .lineLimit(1)
             .frame(maxWidth: .infinity, alignment: .leading)
-            if !isNarrow { switchProfile }
+            if !standsBelow { switchProfile }
         }
         .padding(15)
-        .padding(.bottom, isNarrow ? PhoneMetrics.touch + 4 : 0)
-        .overlay(alignment: .bottomLeading) { if isNarrow { switchProfile.padding(.leading, 83).padding(.bottom, 11) } }
+        .padding(.bottom, standsBelow ? PhoneMetrics.touch + 4 : 0)
+        .overlay(alignment: .bottomLeading) { if standsBelow { switchProfile.padding(.leading, 83).padding(.bottom, 11) } }
         .background { PhoneSettingsGlass(radius: 26) }
     }
 }
