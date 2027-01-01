@@ -169,6 +169,7 @@ struct TrackPickerSheet: View {
                 Image(systemName: "checkmark")
                     .font(.body.weight(.semibold))
                     .padding(.leading, 12)
+                    .accessibilityHidden(true)
             }
         }
         .accessibilityAddTraits(row.isSelected ? [.isSelected] : [])

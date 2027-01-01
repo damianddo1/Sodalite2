@@ -431,3 +431,35 @@ struct PictureCopiesTests {
         #expect(copies.url(for: url("https://image.example.com/t/p/w500/abd.jpg")) == nil)
     }
 }
+
+/// iPhone and iPad code is not part of the Apple TV tests, so these read it.
+@Suite("iPhone VoiceOver")
+struct PhoneVoiceOverTests {
+    private func source(_ path: String) throws -> String {
+        let repository = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+        return try String(contentsOf: repository.appendingPathComponent("Sodalite/\(path)"), encoding: .utf8)
+    }
+
+    @Test("A row drawn by hand is announced as one button")
+    func handDrawnRowsAreButtons() throws {
+        let text = try source("Components/StableTap.swift")
+        let touch = try #require(text.range(of: "let tappable = tracked.onTapGesture"))
+        let after = text[touch.upperBound...].prefix(500)
+        #expect(after.contains(".accessibilityElement(children: .combine)"))
+        #expect(after.contains(".accessibilityAddTraits(.isButton)"))
+    }
+
+    @Test("Backgrounds stay hidden on the page in front")
+    func backgroundsStayHidden() throws {
+        let text = try source("Features/Browse/Phone/PhoneBrowseTab.swift")
+        #expect(text.contains(".accessibilityHidden(true, isEnabled: !isChosen)"))
+        #expect(!text.contains(".accessibilityHidden(!isChosen)"))
+    }
+
+    @Test("Initials are not read before the name")
+    func initialsAreSilent() throws {
+        let text = try source("Components/ProfileAvatar.swift")
+        let initials = try #require(text.range(of: "Text(name.profileInitials)"))
+        #expect(text[initials.upperBound...].prefix(300).contains(".accessibilityHidden(true)"))
+    }
+}
