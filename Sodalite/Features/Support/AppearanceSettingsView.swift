@@ -12,13 +12,13 @@ struct AppearanceSettingsView: View {
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 32) {
+            VStack(spacing: PhoneLayout.isOn ? 24 : 32) {
                 SettingsPageTitle("settings.appearance.title")
 
                 SettingsScopeCaption()
                     .frame(maxWidth: .infinity)
 
-                header
+                if !PhoneLayout.isOn { header }
                 personalizationSection
                 cardsSection
                 detailPagesSection
@@ -65,7 +65,7 @@ struct AppearanceSettingsView: View {
     // MARK: - Options
 
     private var cardsSection: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        SettingsRows {
             SettingsSectionHeader("settings.appearance.section.cards", topPadding: 0)
 
             ValuePickerRow(
@@ -158,7 +158,7 @@ struct AppearanceSettingsView: View {
     /// Theme music is a playback preference, but what it changes is how a detail page behaves, so it
     /// is set here next to the page's other choices.
     private var detailPagesSection: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        SettingsRows {
             SettingsSectionHeader("settings.playback.section.detailPages", topPadding: 0)
 
             boolRow(
@@ -229,7 +229,7 @@ struct AppearanceSettingsView: View {
     }
 
     private var spoilersSection: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        SettingsRows {
             SettingsSectionHeader("settings.appearance.section.spoilers", topPadding: 0)
 
             // Sodalite#50. The sub-rows stay visible while protection is off: this screen has
@@ -276,22 +276,9 @@ struct AppearanceSettingsView: View {
         let prefix = "\(appState.activeUser?.id ?? "")|"
         let hasReveals = dependencies.spoilerRevealMemory.revealedKeys.contains { $0.hasPrefix(prefix) }
         return Button { confirmHideReveals = true } label: {
-            HStack(spacing: 28) {
-                Image(systemName: "eye.slash.circle")
-                    .font(.title2)
-                    .frame(width: 56, alignment: .center)
-                    .foregroundStyle(.tint)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("settings.appearance.spoilerHideReveals", bundle: .main)
-                        .font(.body)
-                        .fontWeight(.medium)
-                    Text("settings.appearance.spoilerHideReveals.subtitle", bundle: .main)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                Spacer()
-            }
-            .padding(20)
+            SettingsRowLabel(
+                icon: "eye.slash.circle", title: "settings.appearance.spoilerHideReveals",
+                detail: Text("settings.appearance.spoilerHideReveals.subtitle"))
         }
         .buttonStyle(SettingsTileButtonStyle())
         .disabled(!hasReveals)
@@ -300,7 +287,7 @@ struct AppearanceSettingsView: View {
 
     /// Surfaces outside the app: the Top Shelf and the system's Now Playing.
     private var systemSection: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        SettingsRows {
             SettingsSectionHeader("settings.appearance.section.system", topPadding: 0)
 
             #if os(tvOS)
@@ -361,7 +348,7 @@ struct AppearanceSettingsView: View {
     }
 
     private var personalizationSection: some View {
-        VStack(spacing: 4) {
+        SettingsRows(alignment: .center) {
             NavigationLink {
                 AccentColorPickerView(initialCategory: appearance.accentChoice.category)
                     .themedNavigationDestination()
@@ -456,7 +443,8 @@ private struct AppearanceNavigationRow<Preview: View>: View {
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(.secondary)
         }
-        .padding(20)
+        .padding(.horizontal, PhoneLayout.isOn ? 15 : 20)
+        .padding(.vertical, PhoneLayout.isOn ? 10 : 20)
         .contentShape(Rectangle())
     }
 }

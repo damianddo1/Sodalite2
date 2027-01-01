@@ -22,9 +22,7 @@ struct ServerManagementView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                Text("multiServer.settings.title", bundle: .main)
-                    .font(.largeTitle.bold())
-                    .frame(maxWidth: .infinity)
+                SettingsSubpageTitle("multiServer.settings.title")
                     .padding(.bottom, 8)
 
                 ForEach(servers) { server in
@@ -138,12 +136,7 @@ struct ServerManagementView: View {
 
     @ViewBuilder
     private var combineSection: some View {
-        Text("settings.combineServers.section", bundle: .main)
-            .font(.title3)
-            .fontWeight(.semibold)
-            .foregroundStyle(.secondary)
-            .padding(.top, 24)
-            .padding(.bottom, 4)
+        SettingsSectionHeader("settings.combineServers.section")
 
         ValuePickerRow(
             icon: "square.stack.3d.up",

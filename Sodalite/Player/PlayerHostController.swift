@@ -217,7 +217,9 @@ final class PlayerHostController: AVPlayerViewController {
         // AVKit's stays off: two armed controllers were what broke the first attempt (ae327072).
         #if os(iOS)
         allowsPictureInPicturePlayback = mode.offersPictureInPicture && !usesOwnPiP
-        canStartPictureInPictureAutomaticallyFromInline = mode.offersPictureInPicture && !usesOwnPiP
+        let startsPiP = !PhoneLayout.isOn || viewModel.preferences.startsPictureInPicture
+        canStartPictureInPictureAutomaticallyFromInline = mode.offersPictureInPicture && !usesOwnPiP && startsPiP
+        pipController.startsByItself = startsPiP
         pipController.isOnlyWindow = usesOwnPiP
         // One publisher from start to finish: handing the card over at every window left it empty.
         updatesNowPlayingInfoCenter = !usesOwnPiP

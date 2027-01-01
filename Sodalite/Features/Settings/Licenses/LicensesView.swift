@@ -10,15 +10,10 @@ struct LicensesView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 0) {
-                Text(String(
-                    localized: "settings.licenses.title",
-                    defaultValue: "Open Source Licenses"
-                ))
-                .font(.largeTitle)
-                .fontWeight(.bold)
-                .frame(maxWidth: .infinity)
-                .padding(.top, 60)
-                .padding(.bottom, 32)
+                SettingsSubpageTitle("settings.licenses.title")
+                .padding(.top, PhoneLayout.isOn ? 4 : 60)
+                .padding(.bottom, PhoneLayout.isOn ? 18 : 32)
+                .padding(.horizontal, PhoneLayout.isOn ? 16 : 0)
 
                 LazyVStack(spacing: 4) {
                     ForEach(OpenSourceLicenses.components) { component in
@@ -116,8 +111,9 @@ private struct LicenseDetailView: View {
                         .foregroundStyle(.tertiary)
                 }
                 .frame(maxWidth: .infinity)
-                .padding(.top, 60)
-                .padding(.bottom, 32)
+                .padding(.top, PhoneLayout.isOn ? 4 : 60)
+                .padding(.bottom, PhoneLayout.isOn ? 18 : 32)
+                .padding(.horizontal, PhoneLayout.isOn ? 16 : 0)
 
                 VStack(alignment: .leading, spacing: 20) {
                     if let notice = component.notice {

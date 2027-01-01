@@ -29,6 +29,8 @@ enum PhoneLayout {
 final class PhoneTab {
     /// Bumped by a tap on the tab that is already open.
     var toTop = 0
+    /// Settings, pushed in the tab it was opened from.
+    var showsSettings = false
 }
 
 extension EnvironmentValues {

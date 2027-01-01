@@ -15,9 +15,74 @@ struct PlayerControlsSettingsView: View {
 
     private var prefs: PlaybackPreferences { dependencies.playbackPreferences }
 
-    private var hInset: CGFloat { hSizeClass == .compact ? 16 : 50 }
+    private var hInset: CGFloat { PhoneLayout.isOn ? 0 : hSizeClass == .compact ? 16 : 50 }
 
     var body: some View {
+        #if os(iOS)
+        if PhoneLayout.isOn { phonePage } else { tilePage }
+        #else
+        tilePage
+        #endif
+    }
+
+    #if os(iOS)
+    private var phonePage: some View {
+        PhoneArrangePage {
+            ForEach(Self.groups, id: \.self) { group in
+                let entries = prefs.playerControls.entries(in: group).filter { Self.isOffered($0.control) }
+                Section {
+                    ForEach(entries, id: \.control) { entry in
+                        PhoneArrangeItem(title: Text(verbatim: Self.label(for: entry.control)), isOn: entry.isVisible) {
+                            toggle(entry.control, in: group)
+                        }
+                        .moveDisabled(!group.isReorderable || !entry.isVisible)
+                        .phoneArrangeRow()
+                    }
+                    .onMove { move($0, to: $1, in: group, among: entries.filter(\.isVisible).map(\.control)) }
+                    if prefs.playerControls.isVisible(.stats, in: group),
+                       Self.groups.first(where: { prefs.playerControls.isVisible(.stats, in: $0) }) == group {
+                        diagnosticsRowIfNeeded(below: .stats, in: group).phoneArrangeRow()
+                    }
+                } header: {
+                    VStack(alignment: .leading, spacing: 8) {
+                        if group == Self.groups.first {
+                            SettingsPageTitle("settings.playerControls.title")
+                            SettingsScopeCaption()
+                            Text("playerControls.phoneHint").phoneText(.cardDetail).opacity(0.66).padding(.bottom, 14)
+                        }
+                        Text(Self.title(for: group)).phoneText(.rowTitle)
+                    }
+                    .phoneArrangeNote()
+                }
+            }
+            Section {
+                Button {
+                    withAnimation(.easeInOut(duration: 0.25)) {
+                        prefs.playerControls = prefs.playerControls.restoringDefaults()
+                    }
+                } label: {
+                    PhoneSettingsRow(title: Text("settings.arrange.reset.action")) {}
+                }
+                .buttonStyle(PhoneSettingsPress())
+                .phoneArrangeRow()
+            } footer: {
+                Text("playerControls.prompts").phoneText(.cardDetail).padding(.horizontal, 4)
+            }
+        }
+    }
+
+    /// Buttons this phone cannot draw still have a place in the order, so the spot is found by the button that
+    /// has it now.
+    private func move(_ source: IndexSet, to destination: Int, in group: PlayerControlGroup, among shown: [PlayerControl]) {
+        guard let from = source.first, shown.indices.contains(from) else { return }
+        let to = min(PhoneArrange.target(from: from, to: destination), shown.count - 1)
+        guard to != from,
+              let index = prefs.playerControls.visibleControls(in: group).firstIndex(of: shown[to]) else { return }
+        prefs.playerControls.move(shown[from], toVisibleIndex: index, in: group)
+    }
+    #endif
+
+    private var tilePage: some View {
         ScrollView {
             VStack(spacing: 28) {
                 header

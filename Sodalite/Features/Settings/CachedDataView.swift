@@ -18,7 +18,7 @@ struct CachedDataView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 4) {
+            SettingsRows {
                 header
 
                 sizeRow(
@@ -47,8 +47,9 @@ struct CachedDataView: View {
                 Text("settings.cachedData.footnote", bundle: .main)
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                    .padding(.horizontal, 20)
+                    .padding(.horizontal, PhoneLayout.isOn ? 4 : 20)
                     .padding(.top, 8)
+                    .containerValue(\.isOutsideSettingsCard, true)
             }
             .screenContentInset()
         }
@@ -69,10 +70,7 @@ struct CachedDataView: View {
     }
 
     private var header: some View {
-        Text("settings.cachedData.title", bundle: .main)
-            .font(.largeTitle)
-            .fontWeight(.bold)
-            .frame(maxWidth: .infinity)
+        SettingsSubpageTitle("settings.cachedData.title")
             .padding(.bottom, 8)
     }
 
@@ -91,48 +89,14 @@ struct CachedDataView: View {
         subtitle: LocalizedStringKey,
         bytes: Int?
     ) -> some View {
-        HStack(spacing: 28) {
-            Image(systemName: icon)
-                .font(.title2)
-                .frame(width: 56, alignment: .center)
-                .foregroundStyle(.tint)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                    .font(.body)
-                    .fontWeight(.medium)
-                Text(subtitle)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            Spacer()
-            Text(Self.size(bytes))
-                .font(.body)
-                .monospacedDigit()
-                .foregroundStyle(.secondary)
-        }
-        .padding(20)
+        SettingsRowLabel(icon: icon, title: title, detail: Text(subtitle), value: Self.size(bytes))
         .accessibilityElement(children: .combine)
     }
 
     private var clearRow: some View {
         Button { confirmClear = true } label: {
-            HStack(spacing: 28) {
-                Image(systemName: "trash")
-                    .font(.title2)
-                    .frame(width: 56, alignment: .center)
-                    .foregroundStyle(.tint)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("settings.cachedData.clear.title", bundle: .main)
-                        .font(.body)
-                        .fontWeight(.medium)
-                    Text("settings.cachedData.clear.subtitle", bundle: .main)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                Spacer()
-            }
-            .padding(20)
+            SettingsRowLabel(
+                icon: "trash", title: "settings.cachedData.clear.title", detail: Text("settings.cachedData.clear.subtitle"))
         }
         .buttonStyle(SettingsTileButtonStyle())
         // Only once the walk has answered and answered zero. While it is still counting the button

@@ -565,6 +565,23 @@ final class PlaybackPreferences {
         set { device.playerRotationLocked = newValue }
     }
 
+    /// Open Sideways in the iPhone's Settings: the lock itself, which only holds while its button is in the
+    /// player, so switching it on brings the button back.
+    var opensSideways: Bool {
+        get { appliesRotationLock }
+        set {
+            if newValue, !playerControls.isVisible(.rotationLock, in: .topBar) {
+                playerControls.setVisible(true, .rotationLock, in: .topBar)
+            }
+            playerRotationLocked = newValue
+        }
+    }
+
+    var startsPictureInPicture: Bool {
+        get { device.startsPictureInPicture }
+        set { device.startsPictureInPicture = newValue }
+    }
+
     var networkBufferDepth: NetworkBufferDepth {
         get { device.networkBufferDepth }
         set { device.networkBufferDepth = newValue }

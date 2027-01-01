@@ -14,6 +14,9 @@ struct ThemeNavigationStack<Content: View>: View {
         NavigationStack {
             // Inside, on the root only: the tvOS top bar's room (see `reservesShellBar`).
             content().shellBarInset(shellBarInset).themedNavigationDestination()
+                #if os(iOS)
+                .modifier(PhoneSettingsOpening())
+                #endif
         }
         .environment(\.shellBarInset, 0)
     }
@@ -336,8 +339,23 @@ extension View {
 private struct ScreenContentInset: ViewModifier {
     @Environment(\.horizontalSizeClass) private var hSizeClass
     @Environment(\.shellPaysLeadingInset) private var shellPaysLeading
+    #if os(iOS)
+    @Environment(\.phoneSettingsMargin) private var phoneMargin
+    #endif
 
     func body(content: Content) -> some View {
+        #if os(iOS)
+        if let phoneMargin {
+            content.padding(.horizontal, phoneMargin).padding(.top, 4).padding(.bottom, 32)
+        } else {
+            inset(content)
+        }
+        #else
+        inset(content)
+        #endif
+    }
+
+    private func inset(_ content: Content) -> some View {
         let m = LayoutMetrics.current(hSizeClass)
         return content
             // The 80pt leading margin is for a shell whose navigation sits ABOVE the content. With

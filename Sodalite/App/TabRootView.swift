@@ -50,7 +50,6 @@ struct TabRootView: View {
     @State private var pushStacks = TabPushStacks()
     /// The iPhone's own shell (`PhoneShell`).
     @State private var phonePlace: PhonePlace?
-    @State private var nextPhonePlace: PhonePlace?
     @State private var opensSettingsNext = false
     @State private var phoneSharedPlaces = PhoneSharedPlaces()
     @State private var phoneTabs: [ShellTab: PhoneTab] = [
@@ -312,15 +311,10 @@ struct TabRootView: View {
                 .themedPresentationBackground()
         }
         .fullScreenCover(item: $phonePlace, onDismiss: {
-            if opensSettingsNext { opensSettingsNext = false; showSettings = true }
+            if opensSettingsNext { opensSettingsNext = false; openPhoneSettings() }
         }) { phonePage($0) }
-        .sheet(isPresented: $showSettings, onDismiss: {
-            guard let place = nextPhonePlace else { return }
-            nextPhonePlace = nil
-            open(place)
-        }) {
+        .sheet(isPresented: $showSettings) {
             SettingsView(onClose: { showSettings = false })
-                .environment(\.phonePlaces, phonePlaces)
                 .themedPresentationBackground()
                 .id(settingsEpoch)
                 // Settings is the one surface that raises the Guardian-PIN from above the router,
@@ -422,7 +416,7 @@ struct TabRootView: View {
                 } else if PhoneLayout.isOn {
                     if requested == .settings {
                         // A sheet cannot come up from under a page that covers the whole screen.
-                        if phonePlace == nil { showSettings = true } else { opensSettingsNext = true; phonePlace = nil }
+                        if phonePlace == nil { openPhoneSettings() } else { opensSettingsNext = true; phonePlace = nil }
                     } else if requested == .catalog, !hasDiscoverTab, tabsOnScreen.contains(.discover) {
                         selectedTab = .discover
                     } else if let place = PhonePlace(requested) {
@@ -472,6 +466,9 @@ struct TabRootView: View {
             }
         }
         .onChange(of: appState.profileKey) { old, new in
+            #if os(iOS)
+            closePhoneSettings()
+            #endif
             if ProfileShellLayout.switchResetsSettings(
                 from: old, to: new,
                 escapesGated: dependencies.parentalGateRequiredForSessionAction()
@@ -626,7 +623,8 @@ struct TabRootView: View {
         .environment(\.shellChromeTopInset,
                      (hSizeClass == .compact || PhoneLayout.isOn) && !Self.scrollsUnderChrome.contains(tab)
                          ? Self.gearChromeHeight : 0)
-        .environment(\.phoneTab, phoneTabs[tab])
+        .environment(\.phoneTab, PhoneLayout.isOn ? phoneTabs[tab] : nil)
+        .environment(\.phonePlaces, phonePlaces)
         .environment(\.phoneSharedPlaces, phoneSharedPlaces)
         .tint(PhoneLayout.isOn ? appearance.effectiveTint : nil)
         .environment(\.detailCoverStack, pushStacks.stack(for: tab))
@@ -729,11 +727,13 @@ struct TabRootView: View {
             places: PhoneShell.places(
                 available: availableTabs, hasDownloads: !dependencies.downloadStore.items.isEmpty,
                 hasDiscover: hasDiscoverTab, isHidden: appearance.isTabHidden)
-        ) { place in
-            nextPhonePlace = place
-            showSettings = false
-        }
+        ) { open($0) }
     }
+
+    private func openPhoneSettings() { phoneTabs[selectedTab]?.showsSettings = true }
+
+    /// A page under Settings may be one the next profile must not see, and every tab starts over anyway.
+    private func closePhoneSettings() { phoneTabs.values.forEach { $0.showsSettings = false } }
 
     private func open(_ place: PhonePlace) {
         if place == .downloads { showDownloads = true } else { phonePlace = place }
@@ -764,7 +764,7 @@ struct TabRootView: View {
                 url: appState.activeUser.flatMap {
                     dependencies.activeProfileAvatarURL(userID: $0.id, tag: $0.primaryImageTag)
                 }
-            ) { showSettings = true }
+            ) { openPhoneSettings() }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
                 .padding(.trailing, place.width)
                 .padding(.top, place.height)
@@ -776,7 +776,9 @@ struct TabRootView: View {
         .animation(.easeInOut(duration: 0.2), value: chromeIsPushedAway)
     }
 
-    private var chromeIsPushedAway: Bool { pushStacks.stack(for: selectedTab).isPushed }
+    private var chromeIsPushedAway: Bool {
+        pushStacks.stack(for: selectedTab).isPushed || phoneTabs[selectedTab]?.showsSettings == true
+    }
 
     static let gearChromeHeight: CGFloat = 56
     /// The tabs whose root scroll view sits directly under the chrome (`scrollsUnderShellChrome`).

@@ -868,6 +868,10 @@
 		49F70FF3FE27FF93451738E5 /* RecordingsViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 730C8FB986E1263A255832CC /* RecordingsViewModel.swift */; };
 		4A1BA6CB9BB2551006BA6E51 /* ArtworkStateBadges.swift in Sources */ = {isa = PBXBuildFile; fileRef = ABC77BDA6A3B780DF2964CC4 /* ArtworkStateBadges.swift */; };
 		4A1BF6ABA290847E1348E234 /* SettingsPages.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6298DB22E56B684BFEF1611F /* SettingsPages.swift */; };
+		0609E19E81FEA1717BE79A80 /* PhoneSettingsRows.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B47D6839FA4E34E8D7F3C8E /* PhoneSettingsRows.swift */; };
+		831CB81A1A0E3A2E059222F4 /* PhoneArrange.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2D4F4FCDE01EE4E3AD83530 /* PhoneArrange.swift */; };
+		0C058A8F34DF1BF5908782AA /* PhoneSettingsPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 54522E96FA41346DADF00192 /* PhoneSettingsPage.swift */; };
+		C9840EB8CC44E96386A8E903 /* SettingsRows.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0AD5A338F3937C53B9DE1DD7 /* SettingsRows.swift */; };
 		4A29FC8D80EA85B0A237EBC7 /* ResumeProgressBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 85CE19D6478133AFC7FCAA46 /* ResumeProgressBar.swift */; };
 		4A39EFB8832FCEA024B07BE6 /* UserRatingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D12755256C8353B594268796 /* UserRatingTests.swift */; };
 		4A49233F6ABB1CC0316F652E /* ResumeBarArtwork.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5B45A88B1C6C1B02FF140B2B /* ResumeBarArtwork.swift */; };
@@ -1261,11 +1265,19 @@
 		6ACA29F7B27620524DDC5931 /* JellyfinUser.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD8C86911CAC2C3C5F103774 /* JellyfinUser.swift */; };
 		6AEB7745C8421CCFBC543044 /* BackgroundRenderPrimitives.swift in Sources */ = {isa = PBXBuildFile; fileRef = 58C776DE4B8C3614888AD0E4 /* BackgroundRenderPrimitives.swift */; };
 		6AFDC8B2BD5C6927BA37F006 /* SettingsPages.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6298DB22E56B684BFEF1611F /* SettingsPages.swift */; };
+		08E552D50D7EEDB825839E0F /* PhoneSettingsRows.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B47D6839FA4E34E8D7F3C8E /* PhoneSettingsRows.swift */; };
+		8C076FD4B8ED35FCA3895951 /* PhoneArrange.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2D4F4FCDE01EE4E3AD83530 /* PhoneArrange.swift */; };
+		0D3DB43DC246890A35886437 /* PhoneSettingsPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 54522E96FA41346DADF00192 /* PhoneSettingsPage.swift */; };
+		E5FCE82CCA7E6B1B6343E533 /* SettingsRows.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0AD5A338F3937C53B9DE1DD7 /* SettingsRows.swift */; };
 		6B3ADF487C4C73A01ECE30D8 /* TraktLibrary.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C965FF12594C510DAB16D97 /* TraktLibrary.swift */; };
 		6B3B11B3D1C88A8579EA8C0D /* ExternalSoftwareVideoDecision.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1D57213E75303B0AFC84A8D /* ExternalSoftwareVideoDecision.swift */; };
 		6B3D250513914B16D0E99A50 /* DiscoveryEntry.swift in Sources */ = {isa = PBXBuildFile; fileRef = 824565A8D2D3BC30CF135AE8 /* DiscoveryEntry.swift */; };
 		6B464DDFAC3C1170122E1A91 /* RowScrollView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF86D3DE2B8143869C31D4CC /* RowScrollView.swift */; };
 		6B775586992FAD82F297EBF7 /* SettingsPages.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6298DB22E56B684BFEF1611F /* SettingsPages.swift */; };
+		2B6E7161F027C220C1360172 /* PhoneSettingsRows.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B47D6839FA4E34E8D7F3C8E /* PhoneSettingsRows.swift */; };
+		4897B4B310B453A16E71C4C3 /* PhoneArrange.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2D4F4FCDE01EE4E3AD83530 /* PhoneArrange.swift */; };
+		B2A983028427CCDDAF59C622 /* PhoneSettingsPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 54522E96FA41346DADF00192 /* PhoneSettingsPage.swift */; };
+		444B88963D7BD94DA31BC706 /* SettingsRows.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0AD5A338F3937C53B9DE1DD7 /* SettingsRows.swift */; };
 		6BC1BDDE04778B425C2084DE /* CustomizeLibraryList.swift in Sources */ = {isa = PBXBuildFile; fileRef = 56563276638DF13D0AA71A70 /* CustomizeLibraryList.swift */; };
 		6BCB819F92B11AC691B41F3A /* CatalogProviderRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 58ABF4558D8BC04D3D114DBB /* CatalogProviderRow.swift */; };
 		6BE6CACF45431603172530CD /* ErrorText.swift in Sources */ = {isa = PBXBuildFile; fileRef = D260C52619403D730EF4F564 /* ErrorText.swift */; };
@@ -3559,6 +3571,10 @@
 		6232CD1165BF1016CF92DD9A /* MultiviewSessionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MultiviewSessionTests.swift; sourceTree = "<group>"; };
 		625DDB04EC482E9E6A666D7C /* PhoneCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneCard.swift; sourceTree = "<group>"; };
 		6298DB22E56B684BFEF1611F /* SettingsPages.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsPages.swift; sourceTree = "<group>"; };
+		7B47D6839FA4E34E8D7F3C8E /* PhoneSettingsRows.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneSettingsRows.swift; sourceTree = "<group>"; };
+		F2D4F4FCDE01EE4E3AD83530 /* PhoneArrange.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneArrange.swift; sourceTree = "<group>"; };
+		54522E96FA41346DADF00192 /* PhoneSettingsPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneSettingsPage.swift; sourceTree = "<group>"; };
+		0AD5A338F3937C53B9DE1DD7 /* SettingsRows.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsRows.swift; sourceTree = "<group>"; };
 		62F3DC84F1FE7F7767DB2AD9 /* GridScrollGeometry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GridScrollGeometry.swift; sourceTree = "<group>"; };
 		62F92E6CE312FC6CB38861FA /* GuideAxisAdvanceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GuideAxisAdvanceTests.swift; sourceTree = "<group>"; };
 		631A28F4D1D9012314F4A7BC /* MyRequestsDiff.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MyRequestsDiff.swift; sourceTree = "<group>"; };
@@ -5776,6 +5792,16 @@
 			path = Licenses;
 			sourceTree = "<group>";
 		};
+		5E77AC50B0E1D2C3F4A5B601 /* Phone */ = {
+			isa = PBXGroup;
+			children = (
+				54522E96FA41346DADF00192 /* PhoneSettingsPage.swift */,
+				7B47D6839FA4E34E8D7F3C8E /* PhoneSettingsRows.swift */,
+				F2D4F4FCDE01EE4E3AD83530 /* PhoneArrange.swift */,
+			);
+			path = Phone;
+			sourceTree = "<group>";
+		};
 		9DB88CF481775913A0BEB699 /* Phone */ = {
 			isa = PBXGroup;
 			children = (
@@ -6084,6 +6110,7 @@
 			children = (
 				9B1CB1F5F759254AF8CC812E /* Licenses */,
 				66C9CD2E63EB8F3E976288C8 /* ParentalControls */,
+				5E77AC50B0E1D2C3F4A5B601 /* Phone */,
 				95A030F5206C901215749559 /* AudioShapingSettings.swift */,
 				98A7D932F1A7D481F18B8B46 /* CachedDataView.swift */,
 				05912347F7F8EF15E83E5645 /* CloudSyncSettingsView.swift */,
@@ -6102,6 +6129,7 @@
 				BB86B2C38A397724F13D05E0 /* SeerrSettingsView.swift */,
 				AD92F70D67DC2DE192A24567 /* ServerManagementView.swift */,
 				6298DB22E56B684BFEF1611F /* SettingsPages.swift */,
+				0AD5A338F3937C53B9DE1DD7 /* SettingsRows.swift */,
 				BBD0BA99005F51F192EA9B3E /* SettingsPageTitle.swift */,
 				21E448A2A29BBDF74CA83A9A /* SettingsRootPage.swift */,
 				EF5A59F55F073615F8BFA100 /* SettingsScopeCaption.swift */,
@@ -7299,6 +7327,10 @@
 				41F8CCC4C1290EBC186920DC /* SessionRestorer.swift in Sources */,
 				98A2D6CF1728D7E274D1F06E /* SettingsPageTitle.swift in Sources */,
 				6AFDC8B2BD5C6927BA37F006 /* SettingsPages.swift in Sources */,
+				08E552D50D7EEDB825839E0F /* PhoneSettingsRows.swift in Sources */,
+				8C076FD4B8ED35FCA3895951 /* PhoneArrange.swift in Sources */,
+				0D3DB43DC246890A35886437 /* PhoneSettingsPage.swift in Sources */,
+				E5FCE82CCA7E6B1B6343E533 /* SettingsRows.swift in Sources */,
 				AEC6B5D5FD1253E7637BCE54 /* SettingsRootPage.swift in Sources */,
 				313B857D66CABDFD7DDF7D2C /* SettingsScopeCaption.swift in Sources */,
 				F72D8C450A9DB19783E5FA5E /* SettingsView.swift in Sources */,
@@ -8103,6 +8135,10 @@
 				49E87C6DD53780FE23243F69 /* SessionRestorer.swift in Sources */,
 				B9C446D6ED03410A36A3B819 /* SettingsPageTitle.swift in Sources */,
 				6B775586992FAD82F297EBF7 /* SettingsPages.swift in Sources */,
+				2B6E7161F027C220C1360172 /* PhoneSettingsRows.swift in Sources */,
+				4897B4B310B453A16E71C4C3 /* PhoneArrange.swift in Sources */,
+				B2A983028427CCDDAF59C622 /* PhoneSettingsPage.swift in Sources */,
+				444B88963D7BD94DA31BC706 /* SettingsRows.swift in Sources */,
 				F3819B2FFC96E36E982F3E3E /* SettingsRootPage.swift in Sources */,
 				C906049B4385488297A2832A /* SettingsScopeCaption.swift in Sources */,
 				26B9667EB72514B1BD400DFF /* SettingsView.swift in Sources */,
@@ -9447,6 +9483,10 @@
 				93CB08BD8BDCA634E0CFF328 /* SessionRestorer.swift in Sources */,
 				279E7706DFE278D17376D6A2 /* SettingsPageTitle.swift in Sources */,
 				4A1BF6ABA290847E1348E234 /* SettingsPages.swift in Sources */,
+				0609E19E81FEA1717BE79A80 /* PhoneSettingsRows.swift in Sources */,
+				831CB81A1A0E3A2E059222F4 /* PhoneArrange.swift in Sources */,
+				0C058A8F34DF1BF5908782AA /* PhoneSettingsPage.swift in Sources */,
+				C9840EB8CC44E96386A8E903 /* SettingsRows.swift in Sources */,
 				1B5B6FFA0EE221A0D7477BC6 /* SettingsRootPage.swift in Sources */,
 				1AF31AF528B6C3CC4877AEEE /* SettingsScopeCaption.swift in Sources */,
 				9981B6E3FE935337DA60E438 /* SettingsView.swift in Sources */,

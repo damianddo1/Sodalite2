@@ -18,6 +18,7 @@ final class DevicePreferences {
         static let trueHDAtmosHeights = "playback.trueHDAtmosHeights"
         static let objectAudioLayout = "playback.objectAudioLayout"
         static let playerRotationLocked = "playback.playerRotationLocked"
+        static let startsPictureInPicture = "playback.startsPictureInPicture"
         static let networkBufferDepth = "playback.networkBufferDepth"
         static let liveBufferDepth = "playback.liveBufferDepth"
         static let liveDelay = "playback.liveDelay"
@@ -76,6 +77,11 @@ final class DevicePreferences {
     /// iPad ignores it (never locked).
     var playerRotationLocked: Bool {
         didSet { store.set(playerRotationLocked, forKey: Keys.playerRotationLocked) }
+    }
+
+    /// iPhone: whether leaving Nexus keeps the picture in a small window. The player's own button works either way.
+    var startsPictureInPicture: Bool {
+        didSet { store.set(startsPictureInPicture, forKey: Keys.startsPictureInPicture) }
     }
 
     /// Default forward-buffer depth for new VOD sessions (Issue #33); read into LoadOptions at load.
@@ -231,6 +237,7 @@ final class DevicePreferences {
         self.objectAudioLayout = store.string(forKey: Keys.objectAudioLayout)
             .flatMap(SpatialSpeakerLayout.init(rawValue:)) ?? .l916
         self.playerRotationLocked = store.object(forKey: Keys.playerRotationLocked) as? Bool ?? true
+        self.startsPictureInPicture = store.object(forKey: Keys.startsPictureInPicture) as? Bool ?? true
         self.networkBufferDepth = store.string(forKey: Keys.networkBufferDepth)
             .flatMap(PlaybackPreferences.NetworkBufferDepth.init(rawValue:)) ?? .system
         self.liveBufferDepth = store.string(forKey: Keys.liveBufferDepth)
@@ -278,6 +285,7 @@ final class DevicePreferences {
         update(\.trueHDAtmosHeights)
         update(\.objectAudioLayout)
         update(\.playerRotationLocked)
+        update(\.startsPictureInPicture)
         update(\.networkBufferDepth)
         update(\.liveBufferDepth)
         update(\.liveDelay)

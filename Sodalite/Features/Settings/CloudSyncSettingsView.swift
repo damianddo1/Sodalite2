@@ -17,7 +17,7 @@ struct CloudSyncSettingsView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 4) {
+            SettingsRows {
                 header
 
                 sectionHeader("settings.cloudSync.section.general")
@@ -101,31 +101,12 @@ struct CloudSyncSettingsView: View {
     }
 
     private var header: some View {
-        Text("settings.cloudSync.title", bundle: .main)
-            .font(.largeTitle)
-            .fontWeight(.bold)
-            .frame(maxWidth: .infinity)
+        SettingsSubpageTitle("settings.cloudSync.title")
             .padding(.bottom, 8)
     }
 
     private var statusRow: some View {
-        HStack(spacing: 28) {
-            Image(systemName: statusSymbol)
-                .font(.title2)
-                .frame(width: 56, alignment: .center)
-                .foregroundStyle(.tint)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
-                Text("settings.cloudSync.status.title", bundle: .main)
-                    .font(.body)
-                    .fontWeight(.medium)
-                Text(statusText)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            Spacer()
-        }
-        .padding(20)
+        SettingsRowLabel(icon: statusSymbol, title: "settings.cloudSync.status.title", detail: Text(statusText))
         .accessibilityElement(children: .combine)
     }
 
@@ -174,22 +155,7 @@ struct CloudSyncSettingsView: View {
         action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
-            HStack(spacing: 28) {
-                Image(systemName: icon)
-                    .font(.title2)
-                    .frame(width: 56, alignment: .center)
-                    .foregroundStyle(.tint)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title)
-                        .font(.body)
-                        .fontWeight(.medium)
-                    Text(subtitle)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                Spacer()
-            }
-            .padding(20)
+            SettingsRowLabel(icon: icon, title: title, detail: Text(subtitle))
         }
         .buttonStyle(SettingsTileButtonStyle())
         .disabled(disabled)
@@ -197,11 +163,6 @@ struct CloudSyncSettingsView: View {
     }
 
     private func sectionHeader(_ key: LocalizedStringKey) -> some View {
-        Text(key)
-            .font(.title3)
-            .fontWeight(.semibold)
-            .foregroundStyle(.secondary)
-            .padding(.top, 24)
-            .padding(.bottom, 4)
+        SettingsSectionHeader(key)
     }
 }

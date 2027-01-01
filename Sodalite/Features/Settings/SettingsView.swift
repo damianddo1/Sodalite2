@@ -18,43 +18,12 @@ struct SettingsView: View {
     @State private var isAtRoot = true
 
     var body: some View {
-        ThemeNavigationStack {
-            #if os(tvOS)
-            SettingsRootPage(onSignOut: { showLogoutConfirm = true }, isBusy: isResetting)
-            #else
-            ScrollView {
-                VStack(spacing: 48) {
-                    profileHeader
-                    #if os(iOS)
-                    phonePlacesList
-                    #endif
-                    settingsList
-                    serverInfo
-                    logoutButton
-                    resetButton
-                    aboutFooter
-                }
-                .screenContentInset()
-            }
-            .drivesShellBar()
-            #if os(iOS)
-            // The sheet has a swipe-down grabber, but an explicit close matches the gear that
-            // opened it (and the detail cover). Pinned outside the ScrollView so it never scrolls;
-            // hidden behind any pushed sub-settings screen, which carry their own back button.
-            .overlay(alignment: .topTrailing) {
-                if let onClose {
-                    closeButton(onClose)
-                }
-            }
-            .onAppear { isAtRoot = true }
-            .onDisappear { isAtRoot = false }
-            #endif
-            #endif
-        }
-        #if os(tvOS)
+        root
+        #if os(tvOS) || os(iOS)
         .environment(\.settingsReset, SettingsReset(isRunning: isResetting) { showResetConfirm = true })
         #endif
         #if os(iOS)
+        .environment(\.signsOut) { showLogoutConfirm = true }
         .interactiveDismissDisabled(onClose != nil && !isAtRoot)
         #endif
         // Both session actions ask first. Log Out reads far milder than it is: it does not just end
@@ -98,6 +67,49 @@ struct SettingsView: View {
         }
     }
 
+    @ViewBuilder
+    private var root: some View {
+        #if os(iOS)
+        // A page of the tab it was opened from, in that tab's stack.
+        if PhoneLayout.isOn { PhoneSettingsPage() } else { stack }
+        #else
+        stack
+        #endif
+    }
+
+    private var stack: some View {
+        ThemeNavigationStack {
+            #if os(tvOS)
+            SettingsRootPage(onSignOut: { showLogoutConfirm = true }, isBusy: isResetting)
+            #else
+            ScrollView {
+                VStack(spacing: 48) {
+                    profileHeader
+                    settingsList
+                    serverInfo
+                    logoutButton
+                    resetButton
+                    aboutFooter
+                }
+                .screenContentInset()
+            }
+            .drivesShellBar()
+            #if os(iOS)
+            // The sheet has a swipe-down grabber, but an explicit close matches the gear that
+            // opened it (and the detail cover). Pinned outside the ScrollView so it never scrolls;
+            // hidden behind any pushed sub-settings screen, which carry their own back button.
+            .overlay(alignment: .topTrailing) {
+                if let onClose {
+                    closeButton(onClose)
+                }
+            }
+            .onAppear { isAtRoot = true }
+            .onDisappear { isAtRoot = false }
+            #endif
+            #endif
+        }
+    }
+
     #if os(iOS)
     private func closeButton(_ action: @escaping () -> Void) -> some View {
         GlassCloseButton(action: action)
@@ -135,34 +147,6 @@ struct SettingsView: View {
             }
         )
     }
-
-    #if os(iOS)
-    @Environment(\.phonePlaces) private var phonePlaces
-
-    /// The pages the iPhone's bar has no tab for.
-    @ViewBuilder
-    private var phonePlacesList: some View {
-        if let phonePlaces, !phonePlaces.places.isEmpty {
-            VStack(spacing: 4) {
-                ForEach(phonePlaces.places) { place in
-                    Button { phonePlaces.open(place) } label: {
-                        HStack(spacing: 16) {
-                            Image(systemName: place.tab.systemImage).frame(width: 28).foregroundStyle(.tint)
-                            Text(place.tab.labelKey).fontWeight(.medium)
-                            Spacer()
-                            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
-                        }
-                        .padding(.horizontal, 20)
-                        .frame(minHeight: 56)
-                        .background(Color.Theme.restFill, in: RoundedRectangle(cornerRadius: 16))
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-        }
-    }
-    #endif
 
     // MARK: - Settings List
 
@@ -541,6 +525,24 @@ struct SettingsSectionHeader: View {
     }
 
     var body: some View {
+        #if os(iOS)
+        if PhoneLayout.isOn {
+            text
+                .phoneText(.rowTitle)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.top, topPadding)
+                .padding(.bottom, 10)
+                .accessibilityAddTraits(.isHeader)
+                .containerValue(\.isOutsideSettingsCard, true)
+        } else {
+            plain
+        }
+        #else
+        plain
+        #endif
+    }
+
+    private var plain: some View {
         text
             .font(.title3)
             .fontWeight(.semibold)
@@ -567,30 +569,42 @@ struct SettingsTile<Destination: View>: View {
                 .hidesShellTabBar()
                 .themedNavigationDestination()
         } label: {
-            HStack(spacing: 28) {
-                Image(systemName: icon)
-                    .font(.title2)
-                    .frame(width: 56, alignment: .center)
-                    .foregroundStyle(.tint)
-
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title)
-                        .font(.body)
-                        .fontWeight(.medium)
-                    Text(subtitle)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-
-                Spacer()
-
-                Image(systemName: "chevron.right")
-                    .font(.caption)
-                    .foregroundStyle(.tertiary)
+            #if os(iOS)
+            if PhoneLayout.isOn {
+                PhoneSettingsRow(title: Text(title), detail: Text(subtitle)) { PhoneSettingsChevron() }
+            } else {
+                tile
             }
-            .padding(20)
+            #else
+            tile
+            #endif
         }
         .buttonStyle(SettingsTileButtonStyle())
+    }
+
+    private var tile: some View {
+        HStack(spacing: 28) {
+            Image(systemName: icon)
+                .font(.title2)
+                .frame(width: 56, alignment: .center)
+                .foregroundStyle(.tint)
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.body)
+                    .fontWeight(.medium)
+                Text(subtitle)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
+            Spacer()
+
+            Image(systemName: "chevron.right")
+                .font(.caption)
+                .foregroundStyle(.tertiary)
+        }
+        .padding(20)
     }
 }
 
@@ -648,7 +662,32 @@ struct SettingsTileButtonStyle: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.appearanceTheme) private var appearanceTheme
 
+    #if os(iOS)
+    @Environment(\.isInPhoneSettingsCard) private var isInCard
+
+    /// A row of a card has the card's glass; a button by itself is a capsule.
+    @ViewBuilder
     func makeBody(configuration: Configuration) -> some View {
+        if !PhoneLayout.isOn {
+            tile(configuration)
+        } else if isInCard {
+            PhoneSettingsPress().makeBody(configuration: configuration)
+        } else {
+            configuration.label
+                .phoneText(.control)
+                .foregroundStyle(isProminent ? Color.Theme.nexusInk : .white)
+                .frame(minHeight: PhoneMetrics.touch)
+                .background(
+                    isProminent ? AnyShapeStyle(.white) : AnyShapeStyle(.white.opacity(0.14)),
+                    in: RoundedRectangle(cornerRadius: 24))
+                .opacity(!isEnabled ? 0.4 : configuration.isPressed ? 0.7 : 1)
+        }
+    }
+    #else
+    func makeBody(configuration: Configuration) -> some View { tile(configuration) }
+    #endif
+
+    private func tile(_ configuration: Configuration) -> some View {
         #if os(tvOS)
         let active = isFocused
         #else

@@ -31,6 +31,8 @@ final class PlayerPiPController: NSObject {
     /// is left, and follows a title that changes from one kind to the other. Off, iPad and live TV keep
     /// AVKit's window for native video and use this one for software video only.
     var isOnlyWindow = false
+    /// Whether the iPhone's window opens by itself when the app is left.
+    var startsByItself = true
     #endif
 
     var onPossibleChanged: ((Bool) -> Void)?
@@ -87,7 +89,7 @@ final class PlayerPiPController: NSObject {
         }
         pip.delegate = self
         #if os(iOS)
-        pip.canStartPictureInPictureAutomaticallyFromInline = isOnlyWindow
+        pip.canStartPictureInPictureAutomaticallyFromInline = isOnlyWindow && startsByItself
         #endif
         controller = pip
         possibleObservation = pip.observe(\.isPictureInPicturePossible, options: [.new, .initial]) { [weak self] pip, _ in
@@ -145,7 +147,7 @@ final class PlayerPiPController: NSObject {
         let pip = AVPictureInPictureController(contentSource: contentSource)
         pip.delegate = self
         #if os(iOS)
-        pip.canStartPictureInPictureAutomaticallyFromInline = true
+        pip.canStartPictureInPictureAutomaticallyFromInline = startsByItself
         #endif
         controller = pip
         possibleObservation = pip.observe(\.isPictureInPicturePossible, options: [.new, .initial]) { [weak self] pip, _ in

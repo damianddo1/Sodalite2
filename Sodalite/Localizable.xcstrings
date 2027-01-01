@@ -108373,6 +108373,17 @@
         }
       }
     },
+    "home.customize.hiddenShows.phoneHint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shows hidden from Continue Watching and Next Up. Switch one on to bring it back; playing it does the same."
+          }
+        }
+      }
+    },
     "home.customize.inactive" : {
       "comment" : "Section header for inactive rows",
       "extractionState" : "manual",
@@ -175994,6 +176005,17 @@
         }
       }
     },
+    "playerControls.phoneHint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drag to change the order. Off hides a button from the player."
+          }
+        }
+      }
+    },
     "playerControls.prompts" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -201293,6 +201315,17 @@
         }
       }
     },
+    "settings.downloads.titles" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Downloaded Titles"
+          }
+        }
+      }
+    },
     "settings.downloads.wifiOnly" : {
       "comment" : "Setting: downloads only over Wi-Fi",
       "extractionState" : "manual",
@@ -202069,6 +202102,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Choose, Order and Rename the Rows on Home"
+          }
+        }
+      }
+    },
+    "settings.homeRows.phoneHint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drag to change the order. Off hides a row from Home."
           }
         }
       }
@@ -225834,6 +225878,28 @@
         }
       }
     },
+    "settings.playback.openSideways" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Sideways"
+          }
+        }
+      }
+    },
+    "settings.playback.openSideways.subtitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turns the picture even if you hold the phone upright."
+          }
+        }
+      }
+    },
     "settings.playback.originalAudio" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -226496,6 +226562,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "影片如何填滿螢幕 — 保持比例或放大裁切。"
+          }
+        }
+      }
+    },
+    "settings.playback.pictureInPicture" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Picture in Picture"
+          }
+        }
+      }
+    },
+    "settings.playback.pictureInPicture.subtitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keep watching in a small window when you leave Nexus."
           }
         }
       }
@@ -231328,6 +231416,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "畫面"
+          }
+        }
+      }
+    },
+    "settings.playback.section.player" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Player"
           }
         }
       }
@@ -237800,6 +237899,17 @@
         }
       }
     },
+    "settings.playback.subtitle.sample" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This is how your subtitles look."
+          }
+        }
+      }
+    },
     "settings.playback.subtitle.size" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -243118,6 +243228,17 @@
         }
       }
     },
+    "settings.profile.default.detail" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Who Nexus signs in by itself"
+          }
+        }
+      }
+    },
     "settings.profile.default.title" : {
       "comment" : "Label above the default-profile radio list",
       "extractionState" : "manual",
@@ -243600,6 +243721,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "跳過選擇器,自動使用預設設定檔登入。"
+          }
+        }
+      }
+    },
+    "settings.profile.launch.opens" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "When Nexus Opens"
           }
         }
       }
@@ -247068,6 +247200,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Removes Everything From This Apple TV"
+          }
+        }
+      }
+    },
+    "settings.reset.detail.phone" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Removes Everything From This iPhone"
           }
         }
       }
@@ -250794,6 +250937,61 @@
         }
       }
     },
+    "settings.shownPages.detail" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shown in Settings when your server has it"
+          }
+        }
+      }
+    },
+    "settings.shownPages.discover" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Discover"
+          }
+        }
+      }
+    },
+    "settings.shownPages.discover.detail" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The Discover tab, with titles that are not in your library"
+          }
+        }
+      }
+    },
+    "settings.shownPages.subtitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hide pages this profile does not need"
+          }
+        }
+      }
+    },
+    "settings.shownPages.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shown Pages"
+          }
+        }
+      }
+    },
     "settings.stats.subtitle" : {
       "comment" : "Settings tile subtitle: watch stats",
       "extractionState" : "manual",
@@ -254225,6 +254423,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Trakt"
+          }
+        }
+      }
+    },
+    "settings.value.connected" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connected"
+          }
+        }
+      }
+    },
+    "settings.value.notConnected" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not Connected"
           }
         }
       }

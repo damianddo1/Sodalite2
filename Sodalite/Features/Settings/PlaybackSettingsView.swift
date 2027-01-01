@@ -13,7 +13,7 @@ struct PlaybackSettingsView: View {
     #if os(tvOS)
     private static let title: LocalizedStringKey = "settings.section.playback"
     #else
-    private static let title: LocalizedStringKey = "settings.playback.title"
+    private static var title: LocalizedStringKey { PhoneLayout.isOn ? "settings.section.playback" : "settings.playback.title" }
     #endif
 
     @Environment(\.dependencies) private var dependencies
@@ -26,11 +26,11 @@ struct PlaybackSettingsView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 8) {
+            SettingsRows(spacing: 8) {
                 header
                 SettingsScopeCaption()
                     .frame(maxWidth: .infinity)
-                    .padding(.bottom, 24)
+                    .padding(.bottom, PhoneLayout.isOn ? 0 : 24)
 
                 switch part {
                 case .all:
@@ -50,12 +50,20 @@ struct PlaybackSettingsView: View {
                     episodesSection
                     moviesSection
                     controlsSection
+                    #if os(iOS)
+                    SettingsGlassTile(page: .playerControls)
+                    #endif
                     streamingSection
                     pictureSection
                     musicSection
                 case .subtitlesAndAudio:
-                    languagesSection
-                    subtitleStyleSection
+                    if PhoneLayout.isOn {
+                        subtitleStyleSection
+                        languagesSection
+                    } else {
+                        languagesSection
+                        subtitleStyleSection
+                    }
                     audioSection
                 }
             }
@@ -280,7 +288,27 @@ struct PlaybackSettingsView: View {
 
     @ViewBuilder
     private var controlsSection: some View {
-        sectionHeader("settings.playback.section.controls")
+        sectionHeader(PhoneLayout.isOn ? "settings.playback.section.player" : "settings.playback.section.controls")
+
+        #if os(iOS)
+        if PhoneLayout.isOn {
+            boolRow(
+                icon: "pip.enter",
+                title: "settings.playback.pictureInPicture",
+                subtitle: "settings.playback.pictureInPicture.subtitle",
+                value: Binding(get: { prefs.startsPictureInPicture }, set: { prefs.startsPictureInPicture = $0 })
+            )
+            .settingsValueScope(.device)
+
+            boolRow(
+                icon: "rotate.right",
+                title: "settings.playback.openSideways",
+                subtitle: "settings.playback.openSideways.subtitle",
+                value: Binding(get: { prefs.opensSideways }, set: { prefs.opensSideways = $0 })
+            )
+            .settingsValueScope(.device)
+        }
+        #endif
 
         ValuePickerRow(
             icon: "goforward",
@@ -326,17 +354,19 @@ struct PlaybackSettingsView: View {
             )
         )
 
-        #if os(tvOS)
-        boolRow(
-            icon: "rectangle.split.3x1",
-            title: "settings.playback.showChapterMarks",
-            subtitle: "settings.playback.showChapterMarks.subtitle",
-            value: Binding(
-                get: { prefs.showChapterMarks },
-                set: { prefs.showChapterMarks = $0 }
+        if Self.drawsChapterMarks {
+            boolRow(
+                icon: "rectangle.split.3x1",
+                title: "settings.playback.showChapterMarks",
+                subtitle: "settings.playback.showChapterMarks.subtitle",
+                value: Binding(
+                    get: { prefs.showChapterMarks },
+                    set: { prefs.showChapterMarks = $0 }
+                )
             )
-        )
+        }
 
+        #if os(tvOS)
         boolRow(
             icon: "hand.draw",
             title: "settings.playback.touchpadScrubbing",
@@ -373,6 +403,9 @@ struct PlaybackSettingsView: View {
 
     @ViewBuilder
     private var subtitleStyleSection: some View {
+        #if os(iOS)
+        if PhoneLayout.isOn { PhoneSubtitleSample(preferences: prefs).padding(.top, 24) }
+        #endif
         sectionHeader("settings.playback.section.subtitleStyle")
 
         ValuePickerRow(
@@ -800,6 +833,15 @@ struct PlaybackSettingsView: View {
 
     private func sectionHeader(_ key: LocalizedStringKey) -> some View {
         SettingsSectionHeader(key)
+    }
+
+    /// The players that draw them on their bar.
+    private static var drawsChapterMarks: Bool {
+        #if os(tvOS)
+        true
+        #else
+        PhoneLayout.isOn
+        #endif
     }
 
     // MARK: - Rows
