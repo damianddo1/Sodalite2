@@ -428,6 +428,7 @@ final class DependencyContainer {
         profileSettings.isApplyingCloudChanges = { [weak self] in self?.isApplyingCloudChanges ?? false }
         profileSettings.migrateIfNeeded(profiles: profileKeysOnThisDevice())
         profileSettings.markEarlierMigrationSeedsIfNeeded()
+        profileSettings.adoptStandardValuesIfNeeded()
 
         #if !os(tvOS)
         let manager = makeDownloadManager()

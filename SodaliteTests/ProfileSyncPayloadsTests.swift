@@ -71,8 +71,8 @@ struct ProfileSyncPayloadsTests {
         #expect(targetLook.continueWatchingSize == .large)
     }
 
-    @Test func continueWatchingIsMediumUntilSomebodyChooses() {
-        #expect(AppearancePreferences(store: scratch("cwSizeDefault")).continueWatchingSize == .medium)
+    @Test func continueWatchingIsLargeUntilSomebodyChooses() {
+        #expect(AppearancePreferences(store: scratch("cwSizeDefault")).continueWatchingSize == .large)
     }
 
     @Test func theUprightArtworkDefaultsToTheBackdrop() {

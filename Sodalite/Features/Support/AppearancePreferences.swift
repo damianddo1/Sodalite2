@@ -152,6 +152,29 @@ final class AppearancePreferences {
     /// 1.3: noticeably bigger Apple TV-style card without dropping so many cards per row that rows feel empty.
     static let largeCardScale: CGFloat = 1.3
 
+    // MARK: - Defaults
+
+    /// What a profile has until someone chooses; see the same in `PlaybackPreferences`.
+    enum Standard {
+        static let continueWatchingSize = ContinueWatchingSize.large
+        static let largeCards = true
+    }
+
+    func takeStandardValues() {
+        continueWatchingSize = Standard.continueWatchingSize
+        largeCards = Standard.largeCards
+    }
+
+    static func adoptStandard(in store: PreferenceKeyspace, neverEdited: Bool) {
+        guard neverEdited else { return }
+        if store.string(forKey: Keys.continueWatchingSize) == ContinueWatchingSize.medium.rawValue {
+            store.defaults.set(Standard.continueWatchingSize.rawValue, forKey: store.fullKey(Keys.continueWatchingSize))
+        }
+        if store.object(forKey: Keys.largeCards) as? Bool == false {
+            store.defaults.set(Standard.largeCards, forKey: store.fullKey(Keys.largeCards))
+        }
+    }
+
     // MARK: - State
 
     var accentChoice: AccentChoice {
@@ -401,10 +424,10 @@ final class AppearancePreferences {
         self.continueWatchingImage = store.string(forKey: Keys.continueWatchingImage)
             .flatMap(ContinueWatchingImage.init(rawValue:)) ?? .still
         self.continueWatchingSize = store.string(forKey: Keys.continueWatchingSize)
-            .flatMap(ContinueWatchingSize.init(rawValue:)) ?? .medium
+            .flatMap(ContinueWatchingSize.init(rawValue:)) ?? Standard.continueWatchingSize
         self.uprightArtwork = store.string(forKey: Keys.uprightArtwork)
             .flatMap(UprightArtwork.init(rawValue:)) ?? .backdrop
-        self.largeCards = store.object(forKey: Keys.largeCards) as? Bool ?? false
+        self.largeCards = store.object(forKey: Keys.largeCards) as? Bool ?? Standard.largeCards
         self.nowPlayingUsesSeriesPoster = store.object(forKey: Keys.nowPlayingUsesSeriesPoster) as? Bool ?? false
         self.spoilerProtectionEnabled = store.object(forKey: Keys.spoilerProtectionEnabled) as? Bool ?? false
         self.spoilerHideEpisodes = store.object(forKey: Keys.spoilerHideEpisodes) as? Bool ?? true

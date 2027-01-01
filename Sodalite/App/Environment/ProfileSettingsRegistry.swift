@@ -23,6 +23,8 @@ final class ProfileSettingsRegistry {
         static let lastActive = "profileSettings.lastActive"
         static let known = "profileSettings.knownProfiles"
         static let migrationSeedsMarked = "profileSettings.migrationSeedsMarked"
+        /// The standard values changed before the first public version; set once older profiles are done.
+        static let standardAdopted = "profileSettings.standardValuesAdopted"
         static func provisional(_ key: ProfileKey, _ kind: ProfileRecordKind) -> String {
             "\(key.storageScope)/profileSettings.provisional.\(kind.rawValue)"
         }
@@ -132,6 +134,8 @@ final class ProfileSettingsRegistry {
         }
         defaults.set(true, forKey: Keys.migrated)
         defaults.set(true, forKey: Keys.migrationSeedsMarked)
+        // Device values are only ever written by a choice, so what was just copied holds no old default.
+        defaults.set(true, forKey: Keys.standardAdopted)
         LogTap.shared.note("[ProfileSettings] migration: \(seeded) profile(s) seeded from the device values")
     }
 
@@ -148,6 +152,19 @@ final class ProfileSettingsRegistry {
         }
         defaults.set(true, forKey: Keys.migrationSeedsMarked)
         LogTap.shared.note("[ProfileSettings] \(marked) earlier migration seed(s) marked for upload")
+    }
+
+    /// Runs once, before any profile's settings are read.
+    func adoptStandardValuesIfNeeded() {
+        guard !defaults.bool(forKey: Keys.standardAdopted) else { return }
+        for key in knownProfiles {
+            let store = PreferenceKeyspace(defaults: defaults, scope: key.storageScope)
+            PlaybackPreferences.adoptStandard(in: store, neverEdited: isProvisional(key, .playback))
+            AppearancePreferences.adoptStandard(in: store, neverEdited: isProvisional(key, .appearance))
+            cache[key] = nil
+        }
+        defaults.set(true, forKey: Keys.standardAdopted)
+        LogTap.shared.note("[ProfileSettings] standard values adopted where nobody had edited a profile")
     }
 
     /// Kinds still holding the value the migration gave them, untouched here and never answered
@@ -197,6 +214,7 @@ final class ProfileSettingsRegistry {
     func resetAll() {
         cache = [:]
         lastActiveMemo = nil
+        defaults.set(true, forKey: Keys.standardAdopted)
         // Rebuilt over the wiped domain: the legacy stores parsed their values at launch too, and
         // applying a payload onto them only reaches the fields it carries (audit SYNC-R202).
         legacy = Self.makeLegacy(defaults: defaults, device: device)
@@ -258,6 +276,10 @@ final class ProfileSettingsRegistry {
         defer { seeding = false }
         ProfilePlaybackPayload(collecting: source.settings.playback, stamp: .distantPast).apply(to: target.playback)
         ProfileAppearancePayload(collecting: source.settings.appearance, stamp: .distantPast).apply(to: target.appearance)
+        if !migration {
+            target.playback.takeStandardValues()
+            target.appearance.takeStandardValues()
+        }
         ProfileHomeStore.copy(fromScope: source.homeScope, toScope: key.storageScope)
         for kind in ProfileRecordKind.allCases {
             defaults.set(true, forKey: Keys.provisional(key, kind))

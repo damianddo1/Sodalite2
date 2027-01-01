@@ -263,3 +263,177 @@ struct ProfileSettingsRegistryTests {
         #expect(!registry.hasValues(alice))
     }
 }
+
+/// What a profile has until someone chooses, and that nobody's own choice is taken for that.
+@Suite("Standard values", .serialized)
+@MainActor
+struct StandardValuesTests {
+    private func scratch(_ name: String) -> UserDefaults {
+        let suite = "standardValues.\(name)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defaults.removePersistentDomain(forName: suite)
+        return defaults
+    }
+
+    private func key(_ user: String) -> ProfileKey { ProfileKey(serverID: "std-\(UUID().uuidString)", userID: user) }
+
+    private func expectStandard(_ p: PlaybackPreferences, _ a: AppearancePreferences) {
+        #expect(p.preferredAudioLanguage == "eng")
+        #expect(p.preferredSubtitleLanguage == "eng")
+        #expect(p.originalAudioForForeignTitles)
+        #expect(p.skipForwardSeconds == 10)
+        #expect(p.skipBackwardSeconds == 10)
+        #expect(p.nextEpisodeCountdownLength == 10)
+        #expect(p.nextEpisodeCountdownAnchor == .outro)
+        #expect(p.subtitleFont == .highLegibility)
+        #expect(p.subtitleBackground == .shadow)
+        #expect(p.subtitleVerticalPosition.fractionFromBottom == 0.06)
+        #expect(p.subtitleFontSize == .large, "the tests run on Apple TV")
+        #expect(!p.askForRatingAfterMovie)
+        #expect(a.continueWatchingSize == .large)
+        #expect(a.largeCards)
+    }
+
+    /// A profile as the versions before filled it: every value written down, chosen or not.
+    private func old(_ key: ProfileKey, in defaults: UserDefaults, edited: Bool) {
+        let scope = key.storageScope
+        let values: [String: Any] = [
+            "playback.nextEpisodeCountdownSeconds": 15, "playback.askForRatingAfterMovie": true,
+            "playback.originalAudioForForeignTitles": false, "playback.skipForwardSeconds": 10,
+            "playback.skipBackwardSeconds": 10, "playback.subtitleFont": "system",
+            "playback.subtitleBackgroundV2": "box", "playback.subtitleVerticalPosition": "default",
+            "playback.subtitleFontSize": "medium", "appearance.continueWatchingSize": "medium",
+            "appearance.largeCards": false,
+        ]
+        for (name, value) in values { defaults.set(value, forKey: "\(scope)/\(name)") }
+        for kind in ProfileRecordKind.allCases {
+            defaults.set(!edited, forKey: "\(scope)/profileSettings.provisional.\(kind.rawValue)")
+        }
+        defaults.set((defaults.stringArray(forKey: "profileSettings.knownProfiles") ?? []) + [scope],
+                     forKey: "profileSettings.knownProfiles")
+        defaults.set(true, forKey: "profileSettings.migrated")
+    }
+
+    private func launched(_ defaults: UserDefaults) -> ProfileSettingsRegistry {
+        let registry = ProfileSettingsRegistry(defaults: defaults)
+        registry.adoptStandardValuesIfNeeded()
+        return registry
+    }
+
+    @Test func aFirstLaunchHasThem() {
+        let defaults = scratch("first")
+        expectStandard(PlaybackPreferences(store: defaults), AppearancePreferences(store: defaults))
+    }
+
+    @Test func aProfileNobodyEditedGetsThem() {
+        let defaults = scratch("unedited"), alice = key("alice")
+        old(alice, in: defaults, edited: false)
+        let settings = launched(defaults).settings(for: alice)
+        expectStandard(settings.playback, settings.appearance)
+    }
+
+    @Test func anUneditedProfileKeepsWhatWasNotTheOldDefault() {
+        let defaults = scratch("copied"), alice = key("alice")
+        old(alice, in: defaults, edited: false)
+        defaults.set("yellow", forKey: "\(alice.storageScope)/playback.subtitleColor")
+        defaults.set("outline", forKey: "\(alice.storageScope)/playback.subtitleBackgroundV2")
+        defaults.set("small", forKey: "\(alice.storageScope)/appearance.continueWatchingSize")
+        let settings = launched(defaults).settings(for: alice)
+        #expect(settings.playback.subtitleColor == .yellow)
+        #expect(settings.playback.subtitleBackground == .outline)
+        #expect(settings.appearance.continueWatchingSize == .small)
+    }
+
+    /// A stored value may be a choice that equals the old default, so nothing here may move.
+    @Test func anEditedProfileKeepsEverything() {
+        let defaults = scratch("edited"), alice = key("alice")
+        old(alice, in: defaults, edited: true)
+        for _ in 1...2 {
+            let settings = launched(defaults).settings(for: alice)
+            #expect(settings.playback.preferredAudioLanguage == nil)
+            #expect(settings.playback.preferredSubtitleLanguage == nil)
+            #expect(!settings.playback.originalAudioForForeignTitles)
+            #expect(settings.playback.nextEpisodeCountdownSeconds == 15)
+            #expect(settings.playback.askForRatingAfterMovie)
+            #expect(settings.playback.subtitleFont == .system)
+            #expect(settings.playback.subtitleBackground == .box)
+            #expect(settings.playback.subtitleVerticalPosition == .default)
+            #expect(settings.playback.subtitleFontSize == .medium)
+            #expect(settings.appearance.continueWatchingSize == .medium)
+            #expect(!settings.appearance.largeCards)
+        }
+    }
+
+    /// Device values are written by a choice only, so one that equals the old default stays.
+    @Test func aChoiceMadeBeforeProfilesHadTheirOwnStays() {
+        let defaults = scratch("deviceChoice"), alice = key("alice")
+        PlaybackPreferences(store: defaults).subtitleBackground = .box
+        let registry = ProfileSettingsRegistry(defaults: defaults)
+        registry.migrateIfNeeded(profiles: [alice])
+        registry.adoptStandardValuesIfNeeded()
+        #expect(registry.settings(for: alice).playback.subtitleBackground == .box)
+        #expect(registry.settings(for: alice).playback.subtitleFont == .highLegibility)
+    }
+
+    @Test func itHappensOnce() {
+        let defaults = scratch("once"), alice = key("alice")
+        old(alice, in: defaults, edited: false)
+        _ = launched(defaults).settings(for: alice)
+        launched(defaults).settings(for: alice).playback.subtitleBackground = .box
+        #expect(launched(defaults).settings(for: alice).playback.subtitleBackground == .box)
+    }
+
+    @Test func choosingNoLanguageSurvivesARestart() {
+        let defaults = scratch("noLanguage"), alice = key("alice")
+        let first = launched(defaults).settings(for: alice).playback
+        #expect(first.preferredSubtitleLanguage == "eng")
+        first.preferredSubtitleLanguage = nil
+        first.preferredAudioLanguage = nil
+
+        let second = launched(defaults).settings(for: alice).playback
+        #expect(second.preferredSubtitleLanguage == nil)
+        #expect(second.preferredAudioLanguage == nil)
+        second.preferredSubtitleLanguage = "fre"
+
+        let third = launched(defaults).settings(for: alice).playback
+        #expect(third.preferredSubtitleLanguage == "fre")
+        #expect(third.preferredAudioLanguage == nil)
+    }
+
+    /// The profile last used may have made its own choices; a new one starts from the standard.
+    @Test func aNewProfileGetsThemBesideAnEditedOne() {
+        let defaults = scratch("new"), alice = key("alice")
+        let bob = ProfileKey(serverID: alice.serverID, userID: "bob")
+        old(alice, in: defaults, edited: true)
+        let registry = launched(defaults)
+        registry.activeKey = { alice }
+        registry.current.playback.preferredSubtitleLanguage = nil
+        registry.current.appearance.accentChoice = .gold
+        let settings = registry.settings(for: bob)
+        expectStandard(settings.playback, settings.appearance)
+        #expect(settings.appearance.accentChoice == .gold, "the look is still copied")
+    }
+
+    @Test func aResetGivesThemAndStaysOutOfLaterChoices() {
+        let defaults = scratch("reset"), alice = key("alice")
+        old(alice, in: defaults, edited: true)
+        let registry = launched(defaults)
+        defaults.removePersistentDomain(forName: "standardValues.reset")
+        registry.resetAll()
+        expectStandard(registry.legacy.playback, registry.legacy.appearance)
+        let settings = registry.settings(for: alice)
+        expectStandard(settings.playback, settings.appearance)
+        settings.playback.subtitleFontSize = .medium
+        #expect(launched(defaults).settings(for: alice).playback.subtitleFontSize == .medium)
+    }
+
+    /// A record from another device that left the language open says so here too.
+    @Test func anOpenLanguageTravels() {
+        let source = PlaybackPreferences(store: scratch("travelsFrom"))
+        source.preferredSubtitleLanguage = nil
+        let target = scratch("travelsTo")
+        ProfilePlaybackPayload(collecting: source, stamp: .now).apply(to: PlaybackPreferences(store: target))
+        #expect(PlaybackPreferences(store: target).preferredSubtitleLanguage == nil)
+        #expect(PlaybackPreferences(store: target).preferredAudioLanguage == "eng")
+    }
+}

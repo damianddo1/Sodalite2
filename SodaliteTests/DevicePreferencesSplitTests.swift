@@ -21,7 +21,7 @@ struct DevicePreferencesSplitTests {
 
         alice.subtitleFontSize = .xlarge
 
-        #expect(bob.subtitleFontSize == .medium)
+        #expect(bob.subtitleFontSize == .large)
         #expect(PlaybackPreferences(store: defaults, scope: "s:alice", device: device).subtitleFontSize == .xlarge)
         #expect(defaults.string(forKey: "playback.subtitleFontSize") == nil)
     }
