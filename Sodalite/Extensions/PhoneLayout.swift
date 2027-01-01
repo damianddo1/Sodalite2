@@ -35,6 +35,22 @@ enum PhoneLayout {
     #endif
 }
 
+extension View {
+    /// Apple's own answer to a pointer, on an iPad alone.
+    @ViewBuilder
+    func padPointer(_ shape: some Shape = Capsule(), lifts: Bool = false) -> some View {
+        #if os(iOS)
+        if PhoneLayout.isPad {
+            contentShape(.hoverEffect, shape).hoverEffect(lifts ? .lift : .highlight)
+        } else {
+            self
+        }
+        #else
+        self
+        #endif
+    }
+}
+
 /// What the phone's bar tells the page of one tab.
 @MainActor @Observable
 final class PhoneTab {
@@ -83,6 +99,8 @@ nonisolated struct PhoneMetrics: Equatable, Sendable {
     var isOpen: Bool { shape == .openTall || shape == .openWide || isPad }
     var isWide: Bool { shape == .openWide || shape == .padWide }
     var isPad: Bool { shape == .padTall || shape == .padWide }
+    /// Settings with its list at the left and the page beside it.
+    var splitsSettings: Bool { isWide || isPad }
 
     static func shape(of size: CGSize, isPad: Bool = PhoneLayout.isPad) -> Shape {
         if min(size.width, size.height) >= 600 {
@@ -130,7 +148,9 @@ nonisolated struct PhoneMetrics: Equatable, Sendable {
     /// large or small enough to fill the width.
     func filling(_ width: CGFloat, isWide: Bool) -> (metrics: PhoneMetrics, columns: Int) {
         let drawn = isWide ? wide : poster
-        let columns = max(1, Int(((width + spacing) / (drawn.width + spacing)).rounded()))
+        // A grid on an iPad holds a few more than its rows show side by side.
+        let asked = drawn.width * (isPad && !isWide ? 0.84 : 1)
+        let columns = max(1, Int(((width + spacing) / (asked + spacing)).rounded()))
         let side = max(1, ((width - spacing * CGFloat(columns - 1)) / CGFloat(columns)).rounded(.down))
         let card = CGSize(width: side, height: (side * drawn.height / drawn.width).rounded())
         var metrics = self
@@ -140,6 +160,9 @@ nonisolated struct PhoneMetrics: Equatable, Sendable {
 
     /// Whether the clock and the bars stand in a column on the right, as on a folding phone.
     static func keepsClockAside(_ insets: EdgeInsets) -> Bool { insets.trailing > 60 && insets.leading < 20 }
+
+    /// Where an iPad's tabs end. The system counts a second bar for a moment where a page comes up first.
+    static func padTop(_ insets: EdgeInsets, window: CGFloat) -> CGFloat { min(insets.top, window + 62) }
 
     /// No line of words on an iPad is longer.
     static let padWords: CGFloat = 620

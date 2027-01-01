@@ -143043,6 +143043,28 @@
         }
       }
     },
+    "pad.menu.find" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Search"
+          }
+        }
+      }
+    },
+    "pad.menu.go" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Go"
+          }
+        }
+      }
+    },
     "parental.pin.change.subtitle" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -151132,6 +151154,16 @@
           }
         }
       }
+    },    "phone.trouble.localNetwork.body.ipad" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your iPad keeps Nexus from finding your server. In Settings, turn on Local Network for Nexus."
+          }
+        }
+      }
     },
     "phone.trouble.offline.body" : {
       "extractionState" : "manual",
@@ -151206,6 +151238,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Your iPhone will ask if Nexus may find devices on your network. Allow it, so Nexus can find your server."
+          }
+        }
+      }
+    },    "phone.welcome.network.ipad" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your iPad will ask if Nexus may find devices on your network. Allow it, so Nexus can find your server."
           }
         }
       }
@@ -160483,6 +160525,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "正在「%@」上播放"
+          }
+        }
+      }
+    },
+    "player.key.fill" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fit or Fill"
+          }
+        }
+      }
+    },
+    "player.key.mute" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mute"
           }
         }
       }
@@ -247706,6 +247770,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Removes Everything From This iPhone"
+          }
+        }
+      }
+    },    "settings.reset.detail.phone.ipad" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Removes Everything From This iPad"
           }
         }
       }

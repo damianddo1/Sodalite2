@@ -182,6 +182,7 @@ struct PhoneSettingsPress: ButtonStyle {
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(.white.opacity(configuration.isPressed || isSelected ? 0.15 : 0))
             .opacity(isEnabled ? 1 : 0.4)
+            .padPointer(Rectangle())
     }
 }
 #endif

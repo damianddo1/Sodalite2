@@ -300,13 +300,16 @@ struct PlaybackSettingsView: View {
             )
             .settingsValueScope(.device)
 
-            boolRow(
-                icon: "rotate.right",
-                title: "settings.playback.openSideways",
-                subtitle: "settings.playback.openSideways.subtitle",
-                value: Binding(get: { prefs.opensSideways }, set: { prefs.opensSideways = $0 })
-            )
-            .settingsValueScope(.device)
+            // The player on an iPad follows how it is held.
+            if !PhoneLayout.isPad {
+                boolRow(
+                    icon: "rotate.right",
+                    title: "settings.playback.openSideways",
+                    subtitle: "settings.playback.openSideways.subtitle",
+                    value: Binding(get: { prefs.opensSideways }, set: { prefs.opensSideways = $0 })
+                )
+                .settingsValueScope(.device)
+            }
         }
         #endif
 

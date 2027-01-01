@@ -74,4 +74,30 @@ nonisolated struct PadLayoutTests {
         let edges = PhoneSheetMetrics(size: size, isPad: true).edges
         #expect(edges.leading == edges.trailing && size.width - 2 * edges.leading <= 561)
     }
+
+    @Test("a grid holds five to eight posters, and a phone as many as before", arguments: all)
+    func grid(size: CGSize) {
+        let metrics = PhoneMetrics(size: size, isPad: true), width = size.width - 2 * metrics.margin
+        let count = PhoneGridPlan.columns(width: width, poster: metrics.poster.width, spacing: metrics.spacing, shape: metrics.shape)
+        #expect((5...8).contains(count))
+        #expect(metrics.splitsSettings)
+    }
+
+    @Test("phones keep their grids and their Settings")
+    func phoneGrids() {
+        func columns(_ width: CGFloat, _ height: CGFloat) -> Int {
+            let metrics = PhoneMetrics(size: CGSize(width: width, height: height), isPad: false)
+            return PhoneGridPlan.columns(width: width - 2 * metrics.margin, poster: metrics.poster.width,
+                                         spacing: metrics.spacing, shape: metrics.shape)
+        }
+        #expect(columns(440, 956) == 3 && columns(669, 951) == 4 && columns(951, 669) == 6)
+        #expect(!PhoneMetrics(size: CGSize(width: 669, height: 951), isPad: false).splitsSettings)
+        #expect(PhoneMetrics(size: CGSize(width: 951, height: 669), isPad: false).splitsSettings)
+    }
+
+    @Test("a page under the tabs never starts lower than they end")
+    func top() {
+        #expect(PhoneMetrics.padTop(EdgeInsets(top: 86, leading: 0, bottom: 0, trailing: 0), window: 24) == 86)
+        #expect(PhoneMetrics.padTop(EdgeInsets(top: 146, leading: 0, bottom: 0, trailing: 0), window: 24) == 86)
+    }
 }

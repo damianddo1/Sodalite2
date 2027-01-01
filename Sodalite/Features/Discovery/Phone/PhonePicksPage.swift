@@ -101,7 +101,7 @@ struct PhonePicksPage: View {
         _ pick: DiscoveryEntry, _ artwork: DiscoveryArtwork, _ space: PhonePageSpace, _ metrics: PhonePickMetrics
     ) -> some View {
         let isWide = space.metrics.isWide, isOpen = space.metrics.isOpen
-        let width: CGFloat = isWide ? 216 : isOpen ? 138 : 112
+        let width: CGFloat = space.metrics.isPad ? (isWide ? 250 : 170) : isWide ? 216 : isOpen ? 138 : 112
         let layout = isWide
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 14))
             : AnyLayout(HStackLayout(alignment: .center, spacing: isOpen ? 22 : 15))

@@ -172,7 +172,7 @@ struct ServerDiscoveryView: View {
                 isWelcomed = true
                 Task { await viewModel?.scan() }
             }
-            OnboardingFootnote(text: Text("phone.welcome.network"))
+            OnboardingFootnote(text: Text(PhoneLayout.isPad ? "phone.welcome.network.ipad" : "phone.welcome.network"))
                 .padding(.top, 6)
         }
     }

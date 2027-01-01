@@ -27,8 +27,11 @@ nonisolated struct PhoneGridPlan: Equatable, Sendable {
     }
 
     /// Three side by side on a phone, four on a folding one held upright and six across it. More where a
-    /// phone lies on its side.
+    /// phone lies on its side, and five to eight on an iPad.
     static func columns(width: CGFloat, poster: CGFloat, spacing: CGFloat, shape: PhoneMetrics.Shape) -> Int {
+        if shape == .padTall || shape == .padWide {
+            return min(8, max(5, Int(((width + spacing) / (poster * 0.84 + spacing)).rounded())))
+        }
         let fits = Int(((width + spacing) / (poster + spacing)).rounded())
         return max(shape == .openWide ? 6 : shape == .openTall ? 4 : 3, fits)
     }
@@ -47,11 +50,13 @@ nonisolated struct PhoneGridMetrics: Equatable, Sendable {
     /// `insets` count the bar with the Back button, `window` is the top of the screen without it.
     init(size: CGSize, insets: EdgeInsets, window: CGFloat, margin: CGFloat) {
         let rail = insets.trailing, isAside = PhoneMetrics.keepsClockAside(insets)
-        isInSystemBar = !isAside
+        let shape = PhoneMetrics.shape(of: size)
+        // On an iPad the tabs are there, so the bar stands under them.
+        isInSystemBar = !isAside && shape != .padTall && shape != .padWide
         func bar(_ x: CGFloat, _ y: CGFloat, to end: CGFloat, _ height: CGFloat) -> CGRect {
             CGRect(x: x, y: y, width: max(120, end - x), height: height)
         }
-        switch PhoneMetrics.shape(of: size) {
+        switch shape {
         case .tall:
             // Beside the Back button.
             let top = max(window - 2, 18)
@@ -75,9 +80,10 @@ nonisolated struct PhoneGridMetrics: Equatable, Sendable {
             strip = EdgeInsets(top: 88, leading: 0, bottom: 22, trailing: rail)
         case .padTall, .padWide:
             // Under the tabs and the Back button, which share the top of the screen.
-            self.bar = bar(margin, insets.top + 8, to: min(size.width - margin, margin + 700), 48)
-            (title, plainTitle) = (insets.top + 72, insets.top + 12)
-            strip = EdgeInsets(top: insets.top + 72, leading: 0, bottom: insets.bottom + 22, trailing: 2)
+            let top = PhoneMetrics.padTop(insets, window: window)
+            self.bar = bar(margin, top + 8, to: min(size.width - margin, margin + 700), 48)
+            (title, plainTitle) = (top + 72, top + 12)
+            strip = EdgeInsets(top: top + 72, leading: 0, bottom: insets.bottom + 22, trailing: 2)
         case .openWide:
             self.bar = bar(margin, 22, to: min(size.width - rail - 20, margin + 700), 48)
             (title, plainTitle) = (88, 28)

@@ -328,7 +328,7 @@ struct SettingsDataPage: View {
             Button { reset?.ask() } label: {
                 SettingsTileLabel(
                     icon: "arrow.counterclockwise", title: "settings.reset.button",
-                    detail: Text(PhoneLayout.isOn ? "settings.reset.detail.phone" : "settings.reset.detail")
+                    detail: Text(PhoneLayout.isPad ? "settings.reset.detail.phone.ipad" : PhoneLayout.isOn ? "settings.reset.detail.phone" : "settings.reset.detail")
                 )
             }
             .buttonStyle(SettingsGlassTileStyle())
