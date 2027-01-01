@@ -326,11 +326,20 @@ struct PlayerOverlayView: View {
             #if os(iOS)
             // Transient brightness/volume/skip HUD, centered above the controls (kept mounted so the
             // opacity fade animates cleanly).
-            PlayerHUD(kind: viewModel.hudKind ?? viewModel.lastHudKind, level: viewModel.hudLevel)
-                .opacity(viewModel.hudKind == nil ? 0 : 1)
-                .animation(.easeInOut(duration: 0.2), value: viewModel.hudKind)
-                .allowsHitTesting(false)
-                .zIndex(60)
+            let hud = viewModel.hudKind ?? viewModel.lastHudKind
+            // The iPhone's player shows volume and brightness in a bar at the top instead.
+            if viewModel.phoneLayout == nil || !hud.isLevel {
+                PlayerHUD(kind: hud, level: viewModel.hudLevel)
+                    .opacity(viewModel.hudKind == nil ? 0 : 1)
+                    .animation(.easeInOut(duration: 0.2), value: viewModel.hudKind)
+                    .allowsHitTesting(false)
+                    .zIndex(60)
+            }
+            if let layout = viewModel.phoneLayout {
+                FoldRegion(rect: layout.levelBar) { PhoneLevelBar(viewModel: viewModel) }
+                    .allowsHitTesting(false)
+                    .zIndex(60)
+            }
             #endif
 
             // Subtitle search overlay (Feature #4); uses literal player tint so focused rows fill with the server accent, not white.

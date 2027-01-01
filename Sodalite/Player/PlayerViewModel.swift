@@ -4310,6 +4310,9 @@ final class PlayerViewModel {
         case brightness, volume
         case skipForward(seconds: Int)
         case skipBackward(seconds: Int)
+
+        /// Something between nothing and full, shown as a bar.
+        var isLevel: Bool { self == .brightness || self == .volume }
     }
 
     /// Transient touch HUD (brightness/volume swipe, skip ripple); the overlay observes hudKind.

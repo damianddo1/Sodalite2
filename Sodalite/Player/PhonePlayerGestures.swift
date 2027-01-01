@@ -35,6 +35,8 @@ nonisolated enum PhoneTouchNumbers {
     // MARK: Hold
     static let holdDelay: Double = 0.42
     static let holdSpeed: Float = 2
+    /// How strongly the phone taps the finger when the speed sets in, 0 to 1.
+    static let holdTapStrength: CGFloat = 1
     /// Letting go of a hold is not a tap.
     static let holdMute: Double = 0.35
 

@@ -250,6 +250,20 @@ struct PhonePlayerLayoutTests {
         }
     }
 
+    @Test("volume and brightness stand at the top and never on a button")
+    func levelBar() {
+        for layout in all {
+            let bar = layout.levelBar, screen = CGRect(origin: .zero, size: layout.size)
+            #expect(screen.contains(bar) && bar.maxY < layout.size.height / 3, "\(layout.mode) \(bar)")
+            // Close, picture in picture and Fit or Fill on the left, AirPlay on the right.
+            let count: CGFloat = layout.allowsFill ? 3 : 2
+            let left = CGRect(x: layout.topLeading, y: layout.top, width: count * layout.topButton + (count - 1) * 11, height: layout.topButton)
+            let right = CGRect(x: layout.size.width - layout.topTrailing - layout.topButton, y: layout.top,
+                               width: layout.topButton, height: layout.topButton)
+            #expect(!bar.intersects(left) && !bar.intersects(right), "\(layout.mode) \(bar)")
+        }
+    }
+
     @Test("half folded, the fold itself stays empty")
     func folded() {
         let layout = PhonePlayerLayout(size: CGSize(width: 669, height: 951), fold: fold)

@@ -125,6 +125,20 @@ nonisolated struct PhonePlayerLayout: Equatable, Sendable {
         }
     }
 
+    /// The volume or the brightness while it changes: between the buttons at the top, or on the picture's upper edge where
+    /// there is no room between them.
+    var levelBar: CGRect {
+        // Sideways it stands beside three buttons, and a small phone leaves it less.
+        let beside = isWide ? size.width - 2 * (topLeading + 3 * topButton + 2 * 11 + 12) : size.width - 32
+        let width: CGFloat = min(isSmall ? 200 : 236, beside), height: CGFloat = 34
+        let y: CGFloat = switch mode {
+        case .wide, .shortWide, .openWide: top + (topButton - height) / 2
+        case .folded: top + topButton + 12
+        case .tall, .short, .openTall: picture(fills: false).minY + 14
+        }
+        return CGRect(x: (size.width - width) / 2, y: y, width: width, height: height)
+    }
+
     /// Title, bar, times and buttons. Sideways only its bottom edge counts, the rest grows upwards.
     var controls: CGRect {
         let picture = picture(fills: false)

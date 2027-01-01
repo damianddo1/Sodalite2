@@ -297,7 +297,8 @@ private struct PhoneSpeedMark: View {
     var body: some View {
         let isChosen = viewModel.activeSpeedIndex != PlayerViewModel.speedOptions.firstIndex(of: 1)
         let holds = viewModel.isHoldingFast
-        let isShown = holds || (isChosen && !viewModel.showControls && !viewModel.isDropdownOpen && !viewModel.isNextUpVisible)
+        // Volume and brightness have this place while they change.
+        let isShown = viewModel.hudKind?.isLevel != true && (holds || isChosen && !viewModel.showControls && !viewModel.isDropdownOpen && !viewModel.isNextUpVisible)
         HStack(spacing: 6) {
             Text(verbatim: holds ? "2×" : TransportBar.speedLabel(for: viewModel.activeSpeedIndex)).monospacedDigit()
             if holds { Image(systemName: "forward.fill").font(.system(size: 12)) }
@@ -312,6 +313,46 @@ private struct PhoneSpeedMark: View {
         .padding(.top, layout.isWide || layout.mode == .folded ? layout.top + 5 : layout.picture(fills: false).minY + 14)
         .frame(width: layout.size.width)
         .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+/// The volume while a swipe or the phone's own buttons change it, or the brightness, like Apple's volume bar.
+/// One place for both, so there is never more than one. Live glass, so it exists only while it shows.
+struct PhoneLevelBar: View {
+    let viewModel: PlayerViewModel
+
+    var body: some View {
+        let isShown = viewModel.hudKind?.isLevel == true
+        let isVolume = viewModel.lastHudKind == .volume
+        let level = min(max(viewModel.hudLevel, 0), 1)
+        ZStack {
+            if isShown {
+                HStack(spacing: 11) {
+                    Image(systemName: !isVolume ? "sun.max.fill" : level <= 0.001 ? "speaker.slash.fill" : "speaker.wave.3.fill",
+                          variableValue: isVolume ? level : nil)
+                        .font(.system(size: 14, weight: .semibold))
+                        .contentTransition(.identity)
+                        .frame(width: 22)
+                    GeometryReader { space in
+                        Capsule().fill(.white.opacity(0.28))
+                            .overlay(alignment: .leading) { Rectangle().fill(.white).frame(width: space.size.width * level) }
+                            .clipShape(Capsule())
+                    }
+                    .frame(height: 5)
+                    .animation(.easeOut(duration: 0.1), value: level)
+                }
+                .foregroundStyle(.white)
+                .padding(.leading, 13)
+                .padding(.trailing, 17)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .modifier(AppGlass(shape: Capsule(), shade: 0.1, isFrosted: true))
+                .environment(\.colorScheme, .dark)
+                .transition(.opacity)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .animation(.easeInOut(duration: 0.2), value: isShown)
         .accessibilityHidden(true)
     }
 }

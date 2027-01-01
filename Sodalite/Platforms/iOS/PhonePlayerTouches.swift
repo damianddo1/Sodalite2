@@ -14,6 +14,7 @@ final class PhonePlayerTouches: UIGestureRecognizer, UIGestureRecognizerDelegate
     private var drag: PhoneBarDrag?
     private var barWidth: CGFloat = 0
     private var level: (isLeft: Bool, start: Double)?
+    private let holdTap = UIImpactFeedbackGenerator(style: .medium)
 
     init(viewModel: PlayerViewModel) {
         self.viewModel = viewModel
@@ -45,6 +46,8 @@ final class PhonePlayerTouches: UIGestureRecognizer, UIGestureRecognizerDelegate
             if ground == .bar { barWidth = touch.view?.bounds.width ?? 0 }
             perform(reader.began(nextID, at: touch.location(in: view), ground: ground, time: touch.timestamp), at: touch.timestamp)
         }
+        // Ready in time for a hold, or the tap would come late.
+        if ids.count == 1, mayHold { holdTap.prepare() }
         if ids.count == 2, state == .possible { state = .began }
         schedule()
     }
@@ -136,6 +139,7 @@ final class PhonePlayerTouches: UIGestureRecognizer, UIGestureRecognizerDelegate
         case .holdBegan:
             viewModel.isHoldingFast = true
             viewModel.player.setRate(PhoneTouchNumbers.holdSpeed)
+            holdTap.impactOccurred(intensity: PhoneTouchNumbers.holdTapStrength)
         case .holdEnded:
             guard viewModel.isHoldingFast else { return }
             viewModel.isHoldingFast = false
