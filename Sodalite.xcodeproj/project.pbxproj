@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		A1E0F1B2C3D4E5F60718293B /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = A1E0F1B2C3D4E5F60718293A /* PrivacyInfo.xcprivacy */; };
 		0001CDE344911930777F1A10 /* NetworkPathObserver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4FCC0AD2AA3F895C4DE7EE5F /* NetworkPathObserver.swift */; };
 		002B6799189E8C7E6011D2F2 /* LibraryPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8F37CAC5EC8140947C9CE2DD /* LibraryPage.swift */; };
 		002F175BA07B7CA0BD48B402 /* LiveZapBannerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A66BEFA7876EE946CAB071AA /* LiveZapBannerView.swift */; };
@@ -3049,6 +3050,7 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		A1E0F1B2C3D4E5F60718293A /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		000B8EF1E74F6FA4417C90A8 /* HomeAndTabsPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeAndTabsPage.swift; sourceTree = "<group>"; };
 		0049820D32E9F8F26AE51AB4 /* ServerDiscoveryViewModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServerDiscoveryViewModelTests.swift; sourceTree = "<group>"; };
 		004C9DBEB1D1B91A4C2E2D48 /* GuideProgramCellBudgetTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GuideProgramCellBudgetTests.swift; sourceTree = "<group>"; };
@@ -6022,6 +6024,7 @@
 				56F11F813E0CC421888E72C0 /* Shared */,
 				3C6921178DD65491C08AE8CB /* ContentProvider.swift */,
 				8DB1B2EE3714BF62263641F4 /* Localizable.xcstrings */,
+				A1E0F1B2C3D4E5F60718293A /* PrivacyInfo.xcprivacy */,
 			);
 			path = SodaliteTopShelf;
 			sourceTree = "<group>";
@@ -6603,6 +6606,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				C63E7A7D467DC38E8CF04989 /* Localizable.xcstrings in Resources */,
+				A1E0F1B2C3D4E5F60718293B /* PrivacyInfo.xcprivacy in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -9933,7 +9937,7 @@
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
 				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
 				SWIFT_VERSION = 6.0;
-				TRAKT_CLIENT_ID = "T-4DBQSnS0rRZ_tYWWqdzc6CCzRyTxgw-1alVwJoIqw";
+				NEXUS_TRAKT_CLIENT_ID = "";
 				TVOS_DEPLOYMENT_TARGET = 26.0;
 			};
 			name = Debug;
@@ -10080,7 +10084,7 @@
 				SWIFT_OPTIMIZATION_LEVEL = "-O";
 				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
 				SWIFT_VERSION = 6.0;
-				TRAKT_CLIENT_ID = "T-4DBQSnS0rRZ_tYWWqdzc6CCzRyTxgw-1alVwJoIqw";
+				NEXUS_TRAKT_CLIENT_ID = "";
 				TVOS_DEPLOYMENT_TARGET = 26.0;
 				VALIDATE_PRODUCT = YES;
 			};
