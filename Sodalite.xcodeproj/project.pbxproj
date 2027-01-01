@@ -10155,7 +10155,7 @@
 			repositoryURL = "https://github.com/damianddo1/AetherEngine";
 			requirement = {
 				kind = revision;
-				revision = 62a0ee50299204c9ad1e48d3f010db468bf771c6;
+				revision = e1447909b1aad67954565c63d2a581fb54e2586a;
 			};
 			traits = (
 				TrueHDObjectAudio,

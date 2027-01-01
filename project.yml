@@ -60,7 +60,7 @@ packages:
     # 7.75.0 plus two fixes: files that store their sound well ahead of the picture (branch audio-stored-early),
     # and a jump that the play, pause or speed change right after it undid (branch clock-after-jump).
     url: https://github.com/damianddo1/AetherEngine
-    revision: 62a0ee50299204c9ad1e48d3f010db468bf771c6
+    revision: e1447909b1aad67954565c63d2a581fb54e2586a
     # Package traits the engine is built with. XcodeGen does not know the key and ignores it;
     # Scripts/generate-project.sh writes it into the generated project (AetherEngine#731, #744).
     traits: [TrueHDObjectAudio, DTSXObjectAudio, DolbyVisionStillReshaping, DolbyVisionFelCurves]
