@@ -1,11 +1,12 @@
 import Foundation
 
-/// User-facing release notes, newest-first; add each new entry at the top of `entries`.
-/// WhatsNewView fires once on first launch after update; group highlights by kind (.new / .improve / .fix).
+/// User-facing release notes, newest-first; add each new entry at the top of `entries`. Entries marked `.sodalite` are the releases Nexus is built on.
+/// WhatsNewView fires once on first launch after an update that has notes here; group highlights by kind (.new / .improve / .fix).
 enum Changelog {
     static let entries: [ChangelogEntry] = [
         // MARK: 1.1.1
         ChangelogEntry(
+            app: .sodalite,
             version: "1.1.1",
             highlights: [
                 ChangelogHighlight(
@@ -42,6 +43,7 @@ enum Changelog {
         ),
         // MARK: 1.1.0
         ChangelogEntry(
+            app: .sodalite,
             version: "1.1.0",
             highlights: [
                 ChangelogHighlight(
@@ -186,6 +188,7 @@ enum Changelog {
         ),
         // MARK: 1.0.0
         ChangelogEntry(
+            app: .sodalite,
             version: "1.0.0",
             highlights: [
                 ChangelogHighlight(
@@ -324,6 +327,7 @@ enum Changelog {
         ),
         // MARK: 0.13.0
         ChangelogEntry(
+            app: .sodalite,
             version: "0.13.0",
             highlights: [
                 ChangelogHighlight(
@@ -348,6 +352,7 @@ enum Changelog {
         ),
         // MARK: 0.12.0
         ChangelogEntry(
+            app: .sodalite,
             version: "0.12.0",
             highlights: [
                 ChangelogHighlight(
@@ -426,6 +431,7 @@ enum Changelog {
         ),
         // MARK: 0.11.0
         ChangelogEntry(
+            app: .sodalite,
             version: "0.11.0",
             highlights: [
                 ChangelogHighlight(
@@ -486,6 +492,7 @@ enum Changelog {
         ),
         // MARK: 0.10.0
         ChangelogEntry(
+            app: .sodalite,
             version: "0.10.0",
             highlights: [
                 ChangelogHighlight(
@@ -558,6 +565,7 @@ enum Changelog {
         ),
         // MARK: 0.9.0
         ChangelogEntry(
+            app: .sodalite,
             version: "0.9.0",
             highlights: [
                 ChangelogHighlight(
@@ -630,6 +638,7 @@ enum Changelog {
         ),
         // MARK: 0.8.1
         ChangelogEntry(
+            app: .sodalite,
             version: "0.8.1",
             highlights: [
                 ChangelogHighlight(
@@ -654,6 +663,7 @@ enum Changelog {
         ),
         // MARK: 0.8.0
         ChangelogEntry(
+            app: .sodalite,
             version: "0.8.0",
             highlights: [
                 ChangelogHighlight(
@@ -690,6 +700,7 @@ enum Changelog {
         ),
         // MARK: 0.7.0
         ChangelogEntry(
+            app: .sodalite,
             version: "0.7.0",
             highlights: [
                 ChangelogHighlight(
@@ -738,6 +749,7 @@ enum Changelog {
         ),
         // MARK: 0.6.0
         ChangelogEntry(
+            app: .sodalite,
             version: "0.6.0",
             highlights: [
                 ChangelogHighlight(
@@ -756,6 +768,7 @@ enum Changelog {
         ),
         // MARK: 0.5.0
         ChangelogEntry(
+            app: .sodalite,
             version: "0.5.0",
             highlights: [
                 ChangelogHighlight(
@@ -828,6 +841,7 @@ enum Changelog {
         ),
         // MARK: 0.4.1
         ChangelogEntry(
+            app: .sodalite,
             version: "0.4.1",
             highlights: [
                 ChangelogHighlight(
@@ -882,6 +896,7 @@ enum Changelog {
         ),
         // MARK: 0.4.0
         ChangelogEntry(
+            app: .sodalite,
             version: "0.4.0",
             highlights: [
                 ChangelogHighlight(
@@ -918,8 +933,8 @@ enum Changelog {
         ),
     ]
 
-    /// Newest release, used by WhatsNewView and the version-tracking preference.
-    static var latest: ChangelogEntry? {
-        entries.first
+    /// Nexus's own notes for a version. Sodalite's are only history, even where the numbers match.
+    static func notes(for version: String) -> ChangelogEntry? {
+        entries.first { $0.app == .nexus && $0.version == version }
     }
 }

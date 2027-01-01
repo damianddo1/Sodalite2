@@ -17,7 +17,7 @@ struct ChangelogListView: View {
                 // release's highlights on screen at once and stalled the push.
                 LazyVStack(alignment: .leading, spacing: 24) {
                     ForEach(Changelog.entries) { entry in
-                        Text("Version \(entry.version)")
+                        Text(verbatim: entry.title)
                             .font(.title2)
                             .fontWeight(.bold)
                             .frame(maxWidth: .infinity, alignment: .leading)

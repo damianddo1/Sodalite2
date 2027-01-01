@@ -386,7 +386,7 @@ struct AppRouter: View {
             }
         }
         .fullScreenCoverCompat(isPresented: $showWhatsNew) {
-            if let entry = Changelog.latest {
+            if let entry = ChangelogPreferences.currentNotes {
                 WhatsNewView(entry: entry) {
                     ChangelogPreferences.markCurrentSeen()
                     showWhatsNew = false
@@ -451,7 +451,7 @@ struct AppRouter: View {
             if ChangelogPreferences.shouldShowOnLaunch(isExistingUser: appState.isAuthenticated) {
                 showWhatsNew = true
             } else {
-                ChangelogPreferences.bootstrapIfNeeded()
+                ChangelogPreferences.markCurrentSeen()
             }
         }
     }
