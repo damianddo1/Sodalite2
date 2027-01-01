@@ -45,8 +45,6 @@ private struct MacAboutView: View {
     @State private var sheet: Sheet?
 
     private static let repository = URL(string: "https://github.com/superuser404notfound/Sodalite")!
-    private static let discussions = URL(string: "https://github.com/superuser404notfound/Sodalite/discussions")!
-    private static let discord = URL(string: "https://discord.gg/P7NvpzNqnG")!
 
     private var version: String {
         Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0"
@@ -84,12 +82,9 @@ private struct MacAboutView: View {
             .buttonStyle(.glass)
             .padding(.top, 22)
 
-            HStack(spacing: 18) {
-                Link(destination: Self.repository) { Text(verbatim: "GitHub") }
-                Link(destination: Self.discussions) { Text("about.discussions") }
-                Link(destination: Self.discord) { Text(verbatim: "Discord") }
-            }
-            .font(.callout)
+            // Sodalite's page, as the credit: a plain "GitHub" read as the place to get help with Nexus.
+            Link(destination: Self.repository) { Text(verbatim: "Sodalite on GitHub") }
+                .font(.callout)
             .padding(.top, 16)
 
             Divider()

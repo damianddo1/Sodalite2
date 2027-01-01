@@ -115,13 +115,16 @@ final class TraktService {
         cachedIndex = nil
         seriesIDsCache = [:]
         self.profile = profile
-        session = profile.flatMap { store?.loadTraktSession(for: $0) }
+        // Without a Trakt app a sign-in made earlier stays saved but is not loaded: a loaded one counts
+        // as connected, and the buttons and Home rows would show.
+        let connectable = isAvailable ? profile : nil
+        session = connectable.flatMap { store?.loadTraktSession(for: $0) }
         // The old client is left to finish: a refresh in flight has spent a single-use refresh token
         // and its answer still has to reach the profile it belongs to.
         client = clientFor(profile, tokens: session?.tokens)
         syncAgain = false
         markedSeriesIDs = []
-        lists = profile.flatMap { TraktCacheStore.load(TraktListsSnapshot.self, name: TraktCacheStore.lists, profile: $0) }
+        lists = connectable.flatMap { TraktCacheStore.load(TraktListsSnapshot.self, name: TraktCacheStore.lists, profile: $0) }
             ?? TraktListsSnapshot()
         NotificationCenter.default.post(name: .traktListsDidChange, object: nil)
     }
