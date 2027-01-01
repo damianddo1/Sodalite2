@@ -9773,6 +9773,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
+				OTHER_SWIFT_FLAGS = "$(inherited) -Xfrontend -disable-dynamic-actor-isolation";
 				PRODUCT_BUNDLE_IDENTIFIER = com.damianddo.nexus;
 				PRODUCT_NAME = Sodalite;
 				SDKROOT = iphoneos;
@@ -10002,6 +10003,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
+				OTHER_SWIFT_FLAGS = "$(inherited) -Xfrontend -disable-dynamic-actor-isolation";
 				PRODUCT_BUNDLE_IDENTIFIER = com.damianddo.nexus;
 				PRODUCT_NAME = Sodalite;
 				SDKROOT = iphoneos;

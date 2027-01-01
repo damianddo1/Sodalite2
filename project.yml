@@ -113,6 +113,9 @@ targets:
         - app
       base:
         TARGETED_DEVICE_FAMILY: "1,2"
+        # iPadOS 26 may build a ForEach's rows on its drawing thread, where the compiler's added main
+        # actor check stops the app. SwiftUI keeps those closures in step with the main thread itself.
+        OTHER_SWIFT_FLAGS: "$(inherited) -Xfrontend -disable-dynamic-actor-isolation"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight
