@@ -85,7 +85,9 @@ struct PhoneTitleHero<Buttons: View>: View {
 
     private func heading(_ hero: PhoneHeroMetrics) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            PhoneLogo(url: logo, name: name, size: hero.logo, nameSize: hero.name, lines: 6)
+            PhoneLogo(
+                url: logo, name: name, size: hero.logo, nameSize: hero.name, lines: 6,
+                width: space.size.width - hero.words - space.metrics.margin - space.rail)
             if let eyebrow { Text(verbatim: eyebrow).phoneText(.control).lineLimit(2).modifier(PhoneWordShadow()) }
             if !facts.isEmpty {
                 let line = Text(verbatim: facts.joined(separator: " · "))

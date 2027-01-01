@@ -191,6 +191,8 @@ struct PhoneLogo: View {
     /// The name's own size and lines, where they differ from the logo's.
     var nameSize: CGFloat?
     var lines = 3
+    /// The width the name has, where that is narrow.
+    var width: CGFloat?
     @State private var failed = false
 
     var body: some View {
@@ -219,7 +221,7 @@ struct PhoneLogo: View {
 
     private var written: some View {
         Text(verbatim: name)
-            .phoneText(.hero(nameSize ?? size))
+            .phoneText(.hero(nameSize ?? size), keeping: name, in: width ?? 0)
             .lineLimit(lines)
             .minimumScaleFactor(0.6)
             .fixedSize(horizontal: false, vertical: true)

@@ -462,4 +462,22 @@ struct PhoneVoiceOverTests {
         let initials = try #require(text.range(of: "Text(name.profileInitials)"))
         #expect(text[initials.upperBound...].prefix(300).contains(".accessibilityHidden(true)"))
     }
+
+    @Test("An iPad is not called a phone")
+    func padWording() throws {
+        let catalog = try #require(try JSONSerialization.jsonObject(
+            with: Data(source("Localizable.xcstrings").utf8)) as? [String: Any])
+        let strings = try #require(catalog["strings"] as? [String: [String: Any]])
+        for key in ["phone.trouble.offline.body", "phone.trouble.server.body", "phone.trouble.localNetwork.body",
+                    "phone.welcome.network", "settings.reset.detail.phone", "settings.appearance.nowPlayingPoster.subtitle"] {
+            let phone = try #require(strings[key]?["localizations"] as? [String: [String: Any]])
+            let pad = try #require(strings[key + ".ipad"]?["localizations"] as? [String: [String: Any]], "\(key)")
+            #expect(Set(pad.keys) == Set(phone.keys), "\(key)")
+            for (language, entry) in pad {
+                let value = try #require((entry["stringUnit"] as? [String: String])?["value"])
+                #expect(value.contains("iPad") && !value.lowercased().contains("phone"), "\(key) \(language)")
+            }
+        }
+        #expect(try source("App/PhoneNotice.swift").contains("\"phone.trouble.server.body.ipad\""))
+    }
 }

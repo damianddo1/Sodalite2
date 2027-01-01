@@ -177,15 +177,41 @@ enum PhoneText {
 
 private struct PhoneTextStyle: ViewModifier {
     let text: PhoneText
+    var name: (words: String, width: CGFloat)?
     @Environment(\.dynamicTypeSize) private var textSize
 
     func body(content: Content) -> some View {
-        content.font(text.font(textSize)).tracking(text.scaled(textSize) * text.tracking)
+        let grown = text.scaled(textSize)
+        // Only large text is held back, so a page at the usual size looks as it always did.
+        let room = name.flatMap { textSize > .large ? PhoneText.room(for: $0.words, in: $0.width) : nil } ?? grown
+        if room < grown {
+            let size = max(room, text.size * 0.7)
+            content.font(AppType.font(size: size, weight: text.weight)).tracking(size * text.tracking)
+        } else {
+            content.font(text.font(textSize)).tracking(grown * text.tracking)
+        }
+    }
+}
+
+extension PhoneText {
+    /// The largest size at which the longest word still fits on a line. A narrow column breaks a longer
+    /// one in the middle and does not try a smaller size first.
+    static func room(for words: String, in width: CGFloat) -> CGFloat? {
+        let font = UIFont.systemFont(ofSize: 100, weight: .heavy)
+        let longest = words.split(whereSeparator: { $0.isWhitespace || $0 == "-" })
+            .map { (String($0) as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0
+        guard longest > 0, width > 0 else { return nil }
+        return (width / (longest * 1.04) * 200).rounded(.down) / 2
     }
 }
 
 extension View {
     func phoneText(_ text: PhoneText) -> some View { modifier(PhoneTextStyle(text: text)) }
+
+    /// A name beside a picture: large text grows only as far as its longest word stays whole.
+    func phoneText(_ text: PhoneText, keeping name: String, in width: CGFloat) -> some View {
+        modifier(PhoneTextStyle(text: text, name: (name, width)))
+    }
 }
 #endif
 
