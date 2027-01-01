@@ -3985,7 +3985,7 @@ final class PlayerViewModel {
         #endif
     }
 
-    private func handleSystemCaptionRequest(_ request: SystemCaptionRequest) {
+    func handleSystemCaptionRequest(_ request: SystemCaptionRequest) {
         guard systemCaptionWindow == nil else { return }
         // The skip-back trigger fires the same signal, and at a very low volume it would otherwise
         // open a window here that only a volume change can close, i.e. subtitles long past the 30 s

@@ -138,6 +138,9 @@ final class PlayerHostController: AVPlayerViewController {
     /// real transition of the combined "video left the app's view hierarchy" state (PiP or external playback).
     private var nativeSubtitleRenderingApplied = false
     #if os(iOS)
+    /// Keeps the system's caption box off the picture while our own overlay draws the subtitles.
+    private lazy var systemCaptionGuard = SystemCaptionGuard { [weak self] in await self?.switchOffSystemCaptions() }
+    private var systemCaptionObservation: AnyCancellable?
     /// KVO on the AVPlayer's isExternalPlaybackActive (Sodalite#34); like PiP, external playback moves the video
     /// off-screen where the on-frame subtitle overlay can't draw, so it drives the same native-rendering switch.
     private var externalPlaybackObservation: NSKeyValueObservation?
@@ -252,6 +255,9 @@ final class PlayerHostController: AVPlayerViewController {
 
         // The nil case is load-bearing: the SW (dav1d/VP9) path never sets currentAVPlayer, so without `self.player = nil` AVKit keeps the old item-less player and renders its own spinner over our frames ("AV1 plays but loading never goes away").
         let engine = viewModel.player
+        #if os(iOS)
+        watchSystemCaptions()
+        #endif
         engine.$currentAVPlayer
             .receive(on: DispatchQueue.main)
             .sink { [weak self] avPlayer in
@@ -630,8 +636,45 @@ final class PlayerHostController: AVPlayerViewController {
             viewModel.enterNativeSubtitleRendering()
         } else {
             viewModel.exitNativeSubtitleRendering()
+            #if os(iOS)
+            viewModel.setNativeSubtitleRenditionVisible(false)
+            systemCaptionGuard.captionsMayHaveChanged()
+            #endif
         }
     }
+
+    #if os(iOS)
+    private func watchSystemCaptions() {
+        systemCaptionObservation = NotificationCenter.default
+            .publisher(for: AVPlayerItem.mediaSelectionDidChangeNotification)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] note in
+                guard let self, !self.detached, let item = note.object as? AVPlayerItem,
+                      item === self.viewModel.player.currentAVPlayer?.currentItem else { return }
+                self.systemCaptionGuard.captionsMayHaveChanged()
+            }
+    }
+
+    /// The system draws the subtitles in picture in picture, on an external screen, and for a stream the
+    /// server converts, where the app has none of its own to draw.
+    private var systemDrawsSubtitles: Bool {
+        pipActive || externalPlaybackActive || nativeSubtitleRenderingApplied
+            || viewModel.nativeSubtitleRenderingActive
+            || viewModel.player.currentAVPlayer?.isExternalPlaybackActive == true
+            || viewModel.player.videoRoute == .remoteBypass
+    }
+
+    private func switchOffSystemCaptions() async {
+        guard !detached, !systemDrawsSubtitles, let item = viewModel.player.currentAVPlayer?.currentItem,
+              let group = try? await item.asset.loadMediaSelectionGroup(for: .legible),
+              !detached, !systemDrawsSubtitles, item === viewModel.player.currentAVPlayer?.currentItem,
+              let option = item.currentMediaSelection.selectedMediaOption(in: group) else { return }
+        item.select(nil, in: group)
+        LogTap.shared.note("[Subtitles] system captions switched off, our own overlay draws them")
+        // The engine no longer reports the request here, and muted playback still counts on it.
+        viewModel.handleSystemCaptionRequest(SystemCaptionRequest(language: option.extendedLanguageTag))
+    }
+    #endif
 
     /// Button visibility: native player only on tvOS, which never evaluates a sample-buffer ContentSource
     /// (framework limitation, see the softwarePiPSource sink comment), so SW titles get no button there;

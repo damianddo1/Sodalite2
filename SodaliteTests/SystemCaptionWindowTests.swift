@@ -139,3 +139,88 @@ struct SystemCaptionWindowTests {
             preferredSubtitleLanguage: "en", preferredLanguage: nil, audioLanguage: nil) == 3)
     }
 }
+
+/// The dark box behind and above our own subtitles: the system's captions, left on in full screen.
+@MainActor
+struct SystemCaptionGuardTests {
+    /// Stands in for the player item: captions the system can switch on, and how often we switched them off.
+    @MainActor
+    private final class Item {
+        var on = false
+        var switchedOff = 0
+        private var watcher: SystemCaptionGuard?
+
+        init() {
+            watcher = SystemCaptionGuard(pauses: [.milliseconds(5), .milliseconds(10)]) { [weak self] in
+                await self?.switchOff()
+            }
+        }
+
+        /// Our own change announces itself too, like the real item's.
+        private func switchOff() {
+            guard on else { return }
+            on = false
+            switchedOff += 1
+            watcher?.captionsMayHaveChanged()
+        }
+
+        func systemSwitchesOn() { on = true; watcher?.captionsMayHaveChanged() }
+        func settle() async throws {
+            for _ in 0..<200 where on { try await Task.sleep(for: .milliseconds(10)) }
+        }
+    }
+
+    @Test("captions the system switches on go off again")
+    func switchesOff() async throws {
+        let item = Item()
+        item.systemSwitchesOn()
+        try await item.settle()
+        #expect(!item.on)
+        #expect(item.switchedOff == 1)
+    }
+
+    /// The engine's own guard stands down after five requests within a second.
+    @Test("it never gives up, however often the system insists")
+    func neverGivesUp() async throws {
+        let item = Item()
+        for _ in 0..<40 {
+            item.systemSwitchesOn()
+            try await Task.sleep(for: .milliseconds(3))
+        }
+        try await item.settle()
+        #expect(!item.on)
+        item.systemSwitchesOn()
+        try await item.settle()
+        #expect(!item.on)
+    }
+
+    /// iPhone and iPad only, and the tests run on Apple TV, so these read the source.
+    private func host() throws -> String {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+        return try String(contentsOf: root.appendingPathComponent("Sodalite/Player/PlayerHostController.swift"), encoding: .utf8)
+    }
+
+    private func body(of start: String, in text: String) throws -> Substring {
+        let from = try #require(text.range(of: start))
+        let to = try #require(text.range(of: "\n    }\n", range: from.upperBound..<text.endIndex))
+        return text[from.upperBound..<to.lowerBound]
+    }
+
+    @Test("coming back from picture in picture hides the copy and looks again")
+    func afterPictureInPicture() throws {
+        let sync = try body(of: "func syncNativeSubtitleRendering() {", in: host())
+        #expect(sync.contains("viewModel.setNativeSubtitleRenditionVisible(false)"))
+        #expect(sync.contains("systemCaptionGuard.captionsMayHaveChanged()"))
+    }
+
+    @Test("the system keeps drawing subtitles where the app cannot")
+    func standsAside() throws {
+        let text = try host()
+        let drawn = try body(of: "private var systemDrawsSubtitles: Bool {", in: text)
+        for place in ["pipActive", "externalPlaybackActive", "isExternalPlaybackActive", ".remoteBypass"] {
+            #expect(drawn.contains(place))
+        }
+        let off = try body(of: "private func switchOffSystemCaptions() async {", in: text)
+        #expect(off.components(separatedBy: "!systemDrawsSubtitles").count == 3)
+    }
+}

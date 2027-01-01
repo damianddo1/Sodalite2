@@ -66,3 +66,49 @@ enum SystemCaptionWindow {
         return SkipBackSubtitleWindow.bestUnlabelledSubtitle(streams: streams)
     }
 }
+
+/// Keeps the system's own captions off for as long as the app draws the subtitles itself. The player
+/// item carries a second copy of them for picture in picture and external screens; when iOS switches
+/// that copy on in full screen, its dark box stands behind and above ours, whatever our background
+/// setting says, because a style rule hides the copy's text but not the box.
+///
+/// The engine switches the copy off again too, but stops for good after a handful of requests within a
+/// second (a few quick jumps back are enough) and after the first picture in picture. This looks again
+/// a moment after every change instead, with growing pauses, so it neither gives up nor spins.
+@MainActor
+final class SystemCaptionGuard {
+    /// The first look comes late enough for the engine to have answered, and reported, the request itself.
+    nonisolated static let pauses: [Duration] = [.milliseconds(60), .milliseconds(140), .milliseconds(400), .seconds(1)]
+
+    private let pauses: [Duration]
+    /// Switches the system's captions off if they are on and not wanted.
+    private let switchOff: () async -> Void
+    private var round: Task<Void, Never>?
+    private var changedDuringRound = false
+
+    init(pauses: [Duration] = SystemCaptionGuard.pauses, switchOff: @escaping () async -> Void) {
+        self.pauses = pauses
+        self.switchOff = switchOff
+    }
+
+    deinit { round?.cancel() }
+
+    /// Call on every change of the item's selection, and when the picture comes back into the app.
+    func captionsMayHaveChanged() {
+        guard round == nil else {
+            changedDuringRound = true
+            return
+        }
+        round = Task { [weak self, pauses] in
+            repeat {
+                self?.changedDuringRound = false
+                for pause in pauses {
+                    try? await Task.sleep(for: pause)
+                    guard !Task.isCancelled, let switchOff = self?.switchOff else { return }
+                    await switchOff()
+                }
+            } while self?.changedDuringRound == true
+            self?.round = nil
+        }
+    }
+}
