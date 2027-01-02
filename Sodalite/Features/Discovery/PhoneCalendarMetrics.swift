@@ -43,10 +43,9 @@ nonisolated struct PhoneCalendarMetrics: Equatable, Sendable {
 
     /// `choice` is the line of the Back button and `pushed` where a page under it may begin. `rail` is a folding
     /// phone's side bar, `island` what the camera takes on the left of a phone held sideways.
-    /// `hasBackAside` is a phone with the Back button in its side bar, off the month's line.
     init(
         size: CGSize, shape: PhoneMetrics.Shape, choice: CGFloat, pushed: CGFloat, island: CGFloat, rail: CGFloat, bottom: CGFloat,
-        isPad: Bool = false, hasBackAside: Bool = false
+        isPad: Bool = false
     ) {
         func days(_ corner: CGFloat, _ number: CGFloat, _ more: CGFloat, title: CGFloat?, isWide: Bool) -> CalendarDayStyle {
             CalendarDayStyle(corner: corner, number: number, more: more, title: title, isWide: isWide)
@@ -76,7 +75,8 @@ nonisolated struct PhoneCalendarMetrics: Equatable, Sendable {
             layout = .columns
             // A phone's month stands beside the Back button, so that neither it nor the island is ever over a day.
             let isBeside = !isPad && island > 20
-            if isBeside, !hasBackAside { arrows = .filters }
+            // A folding phone is squarer, and has Back in its side bar, off the month's line.
+            if isBeside, size.width > size.height * 1.7 { arrows = .filters }
             (top, leading, trailing) = (isBeside ? choice : pushed, isPad ? 40 : isBeside ? max(island, 90) : 20, max(rail, isPad ? 40 : 20))
             let room = size.width - leading - trailing
             width = (room * (isPad ? 0.665 : 0.54)).rounded()
@@ -128,8 +128,7 @@ extension PhoneCalendarMetrics {
         self.init(
             size: space.size, shape: space.metrics.shape, choice: browse.choice, pushed: browse.pushed,
             island: space.insets.leading, rail: space.rail, bottom: space.insets.bottom,
-            isPad: UIDevice.current.userInterfaceIdiom == .pad,
-            hasBackAside: PhoneMetrics.keepsClockAside(space.insets))
+            isPad: UIDevice.current.userInterfaceIdiom == .pad)
     }
 }
 #endif
