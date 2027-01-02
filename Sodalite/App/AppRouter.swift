@@ -182,6 +182,8 @@ struct AppRouter: View {
             if appState.isLocalNetworkDenied {
                 LocalNetworkDeniedView {
                     await recheckLocalNetworkAccess()
+                } onLeave: {
+                    appState.isLocalNetworkDenied = false
                 }
                 .transition(.opacity)
             }

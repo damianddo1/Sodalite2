@@ -22,6 +22,9 @@ struct LocalNetworkDeniedView: View {
     /// Re-probes and dismisses if the permission is back. Owned by AppRouter, which also holds the
     /// reload that follows.
     let onRetry: () async -> Void
+    /// Back to what it covers. A server with an address on the internet needs no permission, and the
+    /// place to type that address is underneath.
+    let onLeave: () -> Void
 
     @State private var isRetrying = false
 
@@ -53,6 +56,7 @@ struct LocalNetworkDeniedView: View {
                     isRetrying = false
                 }
             }
+            OnboardingSecondaryButton(title: "multiServer.addURL.dialog.notNow", action: onLeave)
             DiagnosticLogLink(style: .inline)
         }
         .frame(maxHeight: .infinity)
@@ -120,6 +124,8 @@ struct LocalNetworkDeniedView: View {
                 }
                 .buttonStyle(SettingsTileButtonStyle())
                 .disabled(isRetrying)
+
+                Button("multiServer.addURL.dialog.notNow", action: onLeave)
 
                 // The overlay covers Settings, so without this the log that says why it is up is
                 // out of reach exactly while it is up.
