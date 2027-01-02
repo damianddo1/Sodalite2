@@ -463,6 +463,18 @@ struct PhoneVoiceOverTests {
         #expect(text[initials.upperBound...].prefix(300).contains(".accessibilityHidden(true)"))
     }
 
+    @Test("No language shows a text's internal key")
+    func everyLanguageHasEveryText() throws {
+        let catalog = try #require(try JSONSerialization.jsonObject(
+            with: Data(source("Localizable.xcstrings").utf8)) as? [String: Any])
+        let strings = try #require(catalog["strings"] as? [String: [String: Any]])
+        let texts = strings.compactMapValues { $0["localizations"] as? [String: Any] }.filter { $0.value["en"] != nil }
+        let languages = Set(texts.values.flatMap(\.keys))
+        #expect(languages.count == 26)
+        let missing = texts.filter { Set($0.value.keys) != languages }.keys.sorted()
+        #expect(missing.isEmpty, "Run python3 Scripts/xcstrings_fill.py")
+    }
+
     @Test("An iPad is not called a phone")
     func padWording() throws {
         let catalog = try #require(try JSONSerialization.jsonObject(
