@@ -116,6 +116,10 @@ struct HomeView: View {
                             .tint(spinnerTint)
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                             .modifier(PhoneLoadingPage())
+                    } else if vm.hasNothing, discoveryPage == nil, vm.traktRows.isEmpty {
+                        NothingHereView { await vm.loadContent() }
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .modifier(PhoneLoadingPage())
                     } else {
                         contentView(vm: vm)
                     }

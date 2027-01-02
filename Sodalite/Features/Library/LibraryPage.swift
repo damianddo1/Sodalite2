@@ -74,13 +74,13 @@ struct LibraryPage: View {
     // MARK: - Contents
 
     private var rows: some View {
-        let hasRows = shelf.state == .loaded
+        let hasRows = shelf.state == .loaded && !shelf.hasNothing
         return CardRowsPage(
             source: .shelf(hasRows ? shelf : nil),
             look: AnyHashable(hasRows ? "" : "\(shelf.state) \(LibraryRowsWaiting.trouble(appState))"),
             header: header,
-            status: hasRows ? nil : AnyView(LibraryRowsWaiting(hasFailed: shelf.state == .failed) {
-                await shelf.refresh(from: sources)
+            status: hasRows ? nil : AnyView(LibraryRowsWaiting(hasFailed: shelf.state == .failed, hasNothing: shelf.hasNothing) {
+                await shelf.lookAgain(in: sources)
             })
         ) { choice in
             switch choice {

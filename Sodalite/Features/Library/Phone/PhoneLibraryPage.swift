@@ -67,13 +67,13 @@ struct PhoneLibraryPage: View {
     }
 
     private var rows: some View {
-        let hasRows = shelf.state == .loaded
+        let hasRows = shelf.state == .loaded && !shelf.hasNothing
         return PhoneRowsPage(
             source: .shelf(hasRows ? shelf : nil),
             look: hasRows ? "" : "\(shelf.state)",
             isInFront: isShown,
-            status: hasRows ? nil : AnyView(PhoneRowsWaiting(hasFailed: shelf.state == .failed) {
-                await shelf.refresh(from: sources)
+            status: hasRows ? nil : AnyView(PhoneRowsWaiting(hasFailed: shelf.state == .failed, hasNothing: shelf.hasNothing) {
+                await shelf.lookAgain(in: sources)
             }),
             scrolled: hold
         ) { choice in

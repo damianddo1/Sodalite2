@@ -47,6 +47,9 @@ final class LocalBrowseRows {
     private(set) var genres: [Genre] = []
     private(set) var rows: [Row] = []
 
+    /// Jellyfin answered, and there is nothing of this kind.
+    var hasNothing: Bool { state == .loaded && rows.isEmpty && genres.isEmpty }
+
     static func sort(for kind: Row.Kind) -> LibrarySort {
         switch kind {
         case .recentlyAdded: LibrarySort(key: .dateAdded, descending: true)

@@ -120424,6 +120424,39 @@
         }
       }
     },
+    "library.nothing.again" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Look Again"
+          }
+        }
+      }
+    },
+    "library.nothing.body" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The server has nothing to show on this page for your account. Add titles in Jellyfin, or ask the person who runs the server for access."
+          }
+        }
+      }
+    },
+    "library.nothing.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing Here Yet"
+          }
+        }
+      }
+    },
     "library.sort.action" : {
       "comment" : "Library grid action button opening the sort picker",
       "extractionState" : "manual",

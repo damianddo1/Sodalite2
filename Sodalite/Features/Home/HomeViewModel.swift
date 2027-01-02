@@ -432,6 +432,13 @@ final class HomeViewModel {
         return .empty
     }
 
+    /// The server answered every row, and there is not one title, tile or library to show.
+    var hasNothing: Bool {
+        !isLoading && !loadFailedEntirely && !isShowingCachedFeed && lastLoadedAt != nil && rows.isEmpty
+            && tagRows.isEmpty && heroItems.isEmpty && myMediaLibraries.isEmpty && unreachableServerNames.isEmpty
+            && !plannedRows(from: rowConfigs).isEmpty
+    }
+
     func loadContent() async {
         loadGeneration += 1
         let myGen = loadGeneration

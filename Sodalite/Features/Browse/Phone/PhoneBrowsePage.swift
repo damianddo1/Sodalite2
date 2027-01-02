@@ -76,13 +76,14 @@ struct PhoneBrowsePage: View {
     }
 
     private var rows: some View {
-        let hasRows = page != nil || local.state == .loaded
+        let hasRows = page != nil || (local.state == .loaded && !local.hasNothing)
         return PhoneRowsPage(
             source: page.map { .service($0) } ?? .library(hasRows ? local : nil),
             look: AnyHashable([picksForYou ? "picks" : "", hasRows ? "" : "\(local.state)"]),
             isInFront: isShown,
             shared: kind.genre != nil ? nil : type == .movie ? places?.movies : places?.shows,
-            status: hasRows ? nil : AnyView(PhoneRowsWaiting(hasFailed: local.state == .failed) { await loadLocal() })
+            status: hasRows ? nil : AnyView(
+                PhoneRowsWaiting(hasFailed: local.state == .failed, hasNothing: local.hasNothing) { await loadLocal() })
         ) { choice in
             switch choice {
             case .entry(let entry): selected = entry
@@ -132,13 +133,16 @@ struct PhoneBrowsePage: View {
 /// In the place of the library's rows while there are none.
 struct PhoneRowsWaiting: View {
     let hasFailed: Bool
+    var hasNothing = false
     let load: () async -> Void
 
     @Environment(\.appState) private var appState
     @Environment(\.dependencies) private var dependencies
 
     var body: some View {
-        if hasFailed {
+        if hasNothing {
+            NothingHereView(retry: load)
+        } else if hasFailed {
             PhoneServerTrouble {
                 await dependencies.retryAfterFailure()
                 await load()

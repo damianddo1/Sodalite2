@@ -61,6 +61,16 @@ final class LibraryShelf {
     private(set) var state = State.idle
     private(set) var rows: [Row] = []
 
+    /// Jellyfin answered, and there is nothing in the library.
+    var hasNothing: Bool { state == .loaded && rows.isEmpty }
+
+    /// Asked for by hand: everything is read again.
+    func lookAgain(in sources: [HomeSource]) async {
+        askedAt = nil
+        indexedAt = nil
+        await refresh(from: sources)
+    }
+
     @ObservationIgnored private var fresh: [Kind: Row] = [:]
     @ObservationIgnored private var identity: CacheIdentity?
     @ObservationIgnored private var askedAt: Date?

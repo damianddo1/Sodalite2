@@ -225,3 +225,52 @@ extension View {
         #endif
     }
 }
+
+/// In the place of a page the server answered for and has nothing on: no libraries yet, none this person may see,
+/// or only kinds Nexus has no rows for. A blank page would read as a broken one.
+struct NothingHereView: View {
+    let retry: () async -> Void
+
+    @State private var isLooking = false
+
+    private func look() {
+        Task {
+            isLooking = true
+            await retry()
+            isLooking = false
+        }
+    }
+
+    var body: some View {
+        #if os(iOS)
+        PhoneNotice(symbol: "film.stack", title: Text("library.nothing.title"), detail: Text("library.nothing.body")) {
+            Button(action: look) {
+                if isLooking { NexusLoader(.button()) } else { Text("library.nothing.again") }
+            }
+            .buttonStyle(PhoneMainButtonStyle(height: PhoneNoticeMetrics.button, grows: true))
+            .disabled(isLooking)
+        }
+        #else
+        VStack(spacing: 28) {
+            Image(systemName: "film.stack").font(.system(size: 44)).foregroundStyle(.secondary)
+            VStack(spacing: 10) {
+                Text("library.nothing.title")
+                Text("library.nothing.body").font(.callout).foregroundStyle(.secondary)
+            }
+            .multilineTextAlignment(.center)
+            .frame(maxWidth: 620)
+            // Not disabled while it looks: it is the only thing here the focus can stand on.
+            Button(action: { if !isLooking { look() } }) {
+                Group {
+                    if isLooking { NexusLoader(.button(.accent)) } else { Text("library.nothing.again").font(.body) }
+                }
+                .padding(.horizontal, 32)
+                .padding(.vertical, 12)
+            }
+            .buttonStyle(SettingsTileButtonStyle(isProminent: true))
+        }
+        .padding()
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        #endif
+    }
+}

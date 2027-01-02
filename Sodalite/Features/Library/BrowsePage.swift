@@ -110,7 +110,7 @@ struct BrowsePage: View {
     // MARK: - The rows
 
     private var rows: some View {
-        let hasRows = page != nil || local.state == .loaded
+        let hasRows = page != nil || (local.state == .loaded && !local.hasNothing)
         return CardRowsPage(
             source: page.map { .service($0) } ?? .library(hasRows ? local : nil),
             look: AnyHashable([picksForYou ? "picks" : "", hasRows ? "" : "\(local.state) \(trouble)"]),
@@ -141,7 +141,7 @@ struct BrowsePage: View {
     private var trouble: ServerReachability { LibraryRowsWaiting.trouble(appState) }
 
     private var waiting: some View {
-        LibraryRowsWaiting(hasFailed: local.state == .failed) { await loadLocal() }
+        LibraryRowsWaiting(hasFailed: local.state == .failed, hasNothing: local.hasNothing) { await loadLocal() }
     }
 
     private func showAll(_ row: LocalBrowseRows.Row) {
@@ -154,6 +154,7 @@ struct BrowsePage: View {
 /// In the rows' place while there are none.
 struct LibraryRowsWaiting: View {
     let hasFailed: Bool
+    var hasNothing = false
     let load: () async -> Void
 
     @Environment(\.appState) private var appState
@@ -164,7 +165,14 @@ struct LibraryRowsWaiting: View {
     }
 
     var body: some View {
-        if hasFailed {
+        // The button stands in the middle and the tile above it on the left, so without this "down" finds nothing.
+        content.frame(maxWidth: .infinity).focusSection()
+    }
+
+    @ViewBuilder private var content: some View {
+        if hasNothing {
+            NothingHereView(retry: load)
+        } else if hasFailed {
             ServerUnreachableView(
                 state: Self.trouble(appState),
                 serverName: appState.activeServer?.name ?? "",

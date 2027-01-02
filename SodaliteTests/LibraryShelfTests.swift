@@ -249,6 +249,19 @@ struct LibraryShelfTests {
         #expect(again.state == .loaded && again.rows == first.rows)
     }
 
+    @Test("an empty server says so, and looking again finds what was added")
+    func nothingYet() async throws {
+        let shelf = await shelf()
+        #expect(!shelf.hasNothing)
+        await shelf.refresh(from: [source(server)])
+        #expect(shelf.hasNothing)
+        try full()
+        await shelf.refresh(from: [source(server)])
+        #expect(shelf.hasNothing)
+        await shelf.lookAgain(in: [source(server)])
+        #expect(!shelf.hasNothing && !shelf.rows.isEmpty)
+    }
+
     @Test("another person starts from nothing of this one")
     func people() async throws {
         try full()
