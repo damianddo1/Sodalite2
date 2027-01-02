@@ -30,14 +30,30 @@ nonisolated final class JellyfinServerDiscovery: JellyfinServerDiscoveryProtocol
         }
     }
 
-    static func decodeReply(from data: Data) -> DiscoveredServer? {
+    /// `sender` is where the reply came from. A server in a container names an address only the container
+    /// knows (172.17.0.x), so one that is on none of this device's networks gives way to the sender's.
+    static func decodeReply(from data: Data, sender: UInt32? = nil, subnets: [LocalSubnet] = []) -> DiscoveredServer? {
         guard let reply = try? JSONDecoder().decode(Reply.self, from: data),
               !reply.id.isEmpty,
               !reply.address.isEmpty,
               let url = URL(string: reply.address)
         else { return nil }
         let name = reply.name.isEmpty ? "Jellyfin" : reply.name
-        return DiscoveredServer(id: reply.id, name: name, address: url)
+        return DiscoveredServer(id: reply.id, name: name, address: reachable(url, sender: sender, subnets: subnets))
+    }
+
+    private static func reachable(_ url: URL, sender: UInt32?, subnets: [LocalSubnet]) -> URL {
+        guard let sender, let named = url.host().flatMap(LocalSubnet.parseIPv4), isPrivate(named), named != sender,
+              subnets.contains(where: { $0.contains(sender) && $0.address != sender }),
+              !subnets.contains(where: { $0.contains(named) }),
+              var parts = URLComponents(url: url, resolvingAgainstBaseURL: false)
+        else { return url }
+        parts.host = LocalSubnet.format(sender)
+        return parts.url ?? url
+    }
+
+    private static func isPrivate(_ ip: UInt32) -> Bool {
+        ip >> 24 == 10 || ip >> 24 == 127 || ip >> 20 == 0xAC1 || ip >> 16 == 0xC0A8
     }
 
     // Thread-safe cancel flag so leaving the screen stops the scan promptly.
@@ -79,10 +95,15 @@ nonisolated final class JellyfinServerDiscovery: JellyfinServerDiscoveryProtocol
         var dest = sockaddr_in()
         dest.sin_family = sa_family_t(AF_INET)
         dest.sin_port = port.bigEndian
-        dest.sin_addr.s_addr = inet_addr("255.255.255.255")
+
+        // iOS lets a broadcast out only with an entitlement Apple grants, and a server in a container never hears
+        // one. So every address nearby is asked by itself as well.
+        let subnets = LocalSubnet.current(interfaceNames: Set((0..<10).map { "en\($0)" }))
+        let targets = [UInt32.max] + Set(subnets.flatMap(\.neighbours)).sorted()
 
         let payload = Array(query.utf8)
-        func broadcast() {
+        func ask(_ address: UInt32) {
+            dest.sin_addr.s_addr = address.bigEndian
             withUnsafePointer(to: &dest) { p in
                 p.withMemoryRebound(to: sockaddr.self, capacity: 1) { sa in
                     _ = payload.withUnsafeBytes {
@@ -99,17 +120,27 @@ nonisolated final class JellyfinServerDiscovery: JellyfinServerDiscoveryProtocol
 
         while Date() < deadline, !state.isCancelled {
             if Date() >= nextSend {
-                broadcast()
+                for (index, target) in targets.enumerated() {
+                    if state.isCancelled { return }
+                    ask(target)
+                    // A breath now and then, or the send buffer fills up and the rest is dropped.
+                    if index % 32 == 31 { usleep(5_000) }
+                }
                 nextSend = Date().addingTimeInterval(1.0)
             }
-            var from = sockaddr()
-            var fromLen = socklen_t(MemoryLayout<sockaddr>.size)
-            let n = buffer.withUnsafeMutableBytes {
-                recvfrom(fd, $0.baseAddress, $0.count, 0, &from, &fromLen)
+            var from = sockaddr_in()
+            var fromLen = socklen_t(MemoryLayout<sockaddr_in>.size)
+            let n = buffer.withUnsafeMutableBytes { bytes in
+                withUnsafeMutablePointer(to: &from) { p in
+                    p.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                        recvfrom(fd, bytes.baseAddress, bytes.count, 0, $0, &fromLen)
+                    }
+                }
             }
             guard n > 0 else { continue } // timeout (EAGAIN) or error: loop re-checks deadline/cancel
             let reply = Data(buffer.prefix(n))
-            if let server = decodeReply(from: reply), !seen.contains(server.id) {
+            if let server = decodeReply(from: reply, sender: UInt32(bigEndian: from.sin_addr.s_addr), subnets: subnets),
+               !seen.contains(server.id) {
                 seen.insert(server.id)
                 continuation.yield(server)
             }

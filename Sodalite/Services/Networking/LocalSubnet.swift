@@ -34,6 +34,15 @@ nonisolated struct LocalSubnet: Hashable, Sendable, CustomStringConvertible {
         return Self.format(first == address ? first &+ 1 : first)
     }
 
+    /// The other addresses next to this device: the whole of a small network, and of a larger one the 256
+    /// around it, so that asking each stays a handful of packets.
+    var neighbours: [UInt32] {
+        let mask = self.mask | 0xFFFF_FF00
+        guard mask.nonzeroBitCount < 31 else { return [] }
+        let first = address & mask
+        return ((first + 1)..<(first | ~mask)).filter { $0 != address }
+    }
+
     /// The subnets on the Wi-Fi and Ethernet interfaces this path offers.
     static func current(interfaceNames: Set<String>) -> [LocalSubnet] {
         guard !interfaceNames.isEmpty else { return [] }
