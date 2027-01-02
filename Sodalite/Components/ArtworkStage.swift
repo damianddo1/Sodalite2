@@ -99,17 +99,30 @@ final class ArtworkStage {
     private(set) var selection: Selection?
     @ObservationIgnored private var selectedCard: UUID?
     @ObservationIgnored private var clearing: Task<Void, Never>?
+    /// Ready before its card had told where it stands. A glow read earlier is there at once, and shown
+    /// then it slid in from the page's corner.
+    @ObservationIgnored private var unplaced: (card: UUID, image: CGImage, size: CGSize)?
 
     func select(_ card: UUID) {
         selectedCard = card
+        unplaced = nil
         clearing?.cancel()
     }
 
     /// The selected card's artwork has been read. Late answers, for a card already left, are dropped.
-    func light(_ card: UUID, reading: ArtworkReading, source: ArtworkSource, size: CGSize, frame: CGRect) {
+    /// Without a `frame` the glow waits for the card's first `move`.
+    func light(_ card: UUID, reading: ArtworkReading, source: ArtworkSource, size: CGSize, frame: CGRect?) {
         guard selectedCard == card else { return }
         selection = source.isEmpty ? nil : Selection(card: card, source: source, light: reading.light)
         guard let image = reading.glow else { return }
+        guard let frame else {
+            unplaced = (card, image, size)
+            return
+        }
+        show(image, behind: card, size: size, frame: frame)
+    }
+
+    private func show(_ image: CGImage, behind card: UUID, size: CGSize, frame: CGRect) {
         for glow in glows where glow.id != card { glow.isOn = false }
         // One glow and the one it takes over from: each covers most of the screen.
         if let last = glows.last(where: { $0.id != card })?.id {
@@ -126,6 +139,11 @@ final class ArtworkStage {
     }
 
     func move(_ card: UUID, to frame: CGRect) {
+        if let waiting = unplaced, waiting.card == card {
+            unplaced = nil
+            show(waiting.image, behind: card, size: waiting.size, frame: frame)
+            return
+        }
         let center = CGPoint(x: frame.midX, y: frame.midY)
         guard let glow = glows.first(where: { $0.id == card }), glow.center != center else { return }
         glow.center = center
@@ -133,6 +151,7 @@ final class ArtworkStage {
 
     func deselect(_ card: UUID) {
         glows.first { $0.id == card }?.isOn = false
+        if unplaced?.card == card { unplaced = nil }
         guard selectedCard == card else { return }
         selectedCard = nil
         // Between two cards nothing is selected for a moment. The page keeps the last title until the
@@ -170,7 +189,8 @@ private struct ArtworkLightSource: ViewModifier {
 
     /// Holds the frame without redrawing anything for it: a scroll reports here on every frame.
     private final class FrameBox {
-        var frame = CGRect.zero
+        /// Only while the card `tracks`: at any other time the row may have moved since.
+        var frame: CGRect?
         var size = CGSize.zero
     }
 
@@ -206,6 +226,7 @@ private struct ArtworkLightSource: ViewModifier {
             }
             .task(id: isFocused) { await follow(isFocused) }
             .onDisappear {
+                stopTracking()
                 stage?.deselect(id)
                 stage?.discard(id)
             }
@@ -217,7 +238,7 @@ private struct ArtworkLightSource: ViewModifier {
             guard tracks else { return }
             try? await Task.sleep(for: .seconds(ArtworkLightTiming.glow + 0.1))
             guard !Task.isCancelled else { return }
-            tracks = false
+            stopTracking()
             stage?.discard(id)
             return
         }
@@ -231,6 +252,11 @@ private struct ArtworkLightSource: ViewModifier {
         guard let reading, !Task.isCancelled else { return }
         withAnimation(.easeOut(duration: 0.3)) { light = reading.light }
         stage?.light(id, reading: reading, source: source, size: box.size, frame: box.frame)
+    }
+
+    private func stopTracking() {
+        tracks = false
+        box.frame = nil
     }
 }
 
@@ -275,6 +301,8 @@ private struct GlowView: View {
             .frame(width: width, height: height)
             .opacity(glow.isOn && hasAppeared ? 0.95 : 0)
             .animation(.linear(duration: ArtworkLightTiming.glow), value: glow.isOn && hasAppeared)
+            // The fade is the picture's alone: without this it also eased the glow's way after its card.
+            .geometryGroup()
             .offset(x: glow.center.x - width / 2, y: glow.center.y - height / 2)
             // Only this: switched on here, a glow whose card had already been left stayed for good.
             .onAppear { hasAppeared = true }
