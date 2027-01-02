@@ -256001,6 +256001,39 @@
         }
       }
     },
+    "setup.address.noSecure" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This address doesn't answer over https. If your server doesn't use https, start the address with http://."
+          }
+        }
+      }
+    },
+    "setup.address.notJellyfin" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Something answered at this address, but not a Jellyfin server. Check the address and the port."
+          }
+        }
+      }
+    },
+    "setup.address.starting %lld" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The server answered with an error (%lld). If it was just started, wait a moment and try again."
+          }
+        }
+      }
+    },
     "spoiler.episode" : {
       "comment" : "Stands in for an episode title hidden as a spoiler, when the episode has no number",
       "extractionState" : "manual",

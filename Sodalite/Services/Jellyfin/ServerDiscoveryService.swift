@@ -9,6 +9,18 @@ enum ServerDiscoveryResult: Sendable {
     case failure(APIError)
 }
 
+extension APIError {
+    /// Why an address that was typed or found leads to no server, for the setup pages.
+    @MainActor var addressTrouble: String {
+        switch self {
+        case .httpError(let status, _) where status >= 500: String(localized: "setup.address.starting \(status)")
+        case .httpError, .decodingError, .invalidResponse, .unauthorized: String(localized: "setup.address.notJellyfin")
+        case .certificateUntrusted: String(localized: "setup.address.noSecure")
+        default: ErrorText.user(for: self)
+        }
+    }
+}
+
 struct ServerDiscoveryInfo: Sendable {
     let id: String
     let serverName: String
@@ -80,6 +92,19 @@ final class ServerDiscoveryService: ServerDiscoveryServiceProtocol {
 
     // Widened from private to internal so SodaliteTests can exercise the URL-candidate branches directly.
     func buildCandidateURLs(from input: String) -> [URL] {
-        DiscoveryCandidates.build(from: input, ports: .jellyfin)
+        DiscoveryCandidates.build(from: Self.address(in: input), ports: .jellyfin)
+    }
+
+    /// The server's address out of what was typed or copied. No address has a space in it, and one copied from
+    /// the browser ends in the page that was open: "http://server:8096/web/#/home".
+    static func address(in input: String) -> String {
+        var text = input.components(separatedBy: .whitespacesAndNewlines).joined()
+        if let scheme = text.range(of: #"^https?://"#, options: [.regularExpression, .caseInsensitive]) {
+            text.replaceSubrange(scheme, with: text[scheme].lowercased())
+        }
+        for pattern in [#"[?#].*$"#, #"(?<=[^/])/web(/.*)?$"#] {
+            text = text.replacingOccurrences(of: pattern, with: "", options: .regularExpression)
+        }
+        return text
     }
 }

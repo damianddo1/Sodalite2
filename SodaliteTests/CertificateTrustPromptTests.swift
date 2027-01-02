@@ -110,10 +110,10 @@ struct CertificateTrustPromptTests {
         #expect(model.pendingTrust?.isReplacingAPin == true)
     }
 
-    @Test("A refusal with no certificate to show still asks")
+    @Test("A refusal with no certificate to show says so, and asks nothing")
     func refusalWithoutFingerprint() async {
-        // The handshake can fail before a chain is offered. There is nothing to compare then, and
-        // saying so is better than turning it back into an unreachable server.
+        // The handshake can fail before a chain is offered. There is nothing to accept then, so a page
+        // with only Cancel on it would lead nowhere; the sentence stands under the address instead.
         let model = ServerAddressEntryViewModel(
             discoveryService: ScriptedDiscovery([
                 .failure(.certificateUntrusted(host: "media.lan:8920", fingerprint: nil))
@@ -123,8 +123,8 @@ struct CertificateTrustPromptTests {
 
         await model.connectToServer()
 
-        #expect(model.pendingTrust?.fingerprint == nil)
-        #expect(model.pendingTrust?.host == "media.lan:8920")
+        #expect(model.pendingTrust == nil)
+        #expect(model.errorMessage == String(localized: "setup.address.noSecure"))
     }
 
     @Test("Nothing is pinned by a sheet that was dismissed")

@@ -216,10 +216,13 @@ nonisolated enum DiscoveryProbeRace {
         // ranked below it the whole race read as "Server unreachable" while the trust sheet, whose
         // entire job is to ask about exactly this, never appeared.
         for verdict in verdicts {
-            if case .failure(.certificateUntrusted(let host, let fingerprint)) = verdict {
+            if case .failure(.certificateUntrusted(let host, let fingerprint?)) = verdict {
                 return .certificateUntrusted(host: host, fingerprint: fingerprint)
             }
         }
+        // Without a certificate to show there is no decision to make: it is what https says to any
+        // plain http service, so whatever the http candidate has to say comes first.
+        var withoutCertificate: APIError?
         var sawTimeout = false
         for verdict in verdicts {
             guard case .failure(let error) = verdict else { continue }
@@ -228,11 +231,13 @@ nonisolated enum DiscoveryProbeRace {
                 return error
             case .timeout:
                 sawTimeout = true
+            case .certificateUntrusted:
+                withoutCertificate = error
             default:
                 continue
             }
         }
-        return sawTimeout ? .timeout : .serverUnreachable
+        return sawTimeout ? .timeout : withoutCertificate ?? .serverUnreachable
     }
 
     /// Short outcome word for a diagnostic line. Deliberately not `errorDescription`: that one is

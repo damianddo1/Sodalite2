@@ -58,12 +58,12 @@ final class ServerDiscoveryViewModel {
         case .success(let url, let info):
             // Found on the local network: pin to the internal slot regardless of hostname shape.
             return JellyfinServer(id: info.id, name: info.serverName, internalURL: url, externalURL: nil, version: info.version)
-        case .failure(.certificateUntrusted(let host, let fingerprint)):
+        case .failure(.certificateUntrusted(let host, let fingerprint?)):
             pendingServer = discovered
             pendingTrust = CertificateTrustPrompt.pending(host: host, fingerprint: fingerprint, trustStore: trustStore)
             return nil
         case .failure(let error):
-            errorMessage = ErrorText.user(for: error)
+            errorMessage = error.addressTrouble
             return nil
         }
     }

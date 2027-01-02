@@ -203,6 +203,18 @@ struct DiscoveryProbeRaceTests {
         #expect(host == "10.20.30.108:8920")
     }
 
+    /// Plain http answers https with a broken handshake. That is no question about a certificate.
+    @Test("a handshake without a certificate hides neither a wrong service nor a silent one")
+    func aggregateWithoutACertificate() {
+        let refusal: Result<String, APIError>? = .failure(.certificateUntrusted(host: "h:1", fingerprint: nil))
+        if case .httpError(503, _) = DiscoveryProbeRace.aggregateError(
+            [refusal, .failure(.httpError(statusCode: 503, data: nil))]) {} else { Issue.record("the http answer is hidden") }
+        #expect(DiscoveryProbeRace.aggregateError([refusal, .failure(.timeout)]).isTimeout)
+        if case .certificateUntrusted(_, nil) = DiscoveryProbeRace.aggregateError([refusal, .failure(.serverUnreachable)]) {} else {
+            Issue.record("with nothing else to say, it is said")
+        }
+    }
+
     @Test("a denied local network still outranks a certificate refusal")
     func localNetworkStillWins() {
         // It says this device would not have let ANY candidate through, so nothing behind it is a

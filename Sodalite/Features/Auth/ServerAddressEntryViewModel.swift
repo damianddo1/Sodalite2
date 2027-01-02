@@ -38,10 +38,10 @@ final class ServerAddressEntryViewModel {
                 version: info.version
             )
             showLogin = true
-        case .failure(.certificateUntrusted(let host, let fingerprint)):
+        case .failure(.certificateUntrusted(let host, let fingerprint?)):
             pendingTrust = CertificateTrustPrompt.pending(host: host, fingerprint: fingerprint, trustStore: trustStore)
         case .failure(let error):
-            errorMessage = ErrorText.user(for: error)
+            errorMessage = error.addressTrouble
         }
 
         isLoading = false

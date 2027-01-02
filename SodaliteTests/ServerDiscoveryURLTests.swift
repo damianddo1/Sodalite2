@@ -52,6 +52,19 @@ struct ServerDiscoveryURLTests {
         ])
     }
 
+    @Test("an address copied from the browser, with capitals or with spaces in it is the server's", arguments: [
+        ("http://192.168.1.50:8096/web/#/home", "http://192.168.1.50:8096"),
+        ("http://192.168.1.50:8096/web/index.html#!/login.html", "http://192.168.1.50:8096"),
+        ("https://example.com/jellyfin/web/", "https://example.com/jellyfin"),
+        ("HTTP://192.168.1.50:8096", "http://192.168.1.50:8096"),
+        ("http:// 192.168.1.50 :8096 ", "http://192.168.1.50:8096"),
+        ("http://web:8096", "http://web:8096"),
+        ("https://example.com/webshow", "https://example.com/webshow"),
+    ])
+    func copied(_ input: String, _ address: String) {
+        #expect(candidates(input) == [address])
+    }
+
     @Test func ipWithPort_doesNotDoublePort() {
         #expect(candidates("192.168.1.50:8096") == [
             "https://192.168.1.50:8096",
