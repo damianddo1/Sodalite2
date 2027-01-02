@@ -424,6 +424,8 @@ struct FilteredGridView: View {
                             onOpenDownloads: dependencies.downloadStore.items.isEmpty ? nil : { appState.requestedTab = .downloads }
                         )
                         .frame(maxWidth: .infinity, minHeight: 400)
+                        // The button stands in the middle and the filters begin on the left: without this "down" finds nothing.
+                        .focusSectionCompat()
                     } else if gridIsEmpty {
                         VStack(spacing: 12) {
                             Image(systemName: "film")
@@ -453,6 +455,7 @@ struct FilteredGridView: View {
                             }
                         }
                         .frame(maxWidth: .infinity, minHeight: 400)
+                        .focusSectionCompat()
                     } else {
                         let style = cardStyle
                         titleGrid(style: style)
