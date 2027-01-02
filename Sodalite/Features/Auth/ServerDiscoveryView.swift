@@ -196,8 +196,12 @@ struct ServerDiscoveryView: View {
                         }
                     }
                 }
-                if vm.phase == .scanning {
+                // Its room stays when the search ends with nothing: the button below it must not move away from
+                // the finger that is on its way to it.
+                if vm.phase != .results || vm.isConnecting {
                     NexusLoader(.inline).frame(minHeight: PhoneMetrics.touch)
+                        .opacity(vm.phase == .scanning || vm.isConnecting ? 1 : 0)
+                        .accessibilityHidden(vm.phase != .scanning && !vm.isConnecting)
                 }
                 if let error = vm.errorMessage { OnboardingFootnote(text: Text(verbatim: error), isError: true) }
             }
@@ -205,9 +209,12 @@ struct ServerDiscoveryView: View {
             Button { path.append(Route.manual) } label: { Text("phone.enterAddress") }
                 .buttonStyle(PhoneMainButtonStyle(
                     height: PhoneNoticeMetrics.button, grows: true, isPrimary: viewModel?.phase == .empty))
-            if let vm = viewModel, vm.phase != .scanning {
-                OnboardingSecondaryButton(title: "phone.findServer.again") { Task { await vm.scan() } }
-            }
+            // There from the start and only shown later. When it came with the end of the search, it landed where
+            // "Enter an Address" had just been, and a tap meant for that began the search again.
+            OnboardingSecondaryButton(title: "phone.findServer.again") { Task { await viewModel?.scan() } }
+                .opacity(isSearching ? 0 : 1)
+                .disabled(isSearching)
+                .accessibilityHidden(isSearching)
             if dependencies.cloudSync != nil {
                 OnboardingSecondaryButton(title: "cloudSync.discovery.load", isLoading: cloudLoadState == .loading) {
                     loadFromCloud()
@@ -215,7 +222,12 @@ struct ServerDiscoveryView: View {
             }
             if let status = cloudStatusText { OnboardingFootnote(text: Text(verbatim: status)) }
             OnboardingFootnote(text: Text("phone.findServer.join"))
-            if viewModel?.phase == .empty { DiagnosticLogLink(style: .inline) }
+            if viewModel?.phase != .results {
+                DiagnosticLogLink(style: .inline)
+                    .opacity(isSearching ? 0 : 1)
+                    .disabled(isSearching)
+                    .accessibilityHidden(isSearching)
+            }
         }
         .toolbar {
             if addMode {
@@ -225,6 +237,8 @@ struct ServerDiscoveryView: View {
             }
         }
     }
+
+    private var isSearching: Bool { viewModel.map { $0.phase == .scanning } ?? true }
 
     private var findServerDetail: Text {
         switch viewModel?.phase {
