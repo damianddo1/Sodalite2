@@ -4,6 +4,7 @@ import SwiftUI
 
 // MARK: - Season Tab
 
+#if !os(tvOS)
 struct SeasonTab: View {
     let id: String
     let name: String
@@ -14,16 +15,6 @@ struct SeasonTab: View {
     private var isFocused: Bool { focusedID.wrappedValue == id }
 
     var body: some View {
-        #if os(tvOS)
-        Button(action: action) { Text(name) }
-            .buttonStyle(SeasonCapsuleStyle(isSelected: isSelected))
-            .focused(focusedID, equals: id)
-        #else
-        plate
-        #endif
-    }
-
-    private var plate: some View {
         Button { action() } label: {
             Text(name)
                 .font(.subheadline)
@@ -59,6 +50,8 @@ struct SeasonTab: View {
     }
 }
 
+#endif
+
 // MARK: - Button Styles
 
 struct EpisodeCardButtonStyle: ButtonStyle {
@@ -78,21 +71,84 @@ struct EpisodeCardButtonStyle: ButtonStyle {
 /// selected one in white.
 struct SeasonCapsuleStyle: ButtonStyle {
     let isSelected: Bool
+    /// Keeps the white while the focus is elsewhere for a moment, on a press that is being carried out.
+    var staysLit = false
     @Environment(\.isFocused) private var hasFocus
     @Environment(\.holdsMenu) private var holdsMenu
-    private var isFocused: Bool { hasFocus || holdsMenu }
+    private var isLit: Bool { hasFocus || holdsMenu || staysLit }
 
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(isSelected ? AppType.tabSelected : AppType.tab)
+        // As wide as it is when selected, so that the seasons after it stay where they are.
+        configuration.label.font(AppType.tabSelected).hidden()
+            .overlay {
+                configuration.label
+                    .font(isSelected ? AppType.tabSelected : AppType.tab)
+                    .fixedSize()
+                    .foregroundStyle(isLit ? Color(red: 0.043, green: 0.043, blue: 0.059) : .white.opacity(isSelected ? 1 : 0.68))
+            }
             .lineLimit(1)
-            .foregroundStyle(isFocused ? Color(red: 0.043, green: 0.043, blue: 0.059) : .white.opacity(isSelected ? 1 : 0.68))
             .padding(.horizontal, 28)
             .frame(height: 56)
-            .background(Capsule().fill(.white.opacity(isFocused ? 1 : isSelected ? 0.18 : 0)))
-            // Entering the bar can pass through a neighbour for a moment; the delay keeps that dark.
-            .animation(isFocused ? .easeIn(duration: 0.12).delay(0.05) : .easeOut(duration: 0.1), value: isFocused)
-            .focusResponse(.chip, isFocused: isFocused)
+            .background(Capsule().fill(.white.opacity(isLit ? 1 : isSelected ? 0.18 : 0)))
+            .animation(isLit ? .easeIn(duration: 0.12) : .easeOut(duration: 0.1), value: isLit)
+            .focusResponse(.chip, isFocused: isLit)
+    }
+}
+
+/// The seasons of a show on Apple TV. Moving along it opens them, see `SeasonPicker`. It keeps its focus to
+/// itself, so that a step along it draws the bar again and not the whole page.
+struct SeasonBar: View {
+    let seasons: [JellyfinItem]
+    /// The season whose episodes are on screen.
+    let open: String?
+    let picker: SeasonPicker
+    /// Not from the buttons, whose way down leads to the episodes.
+    let isReachable: Bool
+    let inset: CGFloat
+    @Binding var hasFocus: Bool
+    let pick: (String) -> Void
+    let enter: (String) -> Void
+    let leaveUp: () -> Void
+    let menu: (JellyfinItem) -> GlassMenu?
+    @FocusState private var focused: String?
+
+    private var marked: String? { picker.picked ?? open }
+
+    var body: some View {
+        ScrollViewReader { proxy in
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 10) {
+                    ForEach(seasons) { season in
+                        Button { enter(season.id) } label: { Text(season.name) }
+                            .buttonStyle(SeasonCapsuleStyle(
+                                isSelected: marked == season.id, staysLit: picker.isEntering && picker.picked == season.id))
+                            .focused($focused, equals: season.id)
+                            // `disabled` and not `focusable(false)`, see `View.focusSuppressed`.
+                            .disabled(!SeasonPicker.canFocus(
+                                season.id, marked: marked, isInside: focused != nil, isReachable: isReachable, count: seasons.count))
+                            // Play can be too far to the side for the engine to find it.
+                            .onFocusMoveUp(active: true, leaveUp)
+                            .holdMenu { menu(season) }
+                            .id(season.id)
+                    }
+                }
+                // The lifted capsule would be cut off at the edges.
+                .padding(.horizontal, inset)
+                .padding(.vertical, 12)
+            }
+            .onAppear { proxy.scrollTo(marked, anchor: .center) }
+            .onChange(of: open) { if focused == nil { proxy.scrollTo(marked, anchor: .center) } }
+            .onChange(of: focused) { old, new in
+                picker.tab = new
+                if hasFocus != (new != nil) { hasFocus = new != nil }
+                guard let new else { return }
+                withAnimation { proxy.scrollTo(new, anchor: .center) }
+                // Coming in changes nothing.
+                if old != nil { pick(new) }
+            }
+            .onChange(of: picker.focusRequests) { focused = marked }
+        }
+        .focusSection()
     }
 }
 #endif
@@ -278,6 +334,10 @@ struct EpisodeLandscapeCard: View {
                     posterWidth: LayoutMetrics.current(hSizeClass).posterSize.width
                 )
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+
+                #if os(tvOS)
+                label
+                #endif
             }
             .frame(width: artworkSize.width, height: artworkSize.height)
             .artworkLight(ArtworkSource(imageURL), isFocused: isLit)
@@ -339,6 +399,24 @@ struct EpisodeLandscapeCard: View {
     private var stroke: EpisodeCardStroke {
         .role(isFocused: isLit, isPlayTarget: isPlayTarget)
     }
+
+    #if os(tvOS)
+    @ViewBuilder private var label: some View {
+        if let label = EpisodeCardLabel.of(
+            isPlayTarget: isPlayTarget, positionTicks: justMarkedPlayed ? 0 : episode.userData?.playbackPositionTicks ?? 0) {
+            Text(label.title)
+                .font(AppType.font(size: 20, weight: 600))
+                .foregroundStyle(.white)
+                .lineLimit(1)
+                .padding(.horizontal, 12)
+                .frame(height: 32)
+                .background(Capsule().fill(.black.opacity(0.62)))
+                .padding(10)
+                // Up to the badges on the other side.
+                .frame(maxWidth: artworkSize.width - 100, maxHeight: .infinity, alignment: .topLeading)
+        }
+    }
+    #endif
 
     /// Focus takes the semantic media role, the play target a green that is neither of the two accent
     /// roles on this row (the tint on the episode token, the focus role on the ring next door).
@@ -470,6 +548,93 @@ struct EpisodeRowAim: Equatable {
     }
 }
 
+// MARK: - Season Picker
+
+/// Which season the bar on Apple TV marks, and when the page follows. The mark moves at once, as in the bar at
+/// the top (`TopBarShell.pick`); the episodes change once the viewer has stopped there, and quick presses pass
+/// the seasons in between without loading them.
+@MainActor @Observable
+final class SeasonPicker {
+    /// The marked season while its episodes are still to come. Nil is the one that is open.
+    private(set) var picked: String?
+    /// The viewer pressed Down or Select before the episodes were there, and goes to them when they are.
+    private(set) var isEntering = false
+    /// Counted up to bring the focus into the bar.
+    private(set) var focusRequests = 0
+    /// Where the focus is in the bar.
+    @ObservationIgnored var tab: String?
+    @ObservationIgnored private var task: Task<Void, Never>?
+    @ObservationIgnored private let rest: Duration
+
+    init(rest: Duration = TopBarMetrics.pageRest) { self.rest = rest }
+
+    /// The focus has moved along the bar to `season`.
+    func pick(_ season: String, open: String?, load: @escaping (String) async -> Bool) {
+        guard season != picked ?? open else { return }
+        follow(season == open ? nil : season, after: rest, load: load, arrived: {})
+    }
+
+    /// Down or Select on `season`, or on the one the focus is on. `arrived` runs once its episodes are there,
+    /// at once when they already are.
+    func enter(_ season: String? = nil, open: String?, load: @escaping (String) async -> Bool, arrived: @escaping () -> Void) {
+        guard let season = season ?? picked ?? tab ?? open else { return }
+        guard season != open else {
+            follow(nil, after: nil, load: load, arrived: {})
+            return arrived()
+        }
+        follow(season, after: nil, load: load, arrived: arrived)
+        isEntering = true
+    }
+
+    /// The viewer went elsewhere before the episodes were there. They still come, and the focus stays.
+    func stay() { if isEntering { isEntering = false } }
+
+    func takeFocus() { focusRequests += 1 }
+
+    private func follow(
+        _ season: String?, after rest: Duration?, load: @escaping (String) async -> Bool, arrived: @escaping () -> Void
+    ) {
+        task?.cancel()
+        (picked, isEntering) = (season, false)
+        guard let season else { return }
+        task = Task {
+            if let rest { try? await Task.sleep(for: rest) }
+            guard !Task.isCancelled else { return }
+            let isThere = await load(season)
+            guard !Task.isCancelled else { return }
+            let enters = isEntering
+            // Where they did not come, the mark goes back to the season that is on screen.
+            (picked, isEntering) = (nil, false)
+            if isThere, enters { arrived() }
+        }
+    }
+
+    /// Whether the focus engine may choose a season. Coming in, it finds only the marked one, however far to
+    /// the side it is; the others are there once the focus is inside. A single season leads nowhere.
+    nonisolated static func canFocus(_ season: String, marked: String?, isInside: Bool, isReachable: Bool, count: Int) -> Bool {
+        count > 1 && (isInside || (isReachable && season == marked))
+    }
+}
+
+/// What Up leads to from the episodes: the open season, or Play where there is only one.
+nonisolated enum EpisodeUpMove: Equatable {
+    case seasonBar, play
+
+    static func target(seasons: Int) -> EpisodeUpMove { seasons > 1 ? .seasonBar : .play }
+}
+
+/// The words on the card of the episode Play would start.
+nonisolated enum EpisodeCardLabel: Equatable {
+    case `continue`, upNext
+
+    static func of(isPlayTarget: Bool, positionTicks: Int64) -> EpisodeCardLabel? {
+        guard isPlayTarget else { return nil }
+        return positionTicks > 0 ? .continue : .upNext
+    }
+
+    var title: LocalizedStringKey { self == .continue ? "detail.episode.continue" : "player.upNext" }
+}
+
 // MARK: - Episode Card Stroke
 
 /// What the ring around an episode card says, and how thick it is saying it.
@@ -477,15 +642,24 @@ struct EpisodeRowAim: Equatable {
 /// It used to carry three meanings, two of which always landed on the same card: the page resolves
 /// its play target from the selected episode first, so "selected" and "what Play does" were one
 /// answer drawn twice, in two colours. Focus wins over the play target, because a ring answers "you
-/// are here" before it answers "this is where Play goes".
+/// are here" before it answers "this is where Play goes". On Apple TV a second ring looked like a second
+/// cursor, so there only the focused card has one, and words mark the play target (`EpisodeCardLabel`).
 enum EpisodeCardStroke: CaseIterable {
     case none
     case playTarget
     case focused
 
-    static func role(isFocused: Bool, isPlayTarget: Bool) -> EpisodeCardStroke {
+    static func role(isFocused: Bool, isPlayTarget: Bool, ringsPlayTarget: Bool = Self.ringsPlayTarget) -> EpisodeCardStroke {
         if isFocused { return .focused }
-        return isPlayTarget ? .playTarget : .none
+        return isPlayTarget && ringsPlayTarget ? .playTarget : .none
+    }
+
+    static var ringsPlayTarget: Bool {
+        #if os(tvOS)
+        false
+        #else
+        true
+        #endif
     }
 
     var lineWidth: CGFloat {

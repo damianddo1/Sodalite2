@@ -10,6 +10,9 @@ import Testing
 ///
 /// Two meanings are left. Focus wins over the play target: a ring has to answer "you are here"
 /// before it answers "this is where Play goes".
+///
+/// On Apple TV only focus draws a ring: a second one looked like a second cursor. There the play target is
+/// named by a label on its card.
 struct EpisodeCardStrokeTests {
 
     @Test("A card that is neither focused nor the play target draws no ring")
@@ -20,7 +23,7 @@ struct EpisodeCardStrokeTests {
 
     @Test("The play target draws the thinner ring")
     func playTargetRing() {
-        #expect(EpisodeCardStroke.role(isFocused: false, isPlayTarget: true) == .playTarget)
+        #expect(EpisodeCardStroke.role(isFocused: false, isPlayTarget: true, ringsPlayTarget: true) == .playTarget)
         #expect(EpisodeCardStroke.playTarget.lineWidth == 3)
     }
 
@@ -40,5 +43,21 @@ struct EpisodeCardStrokeTests {
     @Test("The card knows exactly three ring states")
     func vocabularyIsClosed() {
         #expect(EpisodeCardStroke.allCases.count == 3)
+    }
+
+    #if os(tvOS)
+    @Test("On Apple TV the play target has no ring of its own")
+    func televisionRingsFocusOnly() {
+        #expect(EpisodeCardStroke.role(isFocused: false, isPlayTarget: true) == .none)
+        #expect(EpisodeCardStroke.role(isFocused: true, isPlayTarget: true) == .focused)
+    }
+    #endif
+
+    @Test("The card Play would start says Continue when partly watched, otherwise Up Next")
+    func label() {
+        #expect(EpisodeCardLabel.of(isPlayTarget: true, positionTicks: 1) == .continue)
+        #expect(EpisodeCardLabel.of(isPlayTarget: true, positionTicks: 0) == .upNext)
+        #expect(EpisodeCardLabel.of(isPlayTarget: false, positionTicks: 1) == nil)
+        #expect(EpisodeCardLabel.of(isPlayTarget: false, positionTicks: 0) == nil)
     }
 }

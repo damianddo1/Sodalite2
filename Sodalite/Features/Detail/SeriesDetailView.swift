@@ -58,7 +58,13 @@ struct SeriesDetailView: View {
     @State private var pageScrollProxy: ScrollViewProxy?
     /// Scroll target on the glass panel; "Show Details" brings the episode panel into view with it.
     private static let pageTopAnchor = "detailPageTop"
+    #if os(tvOS)
+    /// Which season the bar marks and when the page follows.
+    @State private var seasonPicker = SeasonPicker()
+    @State private var seasonBarHasFocus = false
+    #else
     @FocusState private var focusedSeasonID: String?
+    #endif
     @FocusState private var focusedEpisodeID: String?
     @FocusState private var focusBridgeActive: Bool
     /// Play button enters the hierarchy only after isLoading flips false, so the focus engine has nothing to auto-land on at first paint; pushed explicitly via .onChange below.
@@ -123,12 +129,14 @@ struct SeriesDetailView: View {
 
     /// Whether Menu has a series state to go back to, or has to leave the page. See the type.
     @State private var episodeOrigin = EpisodeStateOrigin()
+    #if !os(tvOS)
     @State private var episodeRedirectDone = false
     /// Sticky: set when the episode row had focus so the season bar's onChange distinguishes "scrolled up from episodes" from "tabbing between tabs" and snaps focus back to the playing season (else tvOS lands on whichever tab is geographically above the last episode).
     @State private var episodesHadFocus = false
     /// Last focused region in the season+episode block; the focus bridge reads it to tell which direction a cross-row jump came from without inspecting @FocusState (already nil mid-transition).
     @State private var lastFocusedArea: FocusArea = .none
     private enum FocusArea { case none, season, episode }
+    #endif
     /// Bridge season→episode writes the target episode id here; the episode-row ScrollViewReader scrolls it into the LazyHStack then writes focusedEpisodeID, since a focusedEpisodeID write for an unrendered card is a silent no-op (right-side-takes-two-clicks case).
     @State private var pendingEpisodeFocus: String?
     /// The player return sets this alongside pendingEpisodeFocus: the row jumps instead of animating, because the focus write lands mid-animation and the focus engine's own scroll then stops it short of the card.
@@ -152,7 +160,9 @@ struct SeriesDetailView: View {
     @FocusState private var focusedCastID: String?
     @State private var castEntryAimed = false
     /// Horizontal offset of the episode row, so a season switch can return it to the row's real start (its inset included) instead of to the first card's leading edge.
+    #if !os(tvOS)
     @State private var episodeRowPosition = ScrollPosition()
+    #endif
     /// Gates the isLoading crossfade so it stays inert during the cover's present transition (the viewModel is built lazily in onAppear, so isLoading flips while the fullScreenCover dissolves in and animating those flips reads as an ugly top-left fly-in). Same fix as MovieDetailView.
     @State private var didSettleIn = false
     #if !os(macOS)
@@ -749,7 +759,7 @@ struct SeriesDetailView: View {
 
     private var pageRest: TitlePageRest? {
         if focusedAction != nil { return .hero }
-        if focusedSeasonID != nil || focusedEpisodeID != nil { return .episodes }
+        if seasonBarHasFocus || focusedEpisodeID != nil { return .episodes }
         return focusedCastID == nil ? nil : .people
     }
 
@@ -787,7 +797,7 @@ struct SeriesDetailView: View {
     private func titleRows(vm: DetailViewModel, groups: [CreditGroup], hasEpisodes: Bool) -> some View {
         Group {
             if !vm.seasons.isEmpty {
-                seasonSection(vm: vm)
+                televisionSeasons(vm: vm)
             } else if vm.isLoadingSeasons {
                 seasonSectionSkeleton(vm: vm)
             }
@@ -1238,8 +1248,13 @@ struct SeriesDetailView: View {
                     // handled the way #53 measured: the secondaries leave the focus engine while
                     // focus is not in the action row.
                     if !vm.seasons.isEmpty {
+                        #if os(tvOS)
+                        televisionSeasons(vm: vm)
+                            .id("episodeRow")
+                        #else
                         seasonSection(vm: vm)
                             .id("episodeRow")
+                        #endif
                     } else if vm.isLoadingSeasons {
                         // getSeasons in flight: skeleton tabs + episode row so it isn't a blank gap on a slow CDN. Swapped for the real section once seasons arrive.
                         seasonSectionSkeleton(vm: vm)
@@ -2115,13 +2130,17 @@ struct SeriesDetailView: View {
 
     #if os(tvOS)
     private func seasonHoldMenu(_ season: JellyfinItem, vm: DetailViewModel) -> GlassMenu {
+        GlassMenu(title: season.name, groups: [seasonMenuItems(season, vm: vm)])
+    }
+
+    private func seasonMenuItems(_ season: JellyfinItem, vm: DetailViewModel) -> [GlassMenu.Item] {
         let isPlayed = vm.isPlayed(season)
-        return GlassMenu(title: season.name, groups: [[
+        return [
             GlassMenu.Item(
                 isPlayed ? "detail.season.markUnwatched" : "detail.season.markWatched",
                 isPlayed ? "eye.slash" : "checkmark.circle"
             ) { Task { await vm.setSeasonPlayed(seasonID: season.id, isPlayed: !isPlayed) } },
-        ]])
+        ]
     }
 
     private func episodeHoldMenu(_ episode: JellyfinItem, vm: DetailViewModel) -> GlassMenu {
@@ -2155,7 +2174,9 @@ struct SeriesDetailView: View {
                 SpoilerReveal.hide(episode, dependencies: dependencies, appState: appState)
             })
         }
-        return GlassMenu(title: episode.name, groups: [opens, changes])
+        // The button of a show's only season takes no focus, so what it offers is here.
+        let season = vm.seasons.count == 1 ? vm.seasons.first.map { seasonMenuItems($0, vm: vm) } ?? [] : []
+        return GlassMenu(title: episode.name, groups: [opens, changes, season])
     }
     #else
     /// The long-press menu on an episode card. A function because the two platforms attach it
@@ -2275,13 +2296,155 @@ struct SeriesDetailView: View {
         return episodeAim.target(in: ids, currentEpisodeID: vm.currentEpisodeID)
     }
 
-    /// Up out of the episode row, to the season bar.
-    private func focusUpFromEpisodeRow(vm: DetailViewModel) {
-        // Deferred for the bridge's sake: a @FocusState write on the tick that just committed the bridge's own focus is swallowed.
-        let target = vm.selectedSeasonID
-        deferOnMain(by: 0.03) { focusedSeasonID = target }
+    #if os(tvOS)
+    private func seasonBar(vm: DetailViewModel) -> some View {
+        SeasonBar(
+            seasons: vm.seasons, open: vm.selectedSeasonID, picker: seasonPicker,
+            isReachable: hasOpened && focusedAction == nil, inset: metrics.rowInset, hasFocus: $seasonBarHasFocus,
+            pick: { seasonPicker.pick($0, open: vm.selectedSeasonID, load: vm.showSeason) },
+            enter: { enterEpisodes(of: $0, vm: vm) },
+            leaveUp: { playButtonFocused = true },
+            menu: { seasonHoldMenu($0, vm: vm) })
+            .onChange(of: focusedAction) { _, action in if action != nil { seasonPicker.stay() } }
     }
 
+    /// Down into the episodes, or a click on a season. Those of a season just picked come at once, and the
+    /// focus follows when they are there.
+    private func enterEpisodes(of season: String? = nil, vm: DetailViewModel) {
+        seasonPicker.enter(season, open: vm.selectedSeasonID, load: vm.showSeason) {
+            if let target = episodeEntryTarget(vm: vm) { pendingEpisodeFocus = target } else { seasonPicker.takeFocus() }
+        }
+    }
+
+    private func focusUpFromEpisodeRow(vm: DetailViewModel) {
+        switch EpisodeUpMove.target(seasons: vm.seasons.count) {
+        case .play: playButtonFocused = true
+        // A tick later: a write while the engine is still moving the focus is dropped.
+        case .seasonBar: deferOnMain(by: 0.03) { if !seasonBarHasFocus { seasonPicker.takeFocus() } }
+        }
+    }
+
+    private func televisionSeasons(vm: DetailViewModel) -> some View {
+        VStack(alignment: .leading, spacing: 20) {
+            seasonBar(vm: vm)
+            // As wide as the page, so that Down finds the episodes from any season and from any button: left to
+            // itself the engine takes whatever is nearest. Not there on the way up, where it would be in the way.
+            // Lower than 24 pt the engine missed it now and then.
+            Color.clear
+                .frame(maxWidth: .infinity)
+                .frame(height: 24)
+                .focusableSurface(focusedEpisodeID == nil && !vm.episodes.isEmpty)
+                .focused($focusBridgeActive)
+                .onChange(of: focusBridgeActive) { _, active in
+                    guard active else { return }
+                    enterEpisodes(vm: vm)
+                    // Still loading: back to the season meanwhile, which has kept its light.
+                    deferOnMain(by: 0.08) { if seasonPicker.isEntering, focusBridgeActive { seasonPicker.takeFocus() } }
+                }
+            ZStack(alignment: .topLeading) {
+                if vm.episodes.isEmpty {
+                    // A season without episodes keeps the room, so that the page below stays where it is.
+                    episodeSkeletonRow(vm: vm).opacity(vm.isLoadingEpisodes ? 1 : 0)
+                } else {
+                    televisionEpisodes(vm: vm).id(vm.selectedSeasonID).transition(.opacity)
+                }
+            }
+            .animation(.easeInOut(duration: 0.22), value: vm.selectedSeasonID)
+        }
+        .focusSectionCompat()
+        .task(id: scheduleNeeded(vm: vm)) { await loadSchedule(vm: vm) }
+    }
+
+    /// The episodes of one season. Another season is another row, which fades in over this one.
+    private func televisionEpisodes(vm: DetailViewModel) -> some View {
+        let season = vm.selectedSeasonID
+        let playTargetID = playTarget(vm: vm)?.id
+        return ScrollViewReader { proxy in
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(spacing: 24) {
+                    ForEach(shownEpisodes(vm: vm)) { episode in
+                        VStack(alignment: .leading, spacing: 10) {
+                            Button {
+                                requestPlay(episode, fromBeginning: false, fromPlayButton: false)
+                            } label: {
+                                episodeCard(episode, vm: vm, playTargetID: playTargetID)
+                            }
+                            .buttonStyle(EpisodeCardButtonStyle())
+                            .focused($focusedEpisodeID, equals: episode.id)
+                            // The open season can be too far to the side for the engine.
+                            .onMoveCommand { if $0 == .up { focusUpFromEpisodeRow(vm: vm) } }
+                            .holdMenu { episodeHoldMenu(episode, vm: vm) }
+                            // Three lines high even when empty, so that the columns are the same height.
+                            EpisodeSynopsisBox(
+                                episode: episode, text: episode.overview?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "")
+                        }
+                        .id(episode.id)
+                    }
+                    ForEach(upcomingEpisodes(vm: vm)) { episode in
+                        // The same style and focus as the cards before it. The room under a card is its
+                        // neighbors' synopsis box.
+                        Button {} label: {
+                            UpcomingEpisodeCard(episode: episode, isFocused: focusedEpisodeID == episode.id)
+                        }
+                        .buttonStyle(EpisodeCardButtonStyle())
+                        .focused($focusedEpisodeID, equals: episode.id)
+                        .onMoveCommand { if $0 == .up { focusUpFromEpisodeRow(vm: vm) } }
+                        .frame(maxHeight: .infinity, alignment: .top)
+                        .id(episode.id)
+                    }
+                }
+                .padding(.horizontal, metrics.rowInset)
+                .padding(.vertical, 16)
+            }
+            .onAppear { proxy.scrollTo(episodeRowFollowID ?? episodeEntryTarget(vm: vm), anchor: .center) }
+            // Next Up can come after the episodes.
+            .onChange(of: vm.currentEpisodeID) {
+                if focusedEpisodeID == nil { proxy.scrollTo(episodeEntryTarget(vm: vm), anchor: .center) }
+            }
+            .onChange(of: focusedEpisodeID) { old, new in
+                if new == nil, let old { episodeAim.focusLeft(old) }
+                // "Show Details" was picked and the focus came back to the row: on to Play. Two steps, because
+                // writing the value it has does nothing.
+                if pendingPlayFocusAfterMenu, new != nil {
+                    pendingPlayFocusAfterMenu = false
+                    playButtonFocused = false
+                    DispatchQueue.main.async { playButtonFocused = true }
+                }
+            }
+            .onChange(of: playTargetID) { old, new in
+                LogTap.shared.note("[EpisodeRow] target \(old ?? "nil") -> \(new ?? "nil") rows=\(vm.episodes.count)")
+            }
+            // Also when the row has only just come, with the press already waiting.
+            .onChange(of: pendingEpisodeFocus, initial: true) { _, target in
+                guard let target, season == vm.selectedSeasonID else { return }
+                // A card further along is not built yet, and cannot be focused before it is.
+                // After the player it jumps: the focus would stop a scroll on its way there.
+                let jumps = pendingEpisodeFocusIsReturn
+                pendingEpisodeFocusIsReturn = false
+                withAnimation(jumps ? nil : .easeInOut(duration: 0.2)) { proxy.scrollTo(target, anchor: .center) }
+                focusEpisode(target)
+            }
+            // Behind the player, so without a way there.
+            .onChange(of: episodeRowFollowID) { _, target in
+                guard let target, vm.episodes.contains(where: { $0.id == target }) else { return }
+                proxy.scrollTo(target, anchor: .center)
+            }
+        }
+    }
+
+    /// Asked again until the card is there to take the focus, so that the press is never lost.
+    private func focusEpisode(_ target: String, attempt: Int = 0) {
+        deferOnMain {
+            guard pendingEpisodeFocus == target else { return }
+            guard focusedEpisodeID != target, attempt < 8, focusedAction == nil || attempt == 0 else {
+                pendingEpisodeFocus = nil
+                return
+            }
+            focusedEpisodeID = target
+            focusEpisode(target, attempt: attempt + 1)
+        }
+    }
+    #else
     private func seasonSection(vm: DetailViewModel) -> some View {
         // .focusSection (at the bottom) keeps up/down inside the season+episode block, else a far-right episode's up-swipe bypasses the season bar and lands on the overview textbox; the onMoveCommand redirect then snaps to the selected tab.
         VStack(alignment: .leading, spacing: 20) {
@@ -2314,11 +2477,7 @@ struct SeriesDetailView: View {
                                 // also catch the up-moves out of the episode row, which have their own,
                                 // nearer destination.
                                 .onFocusMoveUp(active: true) { playButtonFocused = true }
-                                #if os(tvOS)
-                                .holdMenu { seasonHoldMenu(season, vm: vm) }
-                                #else
                                 .contextMenu { seasonActions(season, vm: vm) }
-                                #endif
                             }
                         }
                         // Focus scale 1.05 needs vertical slack or the halo clips against the scroll-view edges.
@@ -2361,38 +2520,6 @@ struct SeriesDetailView: View {
                 }
             }
 
-            // Full-width invisible focus bridge between the season bar and episode row: an up-swipe from a far-right episode lands here before tvOS's picker continues up into the overview/tech-info cards, then redirects by which row the user came from on the next cycle.
-            // Height 24pt: tvOS's geographic picker weights frame size on proximity ties and skips sub-10pt focusables near larger ones (1pt missed often, 8pt flaky on fast season-tab→down). 24pt is reliable.
-            // tvOS only: touch has no focus picker to redirect, so on iOS the bridge is 24pt of dead
-            // space plus two 20pt VStack gaps between the season block and the episode row.
-            #if os(tvOS)
-            Color.clear
-                .frame(maxWidth: .infinity)
-                .frame(height: 24)
-                .focusableSurface()
-                .focused($focusBridgeActive)
-                .onChange(of: focusBridgeActive) { _, active in
-                    guard active else { return }
-                    // FocusState writes need a defer past the tick committing the bridge's own focus or tvOS swallows them (season case). The episode case writes plain @State (pendingEpisodeFocus), not subject to the race, so it fires immediately (shaves the 30ms "fast press needs two clicks" latency).
-                    let deferFocusWrite = { (work: @escaping @MainActor () -> Void) in
-                        deferOnMain(by: 0.03, work)
-                    }
-                    switch lastFocusedArea {
-                    case .episode:
-                        focusUpFromEpisodeRow(vm: vm)
-                    case .season:
-                        if let target = episodeEntryTarget(vm: vm) {
-                            // pendingEpisodeFocus is plain @State; the episode-row ScrollViewReader scrolls it into the LazyHStack then writes focusedEpisodeID.
-                            pendingEpisodeFocus = target
-                        }
-                    case .none:
-                        // First focus into this section (e.g. NavigationStack push): default to the selected season.
-                        let target = vm.selectedSeasonID
-                        deferFocusWrite { focusedSeasonID = target }
-                    }
-                }
-            #endif
-
             if vm.episodes.isEmpty && vm.isLoadingEpisodes {
                 episodeSkeletonRow(vm: vm)
             } else if !vm.episodes.isEmpty {
@@ -2411,13 +2538,6 @@ struct SeriesDetailView: View {
                                     .buttonStyle(EpisodeCardButtonStyle())
                                     .focused($focusedEpisodeID, equals: episode.id)
                                     // Prime the season-bar target before the up-move resolves, else tvOS's geographic picker skips the bar (far-right episode outside the tabs' span) and lands on the overview above.
-                                    #if os(tvOS)
-                                    .onMoveCommand { direction in
-                                        if direction == .up {
-                                            focusUpFromEpisodeRow(vm: vm)
-                                        }
-                                    }
-                                    #endif
                                     // The system preview, deliberately: it snapshots the real view
                                     // in the real environment, so it carries the accent, the theme
                                     // and the page's own ground. A hand-built one is a second view
@@ -2425,11 +2545,7 @@ struct SeriesDetailView: View {
                                     // grey platter (2026-09-14). What the snapshot cannot do is
                                     // reach outside the card's bounds, which is why the ring now
                                     // lives inside them (see EpisodeCardStroke.ringMargin).
-                                    #if os(tvOS)
-                                    .holdMenu { episodeHoldMenu(episode, vm: vm) }
-                                    #else
                                     .contextMenu { episodeContextMenu(episode, vm: vm) }
-                                    #endif
 
                                     // Per-card synopsis box; reserves a fixed three-line height even when empty so every column stays the same height.
                                     EpisodeSynopsisBox(
@@ -2439,20 +2555,6 @@ struct SeriesDetailView: View {
                                 }
                                 .id(episode.id)
                             }
-                            #if os(tvOS)
-                            ForEach(upcomingEpisodes(vm: vm)) { episode in
-                                // The same style and focus as the cards before it. The room under a card
-                                // is its neighbors' synopsis box.
-                                Button {} label: {
-                                    UpcomingEpisodeCard(episode: episode, isFocused: focusedEpisodeID == episode.id)
-                                }
-                                .buttonStyle(EpisodeCardButtonStyle())
-                                .focused($focusedEpisodeID, equals: episode.id)
-                                .onMoveCommand { if $0 == .up { focusUpFromEpisodeRow(vm: vm) } }
-                                .frame(maxHeight: .infinity, alignment: .top)
-                                .id(episode.id)
-                            }
-                            #endif
                         }
                         .padding(.horizontal, metrics.rowInset)
                         .padding(.vertical, 16)
@@ -2519,10 +2621,8 @@ struct SeriesDetailView: View {
             }
         }
         .focusSectionCompat()
-        #if os(tvOS)
-        .task(id: scheduleNeeded(vm: vm)) { await loadSchedule(vm: vm) }
-        #endif
     }
+    #endif
 
     /// Without those Jellyfin only announces, which have cards of their own on Apple TV and iPhone.
     private func shownEpisodes(vm: DetailViewModel) -> [JellyfinItem] {

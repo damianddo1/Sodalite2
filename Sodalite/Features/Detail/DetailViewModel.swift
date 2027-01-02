@@ -114,6 +114,9 @@ final class DetailViewModel {
     private let initialEpisode: JellyfinItem?
     /// In-flight season-prefetch task, cancelled on deinit so a disappearing view doesn't keep self alive.
     private var prefetchTask: Task<Void, Never>?
+    /// What `showSeason` is bringing. Any other way to a season takes it back.
+    @ObservationIgnored private var wantedSeasonID: String?
+    @ObservationIgnored private var seasonFetches: [String: Task<[JellyfinItem]?, Never>] = [:]
     /// Separate slot from prefetchTask: when shared, loadSeasons scheduling startSeasonPrefetch right after prefetchPlaybackInfo cancelled the PlaybackInfo fetch immediately, leaving cachedPlaybackInfo nil and the play button paying the full round trip.
     private var playbackInfoPrefetchTask: Task<Void, Never>?
 
@@ -600,7 +603,41 @@ final class DetailViewModel {
         if cachedPlaybackInfo?.itemID == staleID { cachedPlaybackInfo = nil }
     }
 
+    /// Changes to a season only once its episodes are there, so the old ones stay on screen until then and
+    /// the page never shows one season's episodes under another's name. False when they did not come, or when
+    /// the viewer has gone on to another season meanwhile, which cancels the task this runs in.
+    func showSeason(_ seasonID: String) async -> Bool {
+        wantedSeasonID = seasonID
+        if selectedSeasonID != seasonID || episodes.isEmpty {
+            let found = await episodesForSwitch(to: seasonID)
+            guard let found, !Task.isCancelled, wantedSeasonID == seasonID else { return false }
+            selectedSeasonID = seasonID
+            episodes = found
+            isLoadingEpisodes = false
+            startSeasonPrefetch()
+        }
+        return true
+    }
+
+    /// One request per season however often it is asked for. It goes on when the viewer moves past, so that
+    /// the season is there when they come back.
+    private func episodesForSwitch(to seasonID: String) async -> [JellyfinItem]? {
+        if let cached = episodesCache[seasonID] { return cached }
+        if let running = seasonFetches[seasonID] { return await running.value }
+        // Out of the way of what the viewer waits for, as in `loadEpisodes`.
+        prefetchTask?.cancel()
+        let fetch = Task { [itemService, item, userID] in
+            try? await itemService.getEpisodes(seriesID: item.id, seasonID: seasonID, userID: userID).items
+        }
+        seasonFetches[seasonID] = fetch
+        let found = await fetch.value
+        seasonFetches[seasonID] = nil
+        if let found { episodesCache[seasonID] = found }
+        return found
+    }
+
     func loadEpisodes(seasonID: String) async {
+        wantedSeasonID = nil
         selectedSeasonID = seasonID
 
         if let cached = episodesCache[seasonID] {

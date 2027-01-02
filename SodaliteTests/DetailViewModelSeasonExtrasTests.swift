@@ -21,8 +21,15 @@ struct DetailViewModelSeasonExtrasTests {
         func getSeasons(seriesID: String, userID: String) async throws -> JellyfinItemsResponse {
             JellyfinItemsResponse(items: [], totalRecordCount: 0)
         }
+        var episodesBySeason: [String: [JellyfinItem]] = [:]
+        var slowSeasons: Set<String> = []
+        private(set) var episodeRequests: [String] = []
         func getEpisodes(seriesID: String, seasonID: String, userID: String) async throws -> JellyfinItemsResponse {
-            JellyfinItemsResponse(items: [], totalRecordCount: 0)
+            episodeRequests.append(seasonID)
+            if slowSeasons.contains(seasonID) { try await Task.sleep(for: .milliseconds(150)) }
+            if failingItems.contains(seasonID) { throw ServiceFailure() }
+            let items = episodesBySeason[seasonID] ?? []
+            return JellyfinItemsResponse(items: items, totalRecordCount: items.count)
         }
         func getItemDetail(userID: String, itemID: String) async throws -> JellyfinItem { throw ServiceFailure() }
         func getLocalTrailers(userID: String, itemID: String) async throws -> [JellyfinItem] { [] }
@@ -139,5 +146,53 @@ struct DetailViewModelSeasonExtrasTests {
         vm.selectedSeasonID = "s1"
         await settle { !vm.selectedSeasonExtras.isEmpty }
         #expect(vm.selectedSeasonExtras.map(\.id) == ["x1"])
+    }
+
+    // MARK: - The season bar's way to a season
+
+    private func twoSeasons() async throws -> (MockItemService, DetailViewModel) {
+        let service = MockItemService()
+        for id in ["s1", "s2", "s3"] { service.episodesBySeason[id] = [try extra(id + "e1")] }
+        let vm = try makeViewModel(service: service)
+        await vm.loadEpisodes(seasonID: "s1")
+        return (service, vm)
+    }
+
+    @Test("The old episodes stay until the new ones are there, without a skeleton")
+    func showSeasonKeepsTheOldOnes() async throws {
+        let (service, vm) = try await twoSeasons()
+        service.slowSeasons = ["s2"]
+        let switching = Task { await vm.showSeason("s2") }
+        try await Task.sleep(for: .milliseconds(40))
+        #expect(vm.selectedSeasonID == "s1")
+        #expect(vm.episodes.map(\.id) == ["s1e1"])
+        #expect(!vm.isLoadingEpisodes)
+        #expect(await switching.value)
+        #expect(vm.selectedSeasonID == "s2")
+        #expect(vm.episodes.map(\.id) == ["s2e1"])
+    }
+
+    @Test("A season passed by never appears, and is asked for once")
+    func showSeasonCancelled() async throws {
+        let (service, vm) = try await twoSeasons()
+        service.slowSeasons = ["s2"]
+        let passed = Task { await vm.showSeason("s2") }
+        try await Task.sleep(for: .milliseconds(30))
+        passed.cancel()
+        #expect(await vm.showSeason("s3"))
+        #expect(await passed.value == false)
+        #expect(vm.selectedSeasonID == "s3")
+        #expect(await vm.showSeason("s2"))
+        #expect(vm.episodes.map(\.id) == ["s2e1"])
+        #expect(service.episodeRequests.filter { $0 == "s2" }.count == 1)
+    }
+
+    @Test("A season that does not come leaves the page as it was")
+    func showSeasonFails() async throws {
+        let (service, vm) = try await twoSeasons()
+        service.failingItems = ["s2"]
+        #expect(await vm.showSeason("s2") == false)
+        #expect(vm.selectedSeasonID == "s1")
+        #expect(vm.episodes.map(\.id) == ["s1e1"])
     }
 }

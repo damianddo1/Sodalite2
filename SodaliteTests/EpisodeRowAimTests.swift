@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 @testable import Sodalite
 
@@ -78,5 +79,140 @@ struct EpisodeRowAimTests {
         aim.sessionMoved(to: "s1e3")
         aim.focusLeft("s1e1")
         #expect(aim.target(in: seasonOne, currentEpisodeID: nil) == "s1e1")
+    }
+}
+
+/// The season bar on Apple TV: the mark moves at once, the episodes follow after a rest.
+@MainActor
+struct SeasonPickerTests {
+    /// Stands in for the page: what was loaded, and what is open.
+    final class Page {
+        var open = "s1", loads: [String] = [], arrivals = 0, fails = false
+        var gate: CheckedContinuation<Void, Never>?
+        var waits = false
+        func load(_ season: String) async -> Bool {
+            loads.append(season)
+            if waits { await withCheckedContinuation { gate = $0 } }
+            guard !fails, !Task.isCancelled else { return false }
+            open = season
+            return true
+        }
+    }
+
+    private func until(_ condition: () -> Bool) async {
+        for _ in 0..<300 where !condition() { try? await Task.sleep(for: .milliseconds(10)) }
+    }
+
+    @Test("The mark moves at once, the episodes after the rest")
+    func rests() async {
+        let page = Page(), picker = SeasonPicker(rest: .milliseconds(80))
+        picker.pick("s2", open: page.open, load: page.load)
+        #expect(picker.picked == "s2")
+        #expect(page.loads.isEmpty)
+        await until { page.open == "s2" && picker.picked == nil }
+        #expect(page.loads == ["s2"])
+        #expect(picker.picked == nil)
+        #expect(page.arrivals == 0)
+    }
+
+    @Test("Quick presses skip the seasons in between")
+    func skips() async {
+        let page = Page(), picker = SeasonPicker(rest: .milliseconds(150))
+        for season in ["s2", "s3", "s4", "s5"] { picker.pick(season, open: page.open, load: page.load) }
+        #expect(picker.picked == "s5")
+        await until { page.open == "s5" }
+        #expect(page.loads == ["s5"])
+    }
+
+    @Test("Back on the open season before the rest loads nothing")
+    func comesBack() async {
+        let page = Page(), picker = SeasonPicker(rest: .milliseconds(40))
+        picker.pick("s2", open: page.open, load: page.load)
+        picker.pick("s1", open: page.open, load: page.load)
+        #expect(picker.picked == nil)
+        try? await Task.sleep(for: .milliseconds(150))
+        #expect(page.loads.isEmpty)
+    }
+
+    @Test("Down before the rest loads at once and goes to the episodes when they are there")
+    func enters() async {
+        let page = Page(), picker = SeasonPicker(rest: .seconds(60))
+        page.waits = true
+        picker.pick("s2", open: page.open, load: page.load)
+        picker.enter(open: page.open, load: page.load) { page.arrivals += 1 }
+        #expect(picker.isEntering)
+        await until { page.gate != nil }
+        #expect(page.arrivals == 0)
+        page.gate?.resume()
+        await until { page.arrivals == 1 }
+        #expect(page.loads == ["s2"])
+        #expect(page.arrivals == 1)
+        #expect(!picker.isEntering)
+    }
+
+    @Test("Down on the open season goes to the episodes without loading")
+    func entersOpenSeason() {
+        let page = Page(), picker = SeasonPicker()
+        picker.enter(open: page.open, load: page.load) { page.arrivals += 1 }
+        #expect(page.arrivals == 1)
+        #expect(page.loads.isEmpty)
+    }
+
+    @Test("Moving on, or up to Play, takes a waiting Down back")
+    func changesItsMind() async {
+        let page = Page(), picker = SeasonPicker(rest: .milliseconds(20))
+        page.waits = true
+        picker.enter("s2", open: page.open, load: page.load) { page.arrivals += 1 }
+        await until { page.gate != nil }
+        picker.stay()
+        page.gate?.resume()
+        await until { picker.picked == nil }
+        #expect(page.open == "s2")
+        #expect(page.arrivals == 0)
+
+        page.gate = nil
+        picker.enter("s3", open: page.open, load: page.load) { page.arrivals += 1 }
+        await until { page.gate != nil }
+        let late = page.gate
+        page.waits = false
+        picker.pick("s4", open: page.open, load: page.load)
+        late?.resume()
+        await until { page.open == "s4" }
+        #expect(page.open == "s4")
+        #expect(page.arrivals == 0)
+    }
+
+    @Test("Where the episodes do not come, the mark goes back and Down asks for them again")
+    func failure() async {
+        let page = Page(), picker = SeasonPicker(rest: .milliseconds(10))
+        page.fails = true
+        picker.tab = "s2"
+        picker.pick("s2", open: page.open, load: page.load)
+        await until { page.loads.count == 1 && picker.picked == nil }
+        #expect(page.open == "s1")
+        page.fails = false
+        picker.enter(open: page.open, load: page.load) { page.arrivals += 1 }
+        await until { page.arrivals == 1 }
+        #expect(page.open == "s2")
+    }
+
+    @Test("Coming in, the focus finds only the marked season; a single season takes none")
+    func reach() {
+        func can(_ season: String, inside: Bool, reachable: Bool = true, count: Int = 3) -> Bool {
+            SeasonPicker.canFocus(season, marked: "s2", isInside: inside, isReachable: reachable, count: count)
+        }
+        #expect(can("s2", inside: false))
+        #expect(!can("s1", inside: false) && !can("s3", inside: false))
+        #expect(can("s1", inside: true) && can("s3", inside: true))
+        // From the buttons, Down leads past the bar.
+        #expect(!can("s2", inside: false, reachable: false))
+        #expect(!can("s2", inside: false, count: 1) && !can("s2", inside: true, count: 1))
+    }
+
+    @Test("Up from the episodes leads to the open season, or to Play where there is only one")
+    func upMove() {
+        #expect(EpisodeUpMove.target(seasons: 1) == .play)
+        #expect(EpisodeUpMove.target(seasons: 2) == .seasonBar)
+        #expect(EpisodeUpMove.target(seasons: 24) == .seasonBar)
     }
 }
