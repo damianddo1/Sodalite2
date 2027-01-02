@@ -69,8 +69,10 @@ struct PhoneGridPage<Bar: View>: View {
                 .coordinateSpace(.named(Self.space))
             }
             .scrollPosition($position)
-            // The letters need the same edge.
-            .phoneScrollBar(space, top: hasBar ? place.title : place.plainTitle, isHidden: letters != nil && status == nil)
+            // The letters keep the edge, and the scroll bar stands between them and the cards.
+            .phoneScrollBar(
+                space, top: hasBar ? place.title : place.plainTitle,
+                beside: letters != nil && status == nil ? place.strip.trailing + PhoneLetterStrip.width : 0)
             .scrollEdgeEffectHidden(true, for: .top)
             .ignoresSafeArea()
             .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: {
@@ -271,6 +273,9 @@ extension PhoneMetrics {
 /// # and A to Z along the right edge. A tap or a drag brings up the titles of a letter, and the letter
 /// under the finger shows large beside it.
 private struct PhoneLetterStrip: View {
+    /// Of the letters, and of their touch: the scroll bar beside them is held with a finger too.
+    static let width: CGFloat = 18
+
     let letters: PhoneLetters
     @State private var dragged: String?
 
@@ -287,7 +292,7 @@ private struct PhoneLetterStrip: View {
                 }
             }
             .shadow(color: .black.opacity(0.7), radius: 3)
-            .frame(width: 22)
+            .frame(width: Self.width)
             .overlay(alignment: .topLeading) {
                 if let dragged, let index = letters.letters.firstIndex(of: dragged) {
                     Text(verbatim: dragged)
@@ -316,8 +321,7 @@ private struct PhoneLetterStrip: View {
                     })
             .sensoryFeedback(.selection, trigger: dragged) { $1 != nil }
         }
-        // Wide enough for a finger, over the room beside the cards.
-        .frame(width: 32)
+        .frame(width: Self.width)
         .foregroundStyle(.white)
         .accessibilityElement()
         .accessibilityLabel(Text("library.alphabetRail.label"))
