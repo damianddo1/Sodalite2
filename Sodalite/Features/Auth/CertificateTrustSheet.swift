@@ -14,6 +14,22 @@ struct CertificateTrustSheet: View {
     let onCancel: () -> Void
 
     var body: some View {
+        #if os(iOS)
+        // Its buttons are at the foot, out of reach at large text sizes or on a phone held sideways.
+        GeometryReader { room in
+            ScrollView {
+                content.frame(minHeight: room.size.height)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+        }
+        .background(Color.Theme.surface)
+        #else
+        // tvOS gets its card from the menu cover; a fill here would hide it.
+        content
+        #endif
+    }
+
+    private var content: some View {
         VStack(spacing: 28) {
             Image(systemName: "lock.trianglebadge.exclamationmark")
                 .font(.system(size: 56))
@@ -89,9 +105,5 @@ struct CertificateTrustSheet: View {
         .padding(40)
         .frame(maxWidth: 620)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        // tvOS gets its card from the menu cover; this fill would hide it.
-        #if os(iOS)
-        .background(Color.Theme.surface)
-        #endif
     }
 }
