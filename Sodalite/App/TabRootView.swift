@@ -785,20 +785,25 @@ struct TabRootView: View {
     private var phoneCorner: some View {
         GeometryReader { geometry in
             let insets = geometry.safeAreaInsets
-            let screen = CGSize(
-                width: geometry.size.width + insets.leading + insets.trailing,
-                height: geometry.size.height + insets.top + insets.bottom)
-            let place = PhoneAvatarButton.place(on: screen, insets: insets)
-            PhoneAvatarButton(
-                name: appState.activeUser?.name ?? "",
-                url: appState.activeUser.flatMap {
-                    dependencies.activeProfileAvatarURL(userID: $0.id, tag: $0.primaryImageTag)
-                }
-            ) { openPhoneSettings() }
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
-                .padding(.trailing, place.width)
-                .padding(.top, place.height)
-                .ignoresSafeArea()
+            GeometryReader { screen in
+                let isAside = PhoneMetrics.keepsClockAside(insets)
+                let clock = isAside ? PhoneClockColumn.end(in: screen, rail: insets.trailing) : nil
+                let place = PhoneAvatarButton.place(on: screen.size, insets: insets, clock: clock)
+                PhoneAvatarButton(
+                    name: appState.activeUser?.name ?? "",
+                    url: appState.activeUser.flatMap {
+                        dependencies.activeProfileAvatarURL(userID: $0.id, tag: $0.primaryImageTag)
+                    }
+                ) { openPhoneSettings() }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                    .padding(.trailing, place.width)
+                    .padding(.top, place.height)
+                    // Down with the clock and up again. Another shape of screen has another place, without a way
+                    // there, and so does the moment before the system has said where the clock ends.
+                    .animation(isAside ? .smooth(duration: 0.35) : nil, value: place.height)
+                    .id(isAside ? "\(PhoneMetrics.shape(of: screen.size)) \(clock != nil)" : "")
+            }
+            .ignoresSafeArea()
         }
         .opacity(chromeIsPushedAway ? 0 : 1)
         .allowsHitTesting(!chromeIsPushedAway)

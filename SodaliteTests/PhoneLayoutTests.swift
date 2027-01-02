@@ -494,3 +494,38 @@ struct PhoneBannerSwipeTests {
         #expect(text.contains("return abs(way.x) > abs(way.y)"))
     }
 }
+
+@Suite("Clock column of a folding phone")
+struct PhoneClockColumnTests {
+    private let closed = CGSize(width: 466, height: 678), open = CGSize(width: 951, height: 669)
+
+    /// What iOS 27.3 reported on the iPhone Duo, camera included.
+    @Test("The column ends where the system says, with and without something in the island")
+    func follows() {
+        let camera = CGRect(x: 399, y: 29, width: 37, height: 37)
+        for end: CGFloat in [174, 245.3, 258.7] {
+            let column = CGRect(x: 382, y: 0, width: 84, height: end)
+            #expect(PhoneClockColumn.end(in: [camera, column], screen: closed, rail: 84) == end)
+        }
+        for end: CGFloat in [124, 208] {
+            let column = CGRect(x: 867, y: 0, width: 84, height: end)
+            #expect(PhoneClockColumn.end(in: [column], screen: open, rail: 84) == end)
+        }
+    }
+
+    @Test("Nothing else is taken for the column")
+    func ignoresTheRest() {
+        // The camera alone, the column on its side while the phone turns, and one on the left.
+        let others = [CGRect(x: 399, y: 29, width: 37, height: 37), CGRect(x: 777, y: 382, width: 174, height: 84),
+                      CGRect(x: 0, y: 0, width: 84, height: 174)]
+        #expect(PhoneClockColumn.end(in: others, screen: closed, rail: 84) == nil)
+        #expect(PhoneClockColumn.end(in: others, screen: open, rail: 84) == nil)
+        #expect(PhoneClockColumn.end(in: [], screen: closed, rail: 84) == nil)
+    }
+
+    @Test("Without an answer the picture clears the tallest column")
+    func fallback() {
+        #expect(PhoneClockColumn.tallest(isClosed: true) >= 258)
+        #expect(PhoneClockColumn.tallest(isClosed: false) >= 208)
+    }
+}

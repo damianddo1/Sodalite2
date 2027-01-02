@@ -64,7 +64,7 @@ struct PhoneAvatarButton: View {
     var body: some View {
         Button(action: action) {
             ProfileAvatar(
-                name: name, url: url, diameter: 34, font: AppType.font(size: 13, weight: 700),
+                name: name, url: url, diameter: Self.diameter, font: AppType.font(size: 13, weight: 700),
                 fill: AnyShapeStyle(LinearGradient(
                     colors: [Color.Theme.nexusAmber, RGBColor(hex: NexusPalette.ember).color],
                     startPoint: .topLeading, endPoint: .bottomTrailing)),
@@ -76,8 +76,9 @@ struct PhoneAvatarButton: View {
         .accessibilityLabel(Text("tab.settings"))
     }
 
-    /// Where its touch area starts, from the top and the right of the screen.
-    static func place(on screen: CGSize, insets: EdgeInsets) -> CGSize {
+    /// Where its touch area starts, from the top and the right of the screen. `clock` is where the column of
+    /// the clock and the signal ends, which is further down while the Dynamic Island shows something.
+    static func place(on screen: CGSize, insets: EdgeInsets, clock: CGFloat? = nil) -> CGSize {
         switch PhoneMetrics.shape(of: screen) {
         case .tall: return CGSize(width: 16, height: max(insets.top - 4, 20))
         case .openTall: return CGSize(width: 22, height: max(insets.top, 46))
@@ -87,13 +88,40 @@ struct PhoneAvatarButton: View {
             // In the column of the clock and the signal, below both.
             // A phone on its side keeps both edges clear instead.
             guard PhoneMetrics.keepsClockAside(insets) else { return CGSize(width: insets.trailing + 12, height: max(insets.top, 8)) }
-            return CGSize(width: 26, height: PhoneMetrics.shape(of: screen) == .short ? 158 : 106)
+            // The system's own Back button begins there as well, and the picture is smaller than its touch area.
+            let end = clock ?? PhoneClockColumn.tallest(isClosed: PhoneMetrics.shape(of: screen) == .short)
+            return CGSize(width: 26, height: end - (PhoneMetrics.touch - diameter) / 2)
         }
     }
+
+    static let diameter: CGFloat = 34
 }
 #endif
 
+/// The column of the clock and the signal at the side of a folding phone.
+nonisolated enum PhoneClockColumn {
+    /// Where it ends, among the areas the system keeps for itself. Nil where there is no such column: the
+    /// cameras are areas of their own, and while the phone turns the column lies on its side for a moment.
+    static func end(in reserved: [CGRect], screen: CGSize, rail: CGFloat) -> CGFloat? {
+        reserved.filter { $0.minY < 1 && $0.minX >= screen.width - rail - 1 && $0.height > $0.width }
+            .map(\.maxY).max().flatMap { $0 < screen.height / 2 ? $0 : nil }
+    }
+
+    /// With something in the island, for a system that doesn't say (measured on iOS 27.3).
+    static func tallest(isClosed: Bool) -> CGFloat { isClosed ? 258 : 208 }
+}
+
 #if os(iOS)
+extension PhoneClockColumn {
+    /// Asked for while a view is drawn, which draws it again when the answer changes. `screen` has to reach to
+    /// the edges: SwiftUI names only what is inside the view that asks.
+    static func end(in screen: GeometryProxy, rail: CGFloat) -> CGFloat? {
+        guard #available(iOS 27.1, *) else { return nil }
+        return end(
+            in: screen.reservedRegions(kind: .occlusion).filter(\.isActive).map(\.frame), screen: screen.size, rail: rail)
+    }
+}
+
 /// The iPad keyboard's way around: a number for each tab, Command-F for Search, and Escape for one step back.
 /// iPadOS lists them while Command is held and in the menus at the top of the screen.
 struct PadCommands: Commands {
