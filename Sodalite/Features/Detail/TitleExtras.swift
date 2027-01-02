@@ -147,4 +147,12 @@ enum TitleFacts {
         }
         return parts
     }
+
+    /// Up to three genres, or nil while they may still come. The service's where Jellyfin has none.
+    static func genres(of item: [String]?, discovery: [String]?, isSettled: Bool) -> [String]? {
+        let known = [item, discovery].lazy
+            .map { ($0 ?? []).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty } }
+            .first { !$0.isEmpty }
+        return known.map { Array($0.prefix(3)) } ?? (isSettled ? [] : nil)
+    }
 }

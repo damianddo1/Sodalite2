@@ -90,6 +90,7 @@ private struct PhoneDiscoveryBody: View {
             logo: prefs.showContentLogos ? artwork.logo(entry) : nil,
             name: entry.item.title,
             facts: TitleFacts.line(for: entry.card, discovery: item),
+            genres: TitleFacts.genres(of: item.genres, discovery: entry.item.genres, isSettled: extras.hasSettled),
             eyebrow: request?.notice(appState),
             scores: .resolve(
                 discovery: item, title: extras.shownTitle, item: nil, external: nil, isWaiting: false,

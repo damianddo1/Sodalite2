@@ -510,6 +510,9 @@ struct MovieDetailView: View {
             logo: PhoneTitleLogo.url(for: vm.item, dependencies),
             name: dependencies.spoilerPolicy(userID: appState.activeUser?.id).displayName(of: vm.item),
             facts: TitleFacts.line(for: vm.item, discovery: extras.shownTitle?.item),
+            genres: TitleFacts.genres(
+                of: vm.item.genres, discovery: extras.shownTitle?.item.genres,
+                isSettled: vm.hasFullDetail && extras.hasSettled),
             eyebrow: vm.item.type == .episode ? vm.item.seriesName.map { episodeSubtitle(vm: vm, seriesName: $0) } : nil,
             scores: pageScores(vm: vm),
             details: formatBadgePills(vm: vm) + [size].compactMap { $0 },
@@ -657,6 +660,9 @@ struct MovieDetailView: View {
             posterURL: vm.posterURL(for: vm.item),
             posterIcon: vm.item.type == .movie ? "film" : "play.rectangle",
             facts: TitleFacts.line(for: vm.item, discovery: extras.shownTitle?.item),
+            genres: TitleFacts.genres(
+                of: vm.item.genres, discovery: extras.shownTitle?.item.genres,
+                isSettled: vm.hasFullDetail && extras.hasSettled),
             eyebrow: vm.item.type == .episode ? vm.item.seriesName.map { episodeSubtitle(vm: vm, seriesName: $0) } : nil,
             story: vm.item.overview ?? extras.shownTitle?.item.overview,
             storyItem: vm.item,

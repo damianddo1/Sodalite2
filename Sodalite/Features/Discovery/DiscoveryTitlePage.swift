@@ -102,10 +102,10 @@ private struct DiscoveryTitleBody: View {
                 discovery: item, title: extras.shownTitle, item: nil, external: nil, isWaiting: false,
                 showsCommunity: prefs.showCommunityRating, showsCritics: prefs.showCriticRating
             ),
-            details: Array(item.genres.prefix(3)),
             posterURL: artwork.poster(entry),
             posterIcon: entry.item.type == .movie ? "film" : "tv",
             facts: TitleFacts.line(for: entry.card, discovery: item),
+            genres: TitleFacts.genres(of: item.genres, discovery: entry.item.genres, isSettled: extras.hasSettled),
             eyebrow: eyebrow,
             story: story,
             credits: TitleCreditLine.lines(for: groups),

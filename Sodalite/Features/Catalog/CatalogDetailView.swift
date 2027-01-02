@@ -189,10 +189,10 @@ private struct CatalogDetailPage: View {
         let length = metadataRuntime.flatMap { $0 > 0 ? (Int64($0) * 60 * 10_000_000).ticksToDurationDisplay : nil }
         return TitleHero(
             scores: scores,
-            details: genres.prefix(3).map(\.name),
             posterURL: SeerrImageURL.poster(path: posterPath, size: .w500),
             posterIcon: media.symbol,
             facts: [displayYear, metadataCertification, length].compactMap { $0 },
+            genres: TitleFacts.genres(of: genres.map(\.name), discovery: described?.item.genres, isSettled: !isLoading),
             eyebrow: request.notice(appState),
             story: overview,
             credits: cast.isEmpty ? [] : [TitleCreditLine(label: String(localized: "detail.starring"), names: cast)],

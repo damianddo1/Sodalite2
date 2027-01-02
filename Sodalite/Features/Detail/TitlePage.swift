@@ -275,6 +275,9 @@ struct TitleHero<Logo: View, Buttons: View>: View {
     var posterIcon = "film"
     /// Year, rating and length, under the poster.
     var facts: [String] = []
+    /// Right under the logo. Nil while they may still come, which keeps their line free, so that nothing
+    /// moves when they do.
+    var genres: [String]? = []
     /// A line over the story: the show an episode belongs to, or where a title stands.
     var eyebrow: String?
     var story: String?
@@ -299,6 +302,15 @@ struct TitleHero<Logo: View, Buttons: View>: View {
                     logo()
                         .frame(maxWidth: 1250, alignment: .leading)
                         .padding(.bottom, 6)
+                    if genres?.isEmpty != true {
+                        Text(verbatim: genres?.joined(separator: "  ·  ") ?? " ")
+                            .font(AppType.font(size: 24, weight: AppType.Weight.control))
+                            .foregroundStyle(.white.opacity(0.80))
+                            .shadow(color: .black.opacity(0.5), radius: 8, y: 1)
+                            .lineLimit(1)
+                            .frame(maxWidth: 1250, alignment: .leading)
+                            .accessibilityHidden(genres == nil)
+                    }
                     if let eyebrow {
                         Text(verbatim: eyebrow)
                             .rowTitleStyle()

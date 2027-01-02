@@ -205,6 +205,16 @@ struct TitlePageDataTests {
         #expect(TitleFacts.line(for: item, discovery: known, seasons: "2 Seasons").last == "2 Seasons")
     }
 
+    @Test("up to three genres, the title's own first, and no line for a title without any")
+    func genres() {
+        let all = ["Action", " ", "Science Fiction", "Thriller", "Drama"]
+        #expect(TitleFacts.genres(of: all, discovery: ["Comedy"], isSettled: true) == ["Action", "Science Fiction", "Thriller"])
+        #expect(TitleFacts.genres(of: nil, discovery: ["Comedy"], isSettled: false) == ["Comedy"])
+        #expect(TitleFacts.genres(of: [""], discovery: ["Comedy"], isSettled: true) == ["Comedy"])
+        #expect(TitleFacts.genres(of: nil, discovery: nil, isSettled: false) == nil)
+        #expect(TitleFacts.genres(of: [], discovery: [], isSettled: true) == [])
+    }
+
     #if os(tvOS)
     @Test("one label for one director, another for two, and none for nobody")
     func creditLines() throws {

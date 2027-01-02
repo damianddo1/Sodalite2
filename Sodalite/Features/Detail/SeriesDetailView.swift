@@ -761,6 +761,9 @@ struct SeriesDetailView: View {
             posterURL: vm.seriesHeroPosterURL(for: vm.item, episode: initialEpisode),
             posterIcon: "tv",
             facts: pageFacts(vm: vm),
+            genres: TitleFacts.genres(
+                of: vm.item.genres, discovery: extras.shownTitle?.item.genres,
+                isSettled: vm.hasFullDetail && extras.hasSettled),
             eyebrow: episodeEyebrow,
             story: displayOverview ?? (isShowingEpisode ? nil : extras.shownTitle?.item.overview),
             storyItem: displayItem,
@@ -966,6 +969,9 @@ struct SeriesDetailView: View {
             logo: PhoneTitleLogo.url(for: vm.item, dependencies),
             name: vm.item.name,
             facts: pageFacts(vm: vm),
+            genres: TitleFacts.genres(
+                of: vm.item.genres, discovery: extras.shownTitle?.item.genres,
+                isSettled: vm.hasFullDetail && extras.hasSettled),
             eyebrow: episodeEyebrow,
             scores: pageScores(vm: vm),
             details: pageDetails,

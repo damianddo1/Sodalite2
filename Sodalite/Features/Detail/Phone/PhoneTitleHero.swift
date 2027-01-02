@@ -10,6 +10,8 @@ struct PhoneTitleHero<Buttons: View>: View {
     let name: String
     /// Year, rating and length.
     var facts: [String] = []
+    /// Under the facts. Nil while they may still come, which keeps a line free for them.
+    var genres: [String]? = []
     /// The episode in front, or where a title stands.
     var eyebrow: String?
     var scores = TitleScores()
@@ -35,7 +37,7 @@ struct PhoneTitleHero<Buttons: View>: View {
         // Open, the rows begin well below the poster.
         .padding(.bottom, hero.isOpen ? 28 : 0)
         // What comes late fades in where it belongs. The lines around it make room at once and do not slide.
-        .transaction(value: Arrival(scores: scores, details: details, credits: credits.map(\.names), facts: facts, story: story, awaited: awaited)) {
+        .transaction(value: Arrival(scores: scores, details: details, credits: credits.map(\.names), facts: facts, genres: genres, story: story, awaited: awaited)) {
             $0.animation = nil
         }
         .accessibilityElement(children: .contain)
@@ -46,6 +48,7 @@ struct PhoneTitleHero<Buttons: View>: View {
         let details: [String]
         let credits: [String]
         let facts: [String]
+        let genres: [String]?
         let story: String?
         let awaited: PhoneHeroParts
     }
@@ -98,6 +101,13 @@ struct PhoneTitleHero<Buttons: View>: View {
                     line.lineLimit(4).fixedSize(horizontal: false, vertical: true)
                 }
                 .phoneText(.facts).opacity(0.9).modifier(PhoneWordShadow())
+            }
+            if genres?.isEmpty != true {
+                Text(verbatim: genres?.joined(separator: " · ") ?? " ")
+                    .lineLimit(4)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .phoneText(.facts).opacity(0.9).modifier(PhoneWordShadow())
+                    .accessibilityHidden(genres == nil)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
