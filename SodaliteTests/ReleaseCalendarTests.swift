@@ -158,6 +158,17 @@ struct ReleaseCalendarModelTests {
         #expect(waiting.standing(asked) == .available)
         #expect(ready.standing(asked) == .ready)
     }
+
+    @Test("a show in the library does not make its new episode one")
+    func newEpisode() throws {
+        let owned = #""owned":true,"jellyfinId":"abc","status":"owned","#
+        for (state, standing) in [("requested", Release.State.requested), ("available", .available)] {
+            let text = Made.entry("e", state: state, season: "3", episode: "2").replacing(#""owned":false,"#, with: owned)
+            let release = try Made.release(text.replacing(#","status":"available""#, with: ""))
+            #expect(release.item.isInLibrary)
+            #expect(release.standing(RequestStore()) == standing)
+        }
+    }
 }
 
 @MainActor
@@ -256,6 +267,42 @@ struct ReleaseCalendarStoreTests {
             #expect(store.releases(on: day).map(\.id) == expected[filter])
             #expect(store.selected == day && store.month == CalendarMonth(day))
         }
+    }
+
+    @Test("the service's order is the order: a small movie stays before a big premiere, in every filter")
+    func order() async {
+        let day = Made.day("2027-01-14")
+        service.days = [Made.day(
+            "2027-01-14", Made.entry("z", type: "movie", kind: "movie", event: "digital", size: "small", tmdb: 1),
+            Made.entry("y", type: "movie", kind: "movie", event: "digital", size: "big", state: "requested", tmdb: 2),
+            Made.entry("x", event: "seasonPremiere", size: "small", state: "requested", season: "2", episode: "1", tmdb: 3),
+            Made.entry("a", kind: "season", event: "newSeason", size: "big", state: "ready", season: "4", count: "10", tmdb: 4))]
+        let store = make()
+        await store.prepare()
+        store.open()
+        let expected: [ReleaseFilter: [String]] = [
+            .all: ["z", "y", "x", "a"], .movies: ["z", "y"], .shows: ["x", "a"], .requested: ["y", "x"],
+        ]
+        for filter in ReleaseFilter.allCases {
+            store.show(filter)
+            // The first of these is the day's artwork on every page.
+            #expect(store.releases(on: day).map(\.id) == expected[filter])
+        }
+        // The card on Discover takes no notice of a filter.
+        #expect(store.coming(4).first?.releases.map(\.id) == ["z", "y", "x", "a"])
+    }
+
+    @Test("a month with almost nothing in it is a month like any other")
+    func quiet() async {
+        service.days = [Made.day("2027-02-27", Made.entry("only", size: "small"))]
+        let store = make()
+        await store.prepare()
+        store.open()
+        await settled(store) { store.selected == Made.day("2027-02-27") }
+        #expect(store.isOffered && store.isLoaded && !store.isInTrouble)
+        #expect(store.releases(on: store.selected).map(\.id) == ["only"])
+        #expect(await store.turnDay(1) == false)
+        #expect(store.selected == Made.day("2027-02-27"))
     }
 
     @Test("a failure after opening keeps the months that are there, and Try Again helps")

@@ -11,7 +11,7 @@ nonisolated struct ReleaseCalendar: Decodable, Sendable, Equatable {
 
     struct Day: Codable, Sendable, Equatable {
         let date: CalendarDay
-        /// The most popular first, as they came.
+        /// In the service's own order, which is never changed here: the first one is the picture of the day.
         let entries: [Release]
 
         enum CodingKeys: String, CodingKey { case date, entries }
