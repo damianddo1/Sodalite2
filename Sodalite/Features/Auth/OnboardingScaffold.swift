@@ -39,19 +39,17 @@ struct OnboardingScaffold<Mark: View, Content: View, Actions: View>: View {
     private var phonePage: some View {
         let isWide = phoneShape == .openWide || phoneShape == .short
         return GeometryReader { geometry in
+            let isSplit = isWide && geometry.size.width > 560
+            // One pair of columns that changes places. Two branches would build the text fields anew
+            // when the page turns, and a field that is built anew closes the keyboard.
+            let columns = isSplit ? AnyLayout(HStackLayout(spacing: 0)) : AnyLayout(VStackLayout(spacing: 0))
             ScrollView {
-                Group {
-                    if isWide, geometry.size.width > 560 {
-                        HStack(spacing: 0) {
-                            phoneColumn { phoneWords }.frame(width: geometry.size.width / 2)
-                            phoneColumn { phoneControls }.frame(width: geometry.size.width / 2)
-                        }
-                    } else {
-                        phoneColumn {
-                            phoneWords
-                            phoneControls.padding(.top, keyboardIsUp ? 16 : 24)
-                        }
-                    }
+                columns {
+                    phoneColumn { phoneWords }
+                        .frame(width: isSplit ? geometry.size.width / 2 : nil)
+                    phoneColumn { phoneControls }
+                        .padding(.top, isSplit ? 0 : keyboardIsUp ? 16 : 24)
+                        .frame(width: isSplit ? geometry.size.width / 2 : nil)
                 }
                 .padding(.vertical, 12)
                 .frame(maxWidth: .infinity, minHeight: geometry.size.height)
@@ -61,8 +59,10 @@ struct OnboardingScaffold<Mark: View, Content: View, Actions: View>: View {
         }
         .background {
             PhoneGlowGround()
-                .ignoresSafeArea(.keyboard)
+                // Measured inside, where the keyboard takes nothing away: over an iPad on its side it
+                // would leave the height of a small phone, and the page would change under the finger.
                 .onGeometryChange(for: PhoneMetrics.Shape.self) { PhoneMetrics.shape(of: $0.size) } action: { phoneShape = $0 }
+                .ignoresSafeArea(.keyboard)
         }
         .environment(\.colorScheme, .dark)
     }
