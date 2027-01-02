@@ -360,7 +360,14 @@ struct AppRouter: View {
                 // Avoid rollback loops: if appState already holds the active server (just rolled back, probe still failing), let the failure stand for the next user action to surface.
                 if let previous = appState.activeServer,
                    previous.id != dependencies.activeServer?.id {
-                    try? dependencies.rollbackSwitch(to: previous.id)
+                    do {
+                        try dependencies.rollbackSwitch(to: previous.id)
+                    } catch {
+                        // Nothing to go back to: the previous server was removed, and the one that took its
+                        // place is off. Staying would show the removed server's person and titles.
+                        launchPickerServer = dependencies.activeServer
+                        appState.isAuthenticated = false
+                    }
                 }
             }
         }
