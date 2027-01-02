@@ -188,6 +188,7 @@ struct SeriesDetailView: View {
     @State private var didAutoPlay = false
     /// Play was pressed while the target was still resolving; the target-keyed task honours it on arrival.
     @State private var pendingPlayRequest = false
+    @State private var isMissingEpisode = false
 
     /// Re-keys the autoplay task whenever the resolved play target changes, so it also runs for
     /// whatever target already exists at first render. `autoPlay` is part of the key because the
@@ -203,6 +204,21 @@ struct SeriesDetailView: View {
               let target = playTarget(vm: vm) else { return }
         didAutoPlay = true
         requestPlay(target, fromBeginning: autoPlayFromBeginning, fromPlayButton: true)
+    }
+
+    /// Nothing to play yet. Once the search has ended without an episode, a press starts it again.
+    private func playOnceFound(vm: DetailViewModel) {
+        pendingPlayRequest = true
+        if vm.hasLookedForEpisode { Task { await vm.loadSeasons() } }
+    }
+
+    /// Someone is waiting for it to play, and there is nothing to play.
+    private func noteMissingEpisode() {
+        guard let vm = viewModel, vm.hasLookedForEpisode, playTarget(vm: vm) == nil,
+              pendingPlayRequest || (autoPlay && !didAutoPlay) else { return }
+        pendingPlayRequest = false
+        didAutoPlay = true
+        isMissingEpisode = true
     }
 
     /// Honour a Play press that arrived while the target was still resolving. Same key as autoplay, so it runs the moment getNextUp lands.
@@ -627,6 +643,13 @@ struct SeriesDetailView: View {
                 isPresented: $isPresentingMoreDetails
             )
         }
+        .onChange(of: viewModel?.hasLookedForEpisode) { _, _ in noteMissingEpisode() }
+        .alert(
+            viewModel?.episodeLookupFailed == true ? "detail.noEpisode.failed" : "detail.noEpisode.none",
+            isPresented: $isMissingEpisode
+        ) {
+            Button("common.ok", role: .cancel) {}
+        }
         .alert(
             viewModel?.isPlayed == true
                 ? "detail.markUnwatched.confirm.title"
@@ -1008,9 +1031,9 @@ struct SeriesDetailView: View {
         return PhoneMainButton(
             title: Text(title), symbol: "play.fill",
             detail: [episode, left].compactMap { $0 }.joined(separator: " · "), shortDetail: episode,
-            progress: playProgressFraction(vm: vm), isLoading: target == nil
+            progress: playProgressFraction(vm: vm), isLoading: target == nil && !vm.hasLookedForEpisode
         ) {
-            if let target { requestPlay(target, fromBeginning: false, fromPlayButton: true) } else { pendingPlayRequest = true }
+            if let target { requestPlay(target, fromBeginning: false, fromPlayButton: true) } else { playOnceFound(vm: vm) }
         }
     }
 
@@ -1536,7 +1559,7 @@ struct SeriesDetailView: View {
             subtitle: playButtonSubtitle(vm: vm),
             progressFraction: playProgressFraction(vm: vm),
             // Spinner until a concrete play target: avoids the "Abspielen" → "Fortsetzen + S1, E5 · 12:34" repaint when getNextUp lands a few hundred ms after appear.
-            isLoading: playTarget(vm: vm) == nil,
+            isLoading: playTarget(vm: vm) == nil && !vm.hasLookedForEpisode,
             // Never disabled: a series whose getNextUp outruns the 500ms snapshot deadline paints its
             // action row with Play disabled, and the row's auto-focus then lands on Shuffle while the
             // playButtonFocused push is dropped on the disabled button (Vincent, 2026-08-17).
@@ -1548,7 +1571,7 @@ struct SeriesDetailView: View {
                 } else {
                     // Pressed while the target is still resolving: remember the intent instead of
                     // eating the press, the target-keyed task below launches it when it lands.
-                    pendingPlayRequest = true
+                    playOnceFound(vm: vm)
                 }
             }
         )

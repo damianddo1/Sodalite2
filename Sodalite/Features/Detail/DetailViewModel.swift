@@ -339,12 +339,22 @@ final class DetailViewModel {
         }
     }
 
+    /// The search for an episode to play is over, with or without one.
+    private(set) var hasLookedForEpisode = false
+    /// It ended without an answer from the server, rather than with a show that has no episodes.
+    private(set) var episodeLookupFailed = false
+
     func loadSeasons() async {
         guard item.type == .series else { return }
 
         // Skeleton the season bar while getSeasons is in flight (the view shows the real section whenever seasons is non-empty, so the flip can't leave a skeleton over real content).
         isLoadingSeasons = true
-        defer { isLoadingSeasons = false }
+        hasLookedForEpisode = false
+        episodeLookupFailed = false
+        defer {
+            isLoadingSeasons = false
+            hasLookedForEpisode = true
+        }
 
         // Three fetches keyed off the series ID: getSeasons (tabs), getNextUp (resume target), loadEpisodes (needs a season ID, which next-up supplies, so wait only on next-up, not on getSeasons).
         let seasonsTask = Task { try? await itemService.getSeasons(seriesID: item.id, userID: userID) }
@@ -389,6 +399,8 @@ final class DetailViewModel {
         let seasonsResponse = await seasonsTask.value
         if let seasonsResponse {
             seasons = seasonsResponse.items
+        } else {
+            episodeLookupFailed = true
         }
 
         // Let the early-episodes task settle before the no-next-up fallback.
@@ -640,7 +652,8 @@ final class DetailViewModel {
         wantedSeasonID = nil
         selectedSeasonID = seasonID
 
-        if let cached = episodesCache[seasonID] {
+        // An empty season is asked for again: it may have been filled since.
+        if let cached = episodesCache[seasonID], !cached.isEmpty {
             episodes = cached
             isLoadingEpisodes = false
             // Keep warming, re-anchored on the season now on screen.
@@ -665,6 +678,7 @@ final class DetailViewModel {
         } catch {
             guard selectedSeasonID == seasonID else { return }
             isLoadingEpisodes = false
+            episodeLookupFailed = true
         }
 
         // Foreground done: resume warming the remaining seasons, nearest first.

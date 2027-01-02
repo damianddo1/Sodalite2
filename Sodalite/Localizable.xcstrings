@@ -87087,6 +87087,28 @@
         }
       }
     },
+    "detail.noEpisode.failed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The episodes couldn't be loaded. Please try again."
+          }
+        }
+      }
+    },
+    "detail.noEpisode.none" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This show has no episodes to play yet."
+          }
+        }
+      }
+    },
     "detail.play" : {
       "comment" : "Play button",
       "extractionState" : "manual",

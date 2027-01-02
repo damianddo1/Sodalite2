@@ -15,9 +15,11 @@ struct DetailViewModelRefreshSeasonsTests {
     final class MockItemService: JellyfinItemServiceProtocol, @unchecked Sendable {
         var seasons: [JellyfinItem] = []
         var episodesBySeason: [String: [JellyfinItem]] = [:]
+        var isDown = false
 
         func getSeasons(seriesID: String, userID: String) async throws -> JellyfinItemsResponse {
-            JellyfinItemsResponse(items: seasons, totalRecordCount: seasons.count)
+            if isDown { throw ServiceFailure() }
+            return JellyfinItemsResponse(items: seasons, totalRecordCount: seasons.count)
         }
         func getEpisodes(seriesID: String, seasonID: String, userID: String) async throws -> JellyfinItemsResponse {
             let items = episodesBySeason[seasonID] ?? []
@@ -114,5 +116,25 @@ struct DetailViewModelRefreshSeasonsTests {
         #expect(vm.nextUpEpisode?.id == "e_s2e3")
         #expect(vm.currentEpisodeID == "e_s2e3")
         #expect(vm.cachedPlaybackInfo?.itemID == "e_s2e3")
+    }
+
+    /// Play waited for an episode for ever where a show has none or the server failed.
+    @Test func theSearchForAnEpisodeEnds() async throws {
+        let service = MockItemService()
+        let show = try makeViewModel(service: service)
+        #expect(!show.hasLookedForEpisode)
+
+        service.isDown = true
+        await show.loadSeasons()
+        #expect(show.hasLookedForEpisode && show.episodeLookupFailed)
+
+        service.isDown = false
+        service.seasons = [try season("one")]
+        await show.loadSeasons()
+        #expect(show.hasLookedForEpisode && !show.episodeLookupFailed && show.episodes.isEmpty)
+
+        service.episodesBySeason["one"] = [try episode("first", seasonID: "one")]
+        await show.loadSeasons()
+        #expect(show.episodes.first?.id == "first")
     }
 }
