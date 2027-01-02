@@ -117,7 +117,7 @@ struct PhoneDiscoverPage: View {
                             fills: isOpen && appState.isSeerrConnected, widest: days == nil ? nil : .infinity
                         ) { pick = PhonePickRef() }
                     }
-                    .frame(maxWidth: isOpen ? 220 : 480)
+                    .frame(maxWidth: isOpen ? 220 : 480, alignment: .leading)
                 }
             }
             .fixedSize(horizontal: false, vertical: true)
