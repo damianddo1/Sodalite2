@@ -27,7 +27,7 @@ struct RequestTitle: Hashable, Sendable {
         guard !item.isInLibrary, let id = item.tmdbID else { return nil }
         self.init(
             type: item.type == .movie ? .movie : .tv, tmdbID: id, name: item.title, year: item.year.map(String.init),
-            listed: item.status == .requested ? .processing : nil)
+            listed: item.owned ? .available : item.status == .requested ? .processing : nil)
         poster = item.images.poster.path
     }
 

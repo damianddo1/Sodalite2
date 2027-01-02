@@ -39,6 +39,9 @@ final class TitleExtras {
         if asked == key { hasSettled = true }
     }
 
+    var hasAllScores: Bool { title?.item.imdb?.score != nil && title?.item.critics != nil }
+    var hasSimilar: Bool { similar != nil }
+
     /// Moves on with every answer.
     var arrived: Int { (title == nil ? 0 : 1) + (similar == nil ? 0 : 2) }
 

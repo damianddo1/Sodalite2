@@ -59,24 +59,26 @@ nonisolated extension DiscoveryItem {
     /// What is known of a title before the service has described it.
     init(
         key: String, type: Kind, title: String, year: Int?, jellyfinID: String?, tmdbID: Int?, status: Status,
-        images: DiscoveryImages
+        images: DiscoveryImages, releaseDate: String? = nil, runtimeMinutes: Int? = nil, certification: String? = nil,
+        genres: [String] = [], overview: String? = nil, imdb: Score? = nil, critics: Double? = nil, owned: Bool? = nil,
+        reason: String? = nil
     ) {
         self.key = key
         self.type = type
         self.title = title
         self.year = year
-        owned = jellyfinID != nil
+        self.owned = owned ?? (jellyfinID != nil)
         self.jellyfinID = jellyfinID.flatMap(Self.checkedLibraryID)
         self.tmdbID = tmdbID
         self.status = status
-        releaseDate = nil
-        runtimeMinutes = nil
-        certification = nil
-        genres = []
-        overview = nil
-        imdb = nil
-        critics = nil
+        self.releaseDate = releaseDate
+        self.runtimeMinutes = runtimeMinutes
+        self.certification = certification
+        self.genres = genres
+        self.overview = overview
+        self.imdb = imdb
+        self.critics = critics
         self.images = images
-        reason = nil
+        self.reason = reason
     }
 }

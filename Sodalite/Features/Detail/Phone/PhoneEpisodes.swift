@@ -16,6 +16,8 @@ struct PhoneEpisodes<SeasonMenu: View, EpisodeMenu: View>: View {
     let wasMarked: (JellyfinItem) -> Bool
     let choose: (JellyfinItem) -> Void
     let play: (JellyfinItem) -> Void
+    /// Where the pictures come from, if not from the library.
+    var picture: ((JellyfinItem) -> URL?)?
     @ViewBuilder let seasonMenu: (JellyfinItem) -> SeasonMenu
     @ViewBuilder let episodeMenu: (JellyfinItem) -> EpisodeMenu
 
@@ -29,12 +31,12 @@ struct PhoneEpisodes<SeasonMenu: View, EpisodeMenu: View>: View {
                 if isLoading { blanks }
             } else {
                 PhoneStrip(
-                    space: space, start: start, pictures: episodes.map { dependencies.jellyfinImageService.episodeThumbnailURL(for: $0) },
+                    space: space, start: start, pictures: episodes.map(url),
                     first: episodes.firstIndex { $0.id == start } ?? 0, card: space.metrics.wide.width
                 ) {
                     ForEach(episodes) { episode in
                         PhoneEpisodeCard(
-                            episode: episode, picture: dependencies.jellyfinImageService.episodeThumbnailURL(for: episode),
+                            episode: episode, picture: url(episode),
                             isPlayed: isPlayed(episode), wasMarked: wasMarked(episode), size: space.metrics.wide,
                             play: { play(episode) }
                         ) { episodeMenu(episode) }
@@ -47,6 +49,10 @@ struct PhoneEpisodes<SeasonMenu: View, EpisodeMenu: View>: View {
         }
         .padding(.top, 14)
         .phoneSection("episodes")
+    }
+
+    private func url(_ episode: JellyfinItem) -> URL? {
+        if let picture { picture(episode) } else { dependencies.jellyfinImageService.episodeThumbnailURL(for: episode) }
     }
 
     /// The row opens at the next episode, and at the first where none is next.

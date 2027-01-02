@@ -4,23 +4,20 @@ import SwiftUI
 /// A title that is not in the library, in the layout of the ones that are. Request stands where Play would.
 struct PhoneDiscoveryPage: View {
     let entry: DiscoveryEntry
+    var title: RequestTitle?
     @Environment(\.appState) private var appState
     @Environment(\.dependencies) private var dependencies
 
     var body: some View {
-        PhoneDiscoveryBody(entry: entry, request: RequestTitle(entry.item).map { TitleRequest($0, dependencies, appState) })
+        PhoneDiscoveryBody(title: OutsideTitle(entry, title, dependencies, appState))
     }
 }
 
 private struct PhoneDiscoveryBody: View {
-    let entry: DiscoveryEntry
-    /// Nil for a title without the number Seerr goes by. Only the first one handed over counts.
-    @State private var request: TitleRequest?
+    /// Only the first one handed over counts.
+    @State private var title: OutsideTitle
 
-    init(entry: DiscoveryEntry, request: TitleRequest?) {
-        self.entry = entry
-        _request = State(initialValue: request)
-    }
+    init(title: OutsideTitle) { _title = State(initialValue: title) }
 
     private struct Opened: Identifiable, Hashable {
         let item: JellyfinItem
@@ -33,40 +30,52 @@ private struct PhoneDiscoveryBody: View {
 
     @Environment(\.appState) private var appState
     @Environment(\.dependencies) private var dependencies
-    @State private var extras = TitleExtras()
     @State private var light = PhoneTitleLight()
     @State private var person: PersonRoute?
     @State private var similar: DiscoveryEntry?
     @State private var opened: Opened?
+    @State private var collection: SeerrCollectionRef?
+    @State private var episode: JellyfinItem?
     @State private var isSettingUp = false
 
-    /// The list this page was opened from knows less than the title's own answer.
-    private var item: DiscoveryItem { extras.shownTitle?.item ?? entry.item }
-    private var story: String? { [item.overview, entry.item.overview].compactMap { $0 }.first { !$0.isEmpty } }
+    private var request: TitleRequest? { title.request }
 
     var body: some View {
         let artwork = DiscoveryArtwork(images: dependencies.jellyfinImageService)
-        let groups = TitleCredits.groups(
-            crew: extras.shownTitle?.crew ?? [], cast: extras.shownTitle?.cast ?? [],
-            people: [], isSeries: entry.item.type != .movie
-        ) { _ in nil }
+        let entry = title.entry, groups = title.groups
         ZStack {
             PhoneTitleGround(
                 state: light, pictures: [artwork.backdrop(entry)].compactMap { $0 }, poster: artwork.poster(entry))
             PhoneTitlePage(state: light) { space in
-                hero(artwork, groups, space)
+                hero(entry, artwork, groups, space)
             } rows: { space in
+                episodes(space)
                 if !groups.isEmpty {
                     PhoneCastRow(groups: groups, light: light.light, space: space) { credit in
                         person = PersonRoute(member: CastMember(credit), sourceTMDBID: entry.item.tmdbID)
                     }
                 }
-                if let shelf = extras.shownSimilar { PhoneShelfRow(shelf: shelf, space: space) { similar = $0 } }
+                if !title.providers.isEmpty { PhoneProvidersRow(providers: title.providers, space: space) }
+                if let collection = title.collection {
+                    PhoneStrip(title: Text("catalog.collection.partOf"), space: space) {
+                        PhoneCard(
+                            card: RowCard(
+                                id: "collection", kind: .tile, size: space.metrics.wide, title: collection.name,
+                                pictures: [SeerrImageURL.backdrop(path: collection.backdropPath, size: .w780)].compactMap { $0 },
+                                symbol: "square.stack"),
+                            metrics: space.metrics, open: { self.collection = collection }, menu: { _ in nil })
+                    }
+                    .phoneSection("collection")
+                }
+                if let shelf = title.similar { PhoneShelfRow(shelf: shelf, space: space) { similar = $0 } }
             }
         }
         .hidesToolbarBackground()
-        .loadsTitleExtras(extras, key: entry.item.key, isDeep: light.isPastTitle, isInPeople: false)
-        .task(id: appState.isSeerrConnected) { if appState.isSeerrConnected { await request?.load() } }
+        .loadsOutsideTitle(title, isDeep: light.isPastTitle, isInPeople: false)
+        .fullScreenCoverCompat(isPresented: Binding(get: { episode != nil }, set: { if !$0 { episode = nil } })) {
+            TextOverlay(
+                text: episode?.overview ?? "", isPresented: Binding(get: { episode != nil }, set: { if !$0 { episode = nil } }))
+        }
         .navigationDestination(item: $person) { route in
             PersonDetailView(
                 personID: route.tmdbID, jellyfinPersonID: route.jellyfinPersonID,
@@ -75,14 +84,41 @@ private struct PhoneDiscoveryBody: View {
             .detailCoverPush()
         }
         .navigationDestination(item: $similar) { DiscoveryDestination(entry: $0).detailCoverPush() }
+        .navigationDestination(item: $collection) { collection in
+            CatalogCollectionView(collection: collection, options: title.request?.draft.options).detailCoverPush()
+        }
         .navigationDestination(isPresented: $isSettingUp) { SeerrSettingsView() }
         .navigationDestination(item: $opened) { opened in
             DetailRouterView(item: opened.item, autoPlay: opened.plays).detailCoverPush()
         }
     }
 
-    private func hero(_ artwork: DiscoveryArtwork, _ groups: [CreditGroup], _ space: PhonePageSpace) -> some View {
-        let prefs = dependencies.appearancePreferences
+    /// Nothing here can be played: a tap opens what an episode is about.
+    @ViewBuilder
+    private func episodes(_ space: PhonePageSpace) -> some View {
+        let seasons = title.seasonItems
+        if let model = title.seasons, !seasons.isEmpty {
+            PhoneEpisodes(
+                seasons: seasons, selectedSeason: model.open, episodes: model.episodes, upcoming: [],
+                isLoading: model.isLoading || model.open == nil, next: nil, space: space,
+                isPlayed: { _ in false }, wasMarked: { _ in false },
+                choose: { season in Task { await model.choose(season) } },
+                play: { chosen in
+                    if SpoilerReveal.isHidden(chosen, dependencies: dependencies, appState: appState) {
+                        SpoilerReveal.reveal(chosen, dependencies: dependencies, appState: appState)
+                    } else if chosen.overview?.isEmpty == false {
+                        episode = chosen
+                    }
+                },
+                picture: { model.picture(of: $0) },
+                seasonMenu: { _ in EmptyView() }, episodeMenu: { _ in EmptyView() })
+        }
+    }
+
+    private func hero(
+        _ entry: DiscoveryEntry, _ artwork: DiscoveryArtwork, _ groups: [CreditGroup], _ space: PhonePageSpace
+    ) -> some View {
+        let prefs = dependencies.appearancePreferences, item = title.item
         return PhoneTitleHero(
             space: space,
             poster: artwork.poster(entry),
@@ -90,28 +126,36 @@ private struct PhoneDiscoveryBody: View {
             logo: prefs.showContentLogos ? artwork.logo(entry) : nil,
             name: entry.item.title,
             facts: TitleFacts.line(for: entry.card, discovery: item),
-            genres: TitleFacts.genres(of: item.genres, discovery: entry.item.genres, isSettled: extras.hasSettled),
+            genres: TitleFacts.genres(of: item.genres, discovery: nil, isSettled: title.isSettled),
             eyebrow: request?.notice(appState),
-            scores: .resolve(
-                discovery: item, title: extras.shownTitle, item: nil, external: nil, isWaiting: false,
-                showsCommunity: prefs.showCommunityRating, showsCritics: prefs.showCriticRating),
+            scores: title.scores(prefs),
             mark: mark,
-            story: story,
+            story: title.story,
             credits: TitleCreditLine.lines(for: groups),
-            awaited: extras.hasSettled ? [] : [.scores, .story, .credits]
+            awaited: awaited(groups)
         ) {
             PhoneButtonBar(main: main, icons: icons, space: space, hasMore: false) { EmptyView() }
         }
     }
 
+    /// What is there already stands at once, and only the rest keeps its room.
+    private func awaited(_ groups: [CreditGroup]) -> PhoneHeroParts {
+        guard !title.isSettled else { return [] }
+        var parts: PhoneHeroParts = title.hasAllScores ? [] : [.scores]
+        if title.story == nil { parts.insert(.story) }
+        if groups.isEmpty { parts.insert(.credits) }
+        return parts
+    }
+
     /// Nothing the button says already.
     private var mark: String? {
+        let item = title.item
         guard let request else { return DiscoveryMark.text(for: item) }
         return request.state == .request ? DiscoveryMark.text(for: item, isRequested: false) : nil
     }
 
     private var icons: [PhoneIcon] {
-        var icons = [PhoneIcon.watchlist(WatchlistTitle(entry.item), dependencies)].compactMap { $0 }
+        var icons = [PhoneIcon.watchlist(WatchlistTitle(title.entry.item), dependencies)].compactMap { $0 }
         if appState.isSeerrConnected, let found = request?.libraryItem {
             icons.append(PhoneIcon(id: "details", symbol: "info.circle", label: "detail.moreDetails") {
                 opened = Opened(item: found, plays: false)

@@ -15,6 +15,18 @@ struct CatalogCollectionView: View {
     @State private var isLoading = true
     @State private var errorMessage: String?
     @State private var selectedMedia: SeerrMedia?
+    #if !os(macOS)
+    /// Its films as the cards of the title pages take them. One object, so the cards keep their place.
+    @State private var shelf: DiscoveryShelf?
+    @State private var opened: DiscoveryEntry?
+    @Environment(\.appState) private var appState
+    #endif
+    #if os(tvOS)
+    @FocusState private var focusedAction: DetailAction?
+    @State private var showsStory = false
+    #elseif os(iOS)
+    @State private var light = PhoneTitleLight()
+    #endif
 
     /// Radarr defaults for the bulk request, seeded from the pushing movie detail so the options are on screen from
     /// the first frame; only a cold entry has to resolve them here.
@@ -51,21 +63,153 @@ struct CatalogCollectionView: View {
 
     init(
         collection: SeerrCollectionRef,
-        serviceDetails: SeerrServiceDetails? = nil,
-        profileID: Int? = nil,
-        rootFolder: String? = nil,
-        implicitOptions: SeerrRequestDefaults.Implicit? = nil
+        options: SeerrRequestOptions? = nil
     ) {
         self.collection = collection
         _options = State(initialValue: SeerrRequestOptions(
-            details: serviceDetails,
-            profileID: profileID,
-            rootFolder: rootFolder,
-            implicit: implicitOptions
+            details: options?.details,
+            profileID: options?.profileID,
+            rootFolder: options?.rootFolder,
+            implicit: options?.implicit
         ))
     }
 
     var body: some View {
+        page
+            .hidesToolbarBackground()
+            .hidesShellTabBar()
+            .menuPresentation(isPresented: $showRequestOptions) { requestOptionsSheet }
+            .task { await load() }
+    }
+
+    #if !os(macOS)
+    // MARK: - Apple TV and iPhone
+
+    private var name: String { detail?.name ?? collection.name }
+    private var story: String? { detail?.overview.flatMap { $0.isEmpty ? nil : $0.epgDisplayText } }
+    private var backdrop: URL? { SeerrImageURL.backdrop(path: detail?.backdropPath ?? collection.backdropPath) }
+    private var poster: URL? { SeerrImageURL.poster(path: detail?.posterPath ?? collection.posterPath, size: .w500) }
+    private var facts: [String] { parts.isEmpty ? [] : [String(localized: "detail.collection.itemCount \(parts.count)")] }
+
+    /// What came of asking, else that there is nothing left to ask for.
+    private var notice: String? {
+        if let error = errorMessage ?? requestError { return error }
+        if let bulkResult {
+            return String(localized: "catalog.collection.requestResult \(bulkResult.requested) \(bulkResult.attempted)")
+        }
+        guard !isLoading else { return nil }
+        if parts.isEmpty { return String(localized: "catalog.collection.empty") }
+        return hasMissingParts ? nil : String(localized: "catalog.collection.allPresent")
+    }
+
+    private func makeShelf() {
+        let items = parts.map { DiscoveryItem($0) }
+        if let shelf { return shelf.show(items) }
+        guard !items.isEmpty else { return }
+        shelf = DiscoveryShelf(
+            id: "collection-\(collection.id)", items: items, serverID: appState.cacheIdentity?.serverID ?? "")
+    }
+    #endif
+
+    #if os(tvOS)
+    private var page: some View {
+        TitlePage(backdropURL: backdrop, posterURL: poster, rest: focusedAction != nil ? .hero : nil) {
+            TitleHero(
+                posterURL: poster, posterIcon: "square.stack", facts: facts, eyebrow: notice, story: story,
+                focus: $focusedAction, onStory: { showsStory = true }
+            ) {
+                Text(verbatim: name)
+                    .modifier(LogoStandInStyle(isSmall: false))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .shadow(color: .black.opacity(0.55), radius: 14, y: 4)
+            } buttons: {
+                // Always the same button, so it keeps the focus while its words change.
+                Button(action: act) {
+                    if errorMessage != nil {
+                        Label("home.retry", systemImage: "arrow.clockwise")
+                    } else if hasMissingParts {
+                        Label("catalog.collection.requestMissing", systemImage: "tray.and.arrow.down")
+                    } else {
+                        Label("common.back", systemImage: "chevron.left")
+                    }
+                }
+                .buttonStyle(HomeHeroButtonStyle(isPrimary: hasMissingParts))
+                .focused($focusedAction, equals: .request)
+                .opacity(isSubmitting ? 0.6 : 1)
+            }
+        } rows: {
+            if let shelf {
+                TitleSimilarRow(title: "detail.collection.items", shelf: shelf) { opened = $0 }
+                    .onFocusMoveUp(active: true) { focusedAction = .request }
+            }
+        }
+        .ignoresSafeArea()
+        .defaultFocus($focusedAction, .request)
+        .fullScreenCoverCompat(isPresented: $showsStory) { TextOverlay(text: story ?? "", isPresented: $showsStory) }
+        .navigationDestination(item: $opened) { DiscoveryDestination(entry: $0).detailCoverPush() }
+    }
+
+    private func act() {
+        if errorMessage != nil { Task { await load() } } else if hasMissingParts { showRequestOptions = true } else { dismiss() }
+    }
+    #elseif os(iOS)
+    private var page: some View {
+        ZStack {
+            PhoneTitleGround(state: light, pictures: [backdrop].compactMap { $0 }, poster: poster)
+            PhoneTitlePage(state: light) { space in
+                PhoneTitleHero(
+                    space: space, poster: poster, symbol: "square.stack", logo: nil, name: name, facts: facts,
+                    eyebrow: notice, story: story, awaited: isLoading ? [.story] : []
+                ) {
+                    PhoneButtonBar(main: main, icons: [], space: space, hasMore: false) { EmptyView() }
+                }
+            } rows: { films($0) }
+        }
+        .navigationDestination(item: $opened) { DiscoveryDestination(entry: $0).detailCoverPush() }
+    }
+
+    private var main: PhoneMainButton? {
+        if errorMessage != nil {
+            return PhoneMainButton(title: Text("home.retry"), symbol: "arrow.clockwise") { Task { await load() } }
+        }
+        guard hasMissingParts else { return nil }
+        return PhoneMainButton(title: Text("catalog.collection.requestMissing"), symbol: "plus", isLoading: isSubmitting) {
+            showRequestOptions = true
+        }
+    }
+
+    @ViewBuilder
+    private func films(_ space: PhonePageSpace) -> some View {
+        if let shelf {
+            let (metrics, columns) = space.metrics.filling(
+                space.size.width - space.metrics.margin * 2 - space.rail, isWide: false)
+            let artwork = DiscoveryArtwork(images: dependencies.jellyfinImageService)
+            let maker = RowCardMaker(dependencies: dependencies, userID: appState.activeUser?.id)
+            let policy = dependencies.spoilerPolicy(userID: appState.activeUser?.id)
+            VStack(alignment: .leading, spacing: 14) {
+                Text("detail.collection.items").phoneText(.rowTitle).accessibilityAddTraits(.isHeader)
+                LazyVGrid(
+                    columns: Array(
+                        repeating: GridItem(.fixed(metrics.poster.width), spacing: metrics.spacing, alignment: .top), count: columns),
+                    alignment: .leading, spacing: 16
+                ) {
+                    ForEach(shelf.entries) { entry in
+                        PhoneCard(
+                            card: maker.entry(entry, artwork: artwork, policy: policy), metrics: metrics, open: { opened = entry }
+                        ) { card in
+                            card.request.map { RequestMenu.menu(for: $0, dependencies) { opened = entry } }
+                        }
+                    }
+                }
+            }
+            .padding(.top, 26)
+            .padding(.leading, space.metrics.margin)
+            .padding(.trailing, space.metrics.margin + space.rail)
+            .phoneSection("members")
+        }
+    }
+    #else
+    private var page: some View {
         ZStack {
             DetailBackdrop(
                 imageURL: SeerrImageURL.backdrop(path: detail?.backdropPath ?? collection.backdropPath),
@@ -76,14 +220,9 @@ struct CatalogCollectionView: View {
             content
         }
         .ignoresSafeArea(when: !isPhonePortrait)
-        .hidesToolbarBackground()
-        .hidesShellTabBar()
         .navigationDestination(item: $selectedMedia) { media in
             CatalogDetailView(media: media)
                 .detailCoverPush()
-        }
-        .menuPresentation(isPresented: $showRequestOptions) {
-            requestOptionsSheet
         }
         .onChange(of: isLoading) { _, loading in
             // Defer dodges the focus-commit race, same as the movie detail.
@@ -91,7 +230,6 @@ struct CatalogCollectionView: View {
                 deferOnMain(by: 0.1) { focusedField = .action }
             }
         }
-        .task { await load() }
     }
 
     @ViewBuilder
@@ -207,6 +345,8 @@ struct CatalogCollectionView: View {
         }
     }
 
+    #endif
+
     // MARK: - Request options sheet
 
     // No ScrollView wrapper: a ScrollView root under-reports its height to a tvOS sheet and clips the focused confirm button's halo.
@@ -252,6 +392,7 @@ struct CatalogCollectionView: View {
         .frame(maxWidth: .infinity)
     }
 
+    #if os(macOS)
     private func errorState(message: String) -> some View {
         // tvOS Menu pops the nav level only with something focusable; a text-only error screen would exit the app instead.
         VStack(spacing: 20) {
@@ -285,6 +426,8 @@ struct CatalogCollectionView: View {
         .screenContentInset()
     }
 
+    #endif
+
     // MARK: - Derived
 
     private var parts: [SeerrMedia] {
@@ -316,6 +459,9 @@ struct CatalogCollectionView: View {
 
         do {
             detail = try await dependencies.seerrMediaService.collection(collectionID: collection.id)
+            #if !os(macOS)
+            makeShelf()
+            #endif
         } catch {
             errorMessage = ErrorText.user(for: error)
         }
@@ -376,6 +522,9 @@ struct CatalogCollectionView: View {
             collectionID: collection.id
         ) else { return }
         detail = refreshed
+        #if !os(macOS)
+        makeShelf()
+        #endif
     }
 
     private struct BulkRequestResult {
@@ -384,6 +533,7 @@ struct CatalogCollectionView: View {
     }
 }
 
+#if os(macOS)
 /// Entry point on a Catalog movie detail: backdrop strip carrying the collection name.
 struct SeerrCollectionBanner: View {
     let collection: SeerrCollectionRef
@@ -449,3 +599,4 @@ struct SeerrCollectionBanner: View {
         }
     }
 }
+#endif

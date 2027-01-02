@@ -97,7 +97,8 @@ nonisolated struct DiscoveryItem: Codable, Sendable, Equatable, Identifiable {
         runtimeMinutes = c.lenient(.runtimeMinutes)
         certification = c.lenient(.certification)
         genres = c.lenient(.genres) ?? []
-        overview = c.lenient(.overview)
+        // TMDB's own text has "&amp;" in it now and then.
+        overview = c.lenient(String.self, .overview)?.epgDisplayText
         imdb = c.lenient(.imdb)
         critics = c.lenient(.critics)
         images = c.lenient(.images) ?? DiscoveryImages()

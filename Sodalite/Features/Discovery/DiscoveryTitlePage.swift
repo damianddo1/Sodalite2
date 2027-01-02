@@ -5,23 +5,20 @@ import SwiftUI
 /// how far the title is, and offers to ask for it.
 struct DiscoveryTitlePage: View {
     let entry: DiscoveryEntry
+    var title: RequestTitle?
     @Environment(\.appState) private var appState
     @Environment(\.dependencies) private var dependencies
 
     var body: some View {
-        DiscoveryTitleBody(entry: entry, request: RequestTitle(entry.item).map { TitleRequest($0, dependencies, appState) })
+        DiscoveryTitleBody(title: OutsideTitle(entry, title, dependencies, appState))
     }
 }
 
 private struct DiscoveryTitleBody: View {
-    let entry: DiscoveryEntry
-    /// Nil for a title without the number Seerr goes by. Only the first one handed over counts.
-    @State private var request: TitleRequest?
+    /// Only the first one handed over counts.
+    @State private var title: OutsideTitle
 
-    init(entry: DiscoveryEntry, request: TitleRequest?) {
-        self.entry = entry
-        _request = State(initialValue: request)
-    }
+    init(title: OutsideTitle) { _title = State(initialValue: title) }
 
     @Environment(\.appState) private var appState
 
@@ -29,58 +26,64 @@ private struct DiscoveryTitleBody: View {
     @Environment(\.dismiss) private var dismiss
     @FocusState private var focusedAction: DetailAction?
     @FocusState private var focusedCastID: String?
-    @State private var extras = TitleExtras()
     @State private var isDeep = false
     @State private var hasOpened = false
     @State private var light = ArtworkLight.neutral
     @State private var showsStory = false
     @State private var person: PersonRoute?
     @State private var similar: DiscoveryEntry?
+    @State private var collection: SeerrCollectionRef?
 
-    /// The list this page was opened from knows less than the title's own answer.
-    private var item: DiscoveryItem { extras.shownTitle?.item ?? entry.item }
+    private var request: TitleRequest? { title.request }
     private var main: DetailAction { request == nil ? .back : .request }
     /// What stands in the way of asking, else what the card says, unless the button says it already.
     private var eyebrow: String? {
+        let item = title.item
         guard let request else { return DiscoveryMark.text(for: item) }
         return request.notice(appState)
             ?? (request.state == .request ? DiscoveryMark.text(for: item, isRequested: false) : nil)
     }
-    private var story: String? { [item.overview, entry.item.overview].compactMap { $0 }.first { !$0.isEmpty } }
 
     var body: some View {
         let artwork = DiscoveryArtwork(images: dependencies.jellyfinImageService)
-        let groups = TitleCredits.groups(
-            crew: extras.shownTitle?.crew ?? [], cast: extras.shownTitle?.cast ?? [],
-            people: [], isSeries: entry.item.type != .movie
-        ) { _ in nil }
+        let entry = title.entry, groups = title.groups, seasons = title.seasonItems, collection = title.collection
         TitlePage(
             backdropURL: artwork.backdrop(entry), posterURL: artwork.poster(entry),
             rest: focusedAction != nil ? .hero : focusedCastID != nil ? .people : nil,
             onDeep: { isDeep = $0 }, onLight: { light = $0 }
         ) {
-            hero(artwork: artwork, groups: groups)
+            hero(entry, artwork: artwork, groups: groups)
         } rows: {
+            if let model = title.seasons, !seasons.isEmpty {
+                OutsideSeasonsRow(
+                    seasons: seasons, model: model, isReachable: hasOpened && focusedAction == nil,
+                    leaveUp: { focusedAction = main })
+            }
             if !groups.isEmpty {
                 CastCrewRow(groups: groups, light: light, focusedID: $focusedCastID) { credit in
                     person = PersonRoute(member: CastMember(credit), sourceTMDBID: entry.item.tmdbID)
                 } logo: {
-                    logo(artwork, isSmall: true)
+                    logo(entry, artwork, isSmall: true)
                 }
-                .onFocusMoveUp(active: true) { focusedAction = main }
+                .onFocusMoveUp(active: seasons.isEmpty) { focusedAction = main }
             }
-            if let shelf = extras.shownSimilar {
+            if !title.providers.isEmpty { WatchProvidersLine(providers: title.providers) }
+            if let collection {
+                CollectionRow(collection: collection) { self.collection = collection }
+                    .onFocusMoveUp(active: seasons.isEmpty && groups.isEmpty) { focusedAction = main }
+            }
+            if let shelf = title.similar {
                 TitleSimilarRow(shelf: shelf) { similar = $0 }
-                    .onFocusMoveUp(active: groups.isEmpty) { focusedAction = main }
+                    .onFocusMoveUp(active: seasons.isEmpty && groups.isEmpty && collection == nil) { focusedAction = main }
             }
         }
         .ignoresSafeArea()
         .hidesShellTabBar()
-        .loadsTitleExtras(extras, key: entry.item.key, isDeep: isDeep, isInPeople: focusedCastID != nil)
+        .loadsOutsideTitle(title, isDeep: isDeep, isInPeople: focusedCastID != nil)
         .defaultFocus($focusedAction, hasOpened ? nil : main)
         .onChange(of: focusedAction) { _, action in if action != nil { hasOpened = true } }
         .fullScreenCoverCompat(isPresented: $showsStory) {
-            TextOverlay(text: story ?? "", isPresented: $showsStory)
+            TextOverlay(text: title.story ?? "", isPresented: $showsStory)
         }
         .navigationDestination(item: $person) { route in
             PersonDetailView(
@@ -93,26 +96,27 @@ private struct DiscoveryTitleBody: View {
             DiscoveryDestination(entry: entry)
                 .detailCoverPush()
         }
+        .navigationDestination(item: $collection) { collection in
+            CatalogCollectionView(collection: collection, options: title.request?.draft.options)
+                .detailCoverPush()
+        }
     }
 
-    private func hero(artwork: DiscoveryArtwork, groups: [CreditGroup]) -> some View {
-        let prefs = dependencies.appearancePreferences
+    private func hero(_ entry: DiscoveryEntry, artwork: DiscoveryArtwork, groups: [CreditGroup]) -> some View {
+        let item = title.item
         return TitleHero(
-            scores: .resolve(
-                discovery: item, title: extras.shownTitle, item: nil, external: nil, isWaiting: false,
-                showsCommunity: prefs.showCommunityRating, showsCritics: prefs.showCriticRating
-            ),
+            scores: title.scores(dependencies.appearancePreferences),
             posterURL: artwork.poster(entry),
             posterIcon: entry.item.type == .movie ? "film" : "tv",
             facts: TitleFacts.line(for: entry.card, discovery: item),
-            genres: TitleFacts.genres(of: item.genres, discovery: entry.item.genres, isSettled: extras.hasSettled),
+            genres: TitleFacts.genres(of: item.genres, discovery: nil, isSettled: title.isSettled),
             eyebrow: eyebrow,
-            story: story,
+            story: title.story,
             credits: TitleCreditLine.lines(for: groups),
             focus: $focusedAction,
             onStory: { showsStory = true }
         ) {
-            logo(artwork, isSmall: false)
+            logo(entry, artwork, isSmall: false)
         } buttons: {
             if let request {
                 RequestButtons(request: request, watchlist: WatchlistTitle(entry.item), focus: $focusedAction)
@@ -128,7 +132,7 @@ private struct DiscoveryTitleBody: View {
     }
 
     @ViewBuilder
-    private func logo(_ artwork: DiscoveryArtwork, isSmall: Bool) -> some View {
+    private func logo(_ entry: DiscoveryEntry, _ artwork: DiscoveryArtwork, isSmall: Bool) -> some View {
         let budget = isSmall
             ? ContentLogoBudget(maxWidth: 440, nominalHeight: 62) : ContentLogoTier.tv.budget(columnWidth: 0)
         AsyncCachedImage(

@@ -84,7 +84,7 @@ private struct CreditCard: View {
 
     var body: some View {
         let caption = person.caption(in: group.kind)
-        FocusableCard(action: onSelect, exposesButtonSemantics: true) { isFocused in
+        FocusableCard(action: onSelect, exposesButtonSemantics: true, pressesAsButton: true) { isFocused in
             VStack(spacing: 14) {
                 AsyncCachedImage(url: person.photos.first, fallbackURL: person.photos.dropFirst().first) { image in
                     image.resizable().aspectRatio(contentMode: .fill)

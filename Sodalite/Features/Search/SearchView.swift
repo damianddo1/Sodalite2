@@ -89,8 +89,7 @@ struct SearchView: View {
                     PersonDetailView(
                         personID: route.tmdbID,
                         jellyfinPersonID: route.jellyfinPersonID,
-                        personName: route.name,
-                        opensCatalog: true
+                        personName: route.name
                     )
                 case .discovery(let entry):
                     DiscoveryDestination(entry: entry)

@@ -110,6 +110,8 @@ struct RowCardMaker {
         card.mark = DiscoveryMark.text(for: entry.item, asked: dependencies.requestStore)
         card.hasMenu = entry.item.isInLibrary
         card.request = RequestTitle(entry.item)
+        // On the server by Seerr's word, without the id that would open it there.
+        if entry.item.owned, !entry.item.isInLibrary { card.status = .available }
         return card
     }
 

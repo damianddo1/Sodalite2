@@ -7,12 +7,17 @@ struct CatalogDetailView: View {
     @Environment(\.dependencies) private var dependencies
 
     var body: some View {
-        CatalogDetailPage(media: media, request: TitleRequest(
-            RequestTitle(media) ?? RequestTitle(type: media.mediaType, tmdbID: media.id, name: media.displayTitle),
-            dependencies, appState))
+        let title = RequestTitle(media) ?? RequestTitle(type: media.mediaType, tmdbID: media.id, name: media.displayTitle)
+        #if os(macOS)
+        CatalogDetailPage(media: media, request: TitleRequest(title, dependencies, appState))
+        #else
+        DiscoveryTitleView(
+            entry: DiscoveryEntry(DiscoveryItem(media), serverID: appState.cacheIdentity?.serverID ?? ""), request: title)
+        #endif
     }
 }
 
+#if os(macOS)
 private struct CatalogDetailPage: View {
     let media: SeerrMedia
     /// Owned here so it survives the panel being opened and closed again. Only the first one handed over counts.
@@ -39,12 +44,6 @@ private struct CatalogDetailPage: View {
     /// Rotten Tomatoes critics score, best-effort from Seerr's ratings endpoint; nil on older server / no RT data.
     @State private var rtCriticsScore: Int?
     @State private var imdbRating: Double?
-    #if os(tvOS)
-    /// What the discovery service knows of the title, for its scores.
-    @State private var described: DiscoveryTitle?
-    /// Both have answered, so TMDB's own score may stand in for IMDb's and will not have to go again.
-    @State private var hasAllScores = false
-    #endif
     @State private var navigateToMedia: SeerrMedia?
     @State private var selectedCastMember: CastMember?
     /// TMDB collection this movie belongs to; nil for standalone movies and for every series (Sodalite#52).
@@ -58,10 +57,6 @@ private struct CatalogDetailPage: View {
     /// Overview box below the fold holds focus: Withdraw request leaves the focus engine for that
     /// time so an up-move can only land on the request button (Sodalite#53 follow-up).
     @State private var overviewHasFocus = false
-    #if os(tvOS)
-    @FocusState private var focusedAction: DetailAction?
-    @State private var showsStory = false
-    #endif
     private enum DetailFocus: Hashable { case request }
 
     init(media: SeerrMedia, request: TitleRequest) {
@@ -75,18 +70,11 @@ private struct CatalogDetailPage: View {
 
     private var metrics: LayoutMetrics { LayoutMetrics.current(hSizeClass) }
     private var isPhonePortrait: Bool {
-        #if os(iOS)
-        hSizeClass == .compact && vSizeClass != .compact
-        #else
         false
-        #endif
     }
 
     var body: some View {
         Group {
-            #if os(tvOS)
-            titlePage
-            #else
             ZStack {
                 DetailBackdrop(
                     imageURL: SeerrImageURL.backdrop(path: backdropPath),
@@ -97,7 +85,6 @@ private struct CatalogDetailPage: View {
 
                 content
             }
-            #endif
         }
         .ignoresSafeArea(when: !isPhonePortrait)
         .hidesToolbarBackground()
@@ -107,7 +94,7 @@ private struct CatalogDetailPage: View {
                 .detailCoverPush()
         }
         .navigationDestination(item: $selectedCastMember) { member in
-            PersonDetailView(personID: member.personID, personName: member.name, opensCatalog: true)
+            PersonDetailView(personID: member.personID, personName: member.name)
                 .detailCoverPush()
         }
         .navigationDestination(item: $navigateToCollection) { collection in
@@ -115,15 +102,10 @@ private struct CatalogDetailPage: View {
             // trips against a live Radarr, and the request button is the first focused element on that page, so its
             // sheet regularly opened before they landed and silently offered no options at all.
             CatalogCollectionView(
-                collection: collection,
-                serviceDetails: draft.options.details,
-                profileID: draft.options.profileID,
-                rootFolder: draft.options.rootFolder,
-                implicitOptions: draft.options.implicit
+                collection: collection, options: draft.options
             )
                 .detailCoverPush()
         }
-        #if !os(tvOS)
         .menuPresentation(isPresented: $showRequestSheet, panel: .plain) {
             SeerrRequestSheet(
                 draft: draft,
@@ -135,7 +117,6 @@ private struct CatalogDetailPage: View {
                 onCancel: { showRequestSheet = false }
             )
         }
-        #endif
         .onChange(of: isLoading) { _, loading in
             // Focus the action button so nothing below the fold auto-scrolls; defer dodges the focus-commit race (as MovieDetailView).
             if loading == false {
@@ -145,103 +126,6 @@ private struct CatalogDetailPage: View {
         .task { await load() }
     }
 
-    #if os(tvOS)
-    // MARK: - Apple TV page
-
-    /// The layout every other title has, with the way to ask for it where Play stands.
-    private var titlePage: some View {
-        TitlePage(
-            backdropURL: SeerrImageURL.backdrop(path: backdropPath, size: .w1280),
-            posterURL: SeerrImageURL.poster(path: posterPath, size: .w780),
-            rest: focusedAction != nil ? .hero : nil
-        ) {
-            titleHero
-        } rows: {
-            if request.hasLoaded { titleRows }
-        }
-        .defaultFocus($focusedAction, .request)
-        .fullScreenCoverCompat(isPresented: $showsStory) {
-            TextOverlay(text: overview ?? "", isPresented: $showsStory)
-        }
-    }
-
-    private var scores: TitleScores {
-        let prefs = dependencies.appearancePreferences
-        var scores = TitleScores.resolve(
-            discovery: described?.item, title: described, item: nil,
-            external: ExternalRatings(tmdb: nil, imdb: imdbRating, rottenTomatoes: rtCriticsScore), isWaiting: false,
-            showsCommunity: prefs.showCommunityRating, showsCritics: prefs.showCriticRating)
-        if hasAllScores, prefs.showCommunityRating, scores.imdb == nil, let own = metadataRating, own > 0 { scores.star = own }
-        return scores
-    }
-
-    private func loadScores() async {
-        async let ratings: Void = loadRatings()
-        if let key = DiscoveryKey.make(media.mediaType == .movie ? .movie : .series, tmdbID: media.id) {
-            described = await dependencies.discoveryStore.title(key, for: appState.cacheIdentity)
-        }
-        await ratings
-        hasAllScores = true
-    }
-
-    private var titleHero: some View {
-        let cast = castMembers.prefix(4).map(\.name).joined(separator: ", ")
-        let length = metadataRuntime.flatMap { $0 > 0 ? (Int64($0) * 60 * 10_000_000).ticksToDurationDisplay : nil }
-        return TitleHero(
-            scores: scores,
-            posterURL: SeerrImageURL.poster(path: posterPath, size: .w500),
-            posterIcon: media.symbol,
-            facts: [displayYear, metadataCertification, length].compactMap { $0 },
-            genres: TitleFacts.genres(of: genres.map(\.name), discovery: described?.item.genres, isSettled: !isLoading),
-            eyebrow: request.notice(appState),
-            story: overview,
-            credits: cast.isEmpty ? [] : [TitleCreditLine(label: String(localized: "detail.starring"), names: cast)],
-            focus: $focusedAction,
-            onStory: { showsStory = true }
-        ) {
-            Text(verbatim: displayTitle)
-                .modifier(LogoStandInStyle(isSmall: false))
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .shadow(color: .black.opacity(0.55), radius: 14, y: 4)
-        } buttons: {
-            RequestButtons(request: request, watchlist: WatchlistTitle(request.title), focus: $focusedAction)
-        }
-    }
-
-    /// Up out of the first row goes back to the button.
-    @ViewBuilder
-    private var titleRows: some View {
-        let seasons = availableSeasons ?? []
-        let hasSeasons = media.mediaType == .tv && !seasons.isEmpty
-        let collection = movieDetail?.collection
-        if let collection {
-            SeerrCollectionBanner(collection: collection) { navigateToCollection = collection }
-                .padding(.horizontal, metrics.rowInset)
-                .onFocusMoveUp(active: true) { focusedAction = .request }
-                .titlePageSection(.titles("collection"))
-        }
-        if hasSeasons {
-            seasonSelection(seasons: seasons)
-                .padding(.horizontal, metrics.rowInset)
-                .titlePageSection(.titles("seasons"))
-        }
-        if !castMembers.isEmpty {
-            MediaCastRow(members: castMembers) { member in if member.personID != nil { selectedCastMember = member } }
-                .onFocusMoveUp(active: collection == nil && !hasSeasons) { focusedAction = .request }
-                .titlePageSection(.titles("cast"))
-        }
-        if !regionWatchProviders.isEmpty {
-            SeerrWatchProvidersRow(providers: regionWatchProviders)
-        }
-        if !recommendations.isEmpty {
-            SeerrHorizontalMediaRow(
-                title: "detail.moreLikeThis", items: recommendations, onItemSelected: { navigateToMedia = $0 }
-            )
-            .onFocusMoveUp(active: collection == nil && !hasSeasons && castMembers.isEmpty) { focusedAction = .request }
-            .titlePageSection(.titles("more"))
-        }
-    }
-    #endif
 
     @ViewBuilder
     private var content: some View {
@@ -748,11 +632,7 @@ private struct CatalogDetailPage: View {
         defer { isLoading = false }
 
         Task { await loadRecommendations() }
-        #if os(tvOS)
-        Task { await loadScores() }
-        #else
         Task { await loadRatings() }
-        #endif
 
         await request.load()
         errorMessage = request.loadError
@@ -785,3 +665,4 @@ private struct CatalogDetailPage: View {
         if let score = ratings.imdb?.criticsScore { imdbRating = score }
     }
 }
+#endif

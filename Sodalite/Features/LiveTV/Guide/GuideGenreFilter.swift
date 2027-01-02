@@ -52,7 +52,7 @@ extension String {
     /// XMLTV feeds escape their text once too often, so Jellyfin stores "Food &amp; Cooking" verbatim.
     /// Display only: the server matches `Genres` against the stored value, entity and all, so a
     /// query has to keep sending the raw name. Repeats while it changes, for feeds that escaped twice.
-    var epgDisplayText: String {
+    nonisolated var epgDisplayText: String {
         var text = self
         for _ in 0..<3 {
             let decoded = text.decodingXMLEntitiesOnce
@@ -62,11 +62,11 @@ extension String {
         return text
     }
 
-    private static let namedXMLEntities: [Substring: Character] = [
+    nonisolated private static let namedXMLEntities: [Substring: Character] = [
         "amp": "&", "lt": "<", "gt": ">", "quot": "\"", "apos": "'", "nbsp": "\u{00A0}",
     ]
 
-    private var decodingXMLEntitiesOnce: String {
+    nonisolated private var decodingXMLEntitiesOnce: String {
         guard contains("&") else { return self }
         var result = ""
         var rest = self[...]
@@ -92,7 +92,7 @@ extension String {
         return result
     }
 
-    private static func decodeEntity(_ name: Substring) -> Character? {
+    nonisolated private static func decodeEntity(_ name: Substring) -> Character? {
         if let named = namedXMLEntities[name] { return named }
         guard name.first == "#" else { return nil }
         let digits = name.dropFirst()

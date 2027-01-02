@@ -45,6 +45,11 @@ nonisolated struct DiscoveryCredit: Codable, Sendable, Equatable {
 
     enum CodingKeys: String, CodingKey { case id, name, role, job, photo }
 
+    init(id: Int?, name: String, role: String?, photo: String?) {
+        (self.id, self.name, self.role, self.photo) = (id, name, role, photo)
+        job = nil
+    }
+
     /// Fails without a name, which is what makes the list skip the entry.
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)

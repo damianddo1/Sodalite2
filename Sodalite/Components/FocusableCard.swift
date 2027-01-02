@@ -11,6 +11,9 @@ struct FocusableCard<Content: View>: View {
     /// Apple TV only: the card has no `MediaFocusRing`, which otherwise brings the lift's shadow along
     /// as a finished picture, so the shadow has to be drawn live.
     var castsLiveShadow = false
+    /// Apple TV only, for a card without a menu: pressed as a `Button`. On a title page the gesture of
+    /// `stableTap` missed about one press in three (measured 2027-01-01), a button none.
+    var pressesAsButton = false
     @ViewBuilder let content: (_ isFocused: Bool) -> Content
 
     @FocusState private var isFocused: Bool
@@ -31,7 +34,32 @@ struct FocusableCard<Content: View>: View {
         }
     }
 
+    @ViewBuilder
     private var baseCard: some View {
+        #if os(tvOS)
+        if pressesAsButton {
+            Button {
+                // The drift guard of `stableTap`.
+                guard let since = measured.focusedSince,
+                      Date().timeIntervalSince(since) >= StableTapModifier.stableFocusWindow else { return }
+                action()
+            } label: {
+                card
+            }
+            .buttonStyle(BareCardStyle())
+            .focused($isFocused)
+            .onChange(of: isFocused, initial: true) { _, focused in measured.focusedSince = focused ? Date() : nil }
+            .onGeometryChange(for: CGSize.self) { $0.size } action: { measured.size = $0 }
+            .focusResponse(response, isFocused: isHighlighted)
+        } else {
+            tappedCard
+        }
+        #else
+        tappedCard
+        #endif
+    }
+
+    private var tappedCard: some View {
         card
             .focusableSurface()
             .focused($isFocused)
@@ -89,7 +117,15 @@ struct FocusableCard<Content: View>: View {
 /// Read when focus changes, which redraws the card anyway.
 @MainActor private final class MeasuredSize {
     var size: CGSize = .zero
+    var focusedSince: Date?
 }
+
+#if os(tvOS)
+/// Nothing of the system's: the card draws its own focus.
+private struct BareCardStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View { configuration.label }
+}
+#endif
 
 extension EnvironmentValues {
     /// Whether a `MediaFocusRing` also draws the shadow its card lifts over (Apple TV).

@@ -1,9 +1,10 @@
 import SwiftUI
 
-/// A title that is not in the library: its artwork, its facts and what it is about. Nothing here asks
-/// for anything; requesting comes later.
+/// A title that is not in the library: its artwork, its facts and what it is about.
 struct DiscoveryTitleView: View {
     let entry: DiscoveryEntry
+    /// What is asked for here, where the list it came from knew more of it than the entry can say.
+    var request: RequestTitle?
 
     @Environment(\.dependencies) private var dependencies
     @Environment(\.dismiss) private var dismiss
@@ -13,9 +14,9 @@ struct DiscoveryTitleView: View {
 
     var body: some View {
         #if os(tvOS)
-        DiscoveryTitlePage(entry: entry)
+        DiscoveryTitlePage(entry: entry, title: request)
         #elseif os(iOS)
-        if PhoneLayout.isOn { PhoneDiscoveryPage(entry: entry) } else { simplePage }
+        if PhoneLayout.isOn { PhoneDiscoveryPage(entry: entry, title: request) } else { simplePage }
         #else
         simplePage
         #endif

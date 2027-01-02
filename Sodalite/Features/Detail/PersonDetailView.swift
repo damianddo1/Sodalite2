@@ -14,10 +14,8 @@ struct PersonDetailView: View {
     /// when the person has to be resolved by name (Sodalite#143).
     let sourceTMDBID: Int?
     /// Opened from the Catalog, where a title the library lacks opens the page that can ask for it.
-    let opensCatalog: Bool
 
-    init(personID: Int?, jellyfinPersonID: String? = nil, personName: String, sourceTMDBID: Int? = nil, opensCatalog: Bool = false) {
-        self.opensCatalog = opensCatalog
+    init(personID: Int?, jellyfinPersonID: String? = nil, personName: String, sourceTMDBID: Int? = nil) {
         self.personID = personID
         self.jellyfinPersonID = jellyfinPersonID
         self.personName = personName
@@ -288,11 +286,7 @@ struct PersonDetailView: View {
     }
 
     private func open(_ entry: DiscoveryEntry) {
-        if opensCatalog, appState.isSeerrConnected, !entry.item.isInLibrary, let id = entry.item.tmdbID {
-            navigateToSeerrMedia = .stub(tmdbID: id, mediaType: entry.item.type == .movie ? .movie : .tv)
-        } else {
-            navigateToDiscovery = entry
-        }
+        navigateToDiscovery = entry
     }
 
     /// The service first, for as long as somebody would wait without wondering. After that the page
