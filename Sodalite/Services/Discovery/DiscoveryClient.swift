@@ -59,6 +59,15 @@ final class DiscoveryClient {
         return try await get(endpoint, at: base, authorization: authorization)
     }
 
+    /// At most 62 days, the first and the last one included.
+    func calendar(
+        from: CalendarDay, to: CalendarDay, at base: URL, authorization: String
+    ) async throws -> ReleaseCalendar {
+        var endpoint = Endpoint(path: "/v1/calendar")
+        endpoint.queryItems = [URLQueryItem(name: "from", value: from.text), URLQueryItem(name: "to", value: to.text)]
+        return try await get(endpoint, at: base, authorization: authorization)
+    }
+
     func title(_ key: String, at base: URL, authorization: String) async throws -> DiscoveryTitle {
         try await get(Endpoint(path: "/v1/titles/", name: key), at: base, authorization: authorization)
     }

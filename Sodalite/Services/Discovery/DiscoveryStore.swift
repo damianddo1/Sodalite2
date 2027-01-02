@@ -294,6 +294,16 @@ final class DiscoveryStore {
         }
     }
 
+    // MARK: - Calendar
+
+    /// `isAsked` by a person, so an address that was not answering is tried again.
+    func calendar(
+        from: CalendarDay, to: CalendarDay, for identity: CacheIdentity, isAsked: Bool
+    ) async throws -> ReleaseCalendar {
+        if isAsked { resting = nil }
+        return try await withService(identity) { try await client.calendar(from: from, to: to, at: $0, authorization: $1) }
+    }
+
     // MARK: - Watchlist
 
     func watchlist(for identity: CacheIdentity) async throws -> DiscoveryWatchlist {

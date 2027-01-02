@@ -299,6 +299,23 @@ struct DiscoveryStoreTests {
         #expect(store.hasDiscoverTab(serverID: "s1") && !store.hasDiscoverTab(serverID: "s2"))
     }
 
+    @Test("the calendar is asked for by plain days, with the sign-in in the header; without one it is a 404")
+    func calendar() async throws {
+        DiscoveryStub.reset { path, _ in
+            path == "/health" ? (200, #"{"ok":true}"#) : path == "/v1/calendar" ? (200, #"{"next":null,"days":[]}"#) : (404, "{}")
+        }
+        let store = makeStore()
+        let from = try #require(CalendarDay("2027-01-01")), to = try #require(CalendarDay("2027-02-28"))
+        _ = try await store.calendar(from: from, to: to, for: anna, isAsked: false)
+        let seen = try #require(DiscoveryStub.requests.last)
+        #expect(seen.path == "/v1/calendar" && seen.query == "from=2027-01-01&to=2027-02-28")
+        #expect(seen.authorization == "Token=anna")
+        DiscoveryStub.reset { path, _ in path == "/health" ? (200, #"{"ok":true}"#) : (404, "{}") }
+        await #expect(throws: APIError.self) {
+            _ = try await store.calendar(from: from, to: to, for: anna, isAsked: true)
+        }
+    }
+
     @Test("something else at the address never gets the sign-in")
     func stranger() async {
         DiscoveryStub.reset { _, _ in (200, #"{"hello":1}"#) }

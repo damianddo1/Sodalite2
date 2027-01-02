@@ -198,6 +198,7 @@ struct AppRouter: View {
         }
         .onChange(of: appState.cacheIdentity, initial: true) { _, identity in
             dependencies.watchlist.activate(identity)
+            dependencies.releaseCalendar.activate(identity)
         }
         // Keyed on who is connected, not on the flag: a switch between two Seerr profiles keeps the flag true.
         // onChange, not .task(id:), for the same reason as the Trakt hook above.

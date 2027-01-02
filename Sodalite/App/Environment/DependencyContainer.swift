@@ -70,6 +70,7 @@ final class DependencyContainer {
     /// The rows the discovery service on the home server builds, for Home and Discover.
     let discoveryStore: DiscoveryStore
     let watchlist: WatchlistStore
+    let releaseCalendar: ReleaseCalendarStore
     /// What was asked for in this session, so that every card and button says so at once.
     let requestStore = RequestStore()
     /// The active profile's Trakt connection. Lazy because it needs the finished container as its
@@ -304,6 +305,9 @@ final class DependencyContainer {
             #if !os(macOS)
             RequestDesk.say(verbatim: text)
             #endif
+        }
+        self.releaseCalendar = ReleaseCalendarStore(asked: requestStore) { from, to, identity, isAsked in
+            try await discovery.calendar(from: from, to: to, for: identity, isAsked: isAsked)
         }
         discovery.addressChanged = { [weak watchlist] in watchlist?.addressChanged(serverID: $0) }
         // Static=true, so the probe always opens the original file and never a transcode.
