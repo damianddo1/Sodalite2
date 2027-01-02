@@ -72,14 +72,19 @@ struct PhoneDiscoverPage: View {
     @State private var selected: DiscoveryEntry?
     @State private var list: DiscoveryListRef?
     @State private var pick: PhonePickRef?
+    @State private var calendar: PhoneCalendarRef?
+    @State private var requests: MyRequestsRef?
 
     private var store: DiscoveryStore { dependencies.discoveryStore }
 
     var body: some View {
         let page = store.screenPage(.discover, for: appState.cacheIdentity)
         let hasFailed = store.hasFailed(.discover)
+        let hasPicks = page != nil && !hasFailed
+        let days = hasPicks ? CalendarTileLook(
+            dependencies.releaseCalendar, ReleasePictures(dependencies, appState), limit: 5) : nil
         PhoneRowsPage(
-            source: page.map { .service($0) } ?? .library(nil), look: hasFailed, isInFront: isShown,
+            source: page.map { .service($0) } ?? .library(nil), look: DiscoverHeaderLook(picks: !hasFailed, asks: appState.isSeerrConnected, calendar: days), isInFront: isShown,
             status: page != nil ? nil : AnyView(waiting(hasFailed: hasFailed && !store.isLoading(.discover)))
         ) { choice in
             switch choice {
@@ -87,19 +92,45 @@ struct PhoneDiscoverPage: View {
             case .list(let id, let title): list = DiscoveryListRef(id: id, title: title)
             case .genre, .item, .libraryRow, .shelf, .watchlist: break
             }
-        } top: { _, metrics in
-            HStack(spacing: 12) {
-                if page != nil, !hasFailed {
-                    PhoneWayTile(title: "pick.title", symbol: "wand.and.stars", isSmall: metrics.isSmall) { pick = PhonePickRef() }
+        } top: { space, metrics in
+            // Beside each other where there is room for both, and the calendar first where there is not.
+            let isOpen = space.metrics.isOpen && days != nil
+            let page = isOpen ? AnyLayout(HStackLayout(spacing: 14)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
+            let tiles = isOpen ? AnyLayout(VStackLayout(spacing: 12)) : AnyLayout(HStackLayout(spacing: 12))
+            page {
+                if let days {
+                    PhoneCalendarTile(look: days, isSmall: metrics.isSmall) {
+                        dependencies.releaseCalendar.open()
+                        calendar = PhoneCalendarRef()
+                    }
+                }
+                if hasPicks {
+                    tiles {
+                        if days != nil, appState.isSeerrConnected {
+                            PhoneWayTile(
+                                title: "catalog.tab.myRequests", symbol: "tray.and.arrow.down", isSmall: metrics.isSmall, fills: isOpen
+                            ) { requests = MyRequestsRef() }
+                        }
+                        PhoneWayTile(
+                            title: "pick.title", symbol: "wand.and.stars", isSmall: metrics.isSmall,
+                            fills: isOpen && appState.isSeerrConnected
+                        ) { pick = PhonePickRef() }
+                    }
+                    .frame(maxWidth: isOpen ? 220 : nil)
                 }
             }
-            .padding(.top, metrics.content)
+            .fixedSize(horizontal: false, vertical: true)
+            // Held open and upright, the profile picture reaches down to here.
+            .padding(.top, metrics.content + (isOpen && space.metrics.shape == .openTall ? 18 : 0))
         }
         .equatable()
         .detailCover(item: $selected) { DiscoveryDestination(entry: $0) }
         .detailCover(item: $list) { DiscoveryGridView(list: $0) }
         .detailCover(item: $pick) { _ in PhonePickPage() }
-        .modifier(DiscoveryPageUpkeep(kind: .discover, isCovered: selected != nil || list != nil || pick != nil))
+        .detailCover(item: $calendar) { _ in PhoneCalendarPage() }
+        .detailCover(item: $requests) { _ in MyRequestsPage() }
+        .modifier(DiscoveryPageUpkeep(kind: .discover, isCovered: selected != nil || list != nil || pick != nil || calendar != nil || requests != nil))
+        .modifier(CalendarTileUpkeep(isCovered: calendar != nil || pick != nil || requests != nil))
     }
 
     @ViewBuilder

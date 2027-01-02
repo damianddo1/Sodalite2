@@ -164,6 +164,9 @@ struct GlowListTests {
         "Features/Detail/CastCrewRow.swift": .artwork,
         "Features/Detail/EpisodeRowComponents.swift": .artwork,
         "Features/Home/UpcomingRow.swift": .artwork,
+        "Features/Discovery/CalendarTile.swift": .artwork,
+        "Features/Discovery/OutsideTitleRows.swift": .artwork,
+        "Features/Discovery/ReleaseCalendarView.swift": .artwork,
         "Components/ShowAllCard.swift": .neutral,
         "Features/Discovery/HelpMePickView.swift": .neutral,
         "Features/Discovery/PageEntryTile.swift": .neutral,
@@ -180,8 +183,8 @@ struct GlowListTests {
     /// Pages with a layer for the light. The native rows bring their own.
     nonisolated static let pages = [
         "Features/Detail/TitlePage.swift", "Features/Discovery/DiscoveryGridView.swift",
-        "Features/Discovery/HelpMePickView.swift", "Features/Library/FilteredGridView.swift",
-        "Features/Rows/CardRowsPage.swift",
+        "Features/Discovery/HelpMePickView.swift", "Features/Discovery/ReleaseCalendarView.swift",
+        "Features/Library/FilteredGridView.swift", "Features/Rows/CardRowsPage.swift",
     ]
 
     @Test("every card with a focus ring is on the list")

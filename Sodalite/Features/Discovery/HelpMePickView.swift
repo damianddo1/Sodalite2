@@ -332,10 +332,11 @@ struct HelpMePickView: View {
 
 /// The way into it, on Discover, Movies and Shows.
 struct HelpMePickTile: View {
+    var height: CGFloat = 108
     let action: () -> Void
 
     var body: some View {
-        PageEntryTile(title: "pick.title", detail: Text("pick.detail"), systemImage: "sparkles", action: action)
+        PageEntryTile(title: "pick.title", detail: Text("pick.detail"), systemImage: "sparkles", height: height, action: action)
     }
 }
 #endif

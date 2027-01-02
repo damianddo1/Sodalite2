@@ -6,6 +6,7 @@ struct PageEntryTile: View {
     let title: LocalizedStringKey
     let detail: Text?
     let systemImage: String
+    var height: CGFloat = 108
     let action: () -> Void
 
     var body: some View {
@@ -25,7 +26,7 @@ struct PageEntryTile: View {
             }
             .foregroundStyle(.white)
             .padding(.horizontal, 26)
-            .frame(width: 430, height: 108)
+            .frame(width: 430, height: height)
             .background {
                 RoundedRectangle(cornerRadius: 24).fill(.white.opacity(isFocused ? 0.16 : 0))
             }

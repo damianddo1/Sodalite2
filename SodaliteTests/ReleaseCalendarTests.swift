@@ -210,7 +210,7 @@ struct ReleaseCalendarStoreTests {
         await store.prepare()
         #expect(store.isOffered)
         #expect(service.asked.last == "2027-01-01 2027-02-28")
-        #expect(store.tileItems.map(\.key) == ["c", "a", "b"])
+        #expect(store.coming(2).map(\.day.day) == [15, 17] && store.coming(9).count == 3)
         #expect(store.tileLine(Locale(identifier: "en_US")) == "Harbor on Sunday")
         let asked = service.asked.count
         await store.prepare()

@@ -552,6 +552,11 @@
 		2DA481BB0CA8E39298C3743E /* ParentalControlsSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7279B6C934F14AEABE549641 /* ParentalControlsSettingsView.swift */; };
 		2DA60A67217E7F2E5E9C1633 /* JellyfinAuthResponse.swift in Sources */ = {isa = PBXBuildFile; fileRef = 604F845AC7E6891F45117119 /* JellyfinAuthResponse.swift */; };
 		2DA968629EC3B5F9D049EEBD /* DiscoverView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 104A5E78327D322F416DC6AB /* DiscoverView.swift */; };
+		1246EFEBFD9C647072F1698E /* PhoneCalendarPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 96246840119B57BEA7774BBF /* PhoneCalendarPage.swift */; };
+		659C3E447CD03748AD1099F7 /* PhoneCalendarMetrics.swift in Sources */ = {isa = PBXBuildFile; fileRef = 86C1829EDEFBEBAFA60379D9 /* PhoneCalendarMetrics.swift */; };
+		CC50B7B7D100D02EF551F9B6 /* ReleaseCalendarView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 90A36A109222CEB4FD268768 /* ReleaseCalendarView.swift */; };
+		10F1A1BA8711AE32B0769C77 /* CalendarTile.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6F6E0277FE468C4BEBB2186D /* CalendarTile.swift */; };
+		9110F131827D39E050891FB8 /* CalendarParts.swift in Sources */ = {isa = PBXBuildFile; fileRef = C8E0600BB4452C2BE5C07BBD /* CalendarParts.swift */; };
 		2DAFB63002F4334F7D8B6DFA /* ArtworkModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01D996D796944F6A02BF47CA /* ArtworkModel.swift */; };
 		2DCB06F2CE5AE3E5911FC7C3 /* PlayerReachabilityFaceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D30C08C3C3A7FCD33C4C46A7 /* PlayerReachabilityFaceTests.swift */; };
 		2DE6F0506D368A3967CFDB73 /* CloudSyncService.swift in Sources */ = {isa = PBXBuildFile; fileRef = BE6CBE5D06910923DEFED66F /* CloudSyncService.swift */; };
@@ -1623,6 +1628,11 @@
 		88B2A49F6876F89F2EBE6803 /* TrackPickSelection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4EAD44DF801A9025AF77117C /* TrackPickSelection.swift */; };
 		88B98E450A198AE8825E7D8F /* AppearanceThemeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 78AB704604ABDC7957C436C7 /* AppearanceThemeTests.swift */; };
 		88C448726F370198B45FF947 /* DiscoverView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 104A5E78327D322F416DC6AB /* DiscoverView.swift */; };
+		2040520B6BF020361D0AE71B /* PhoneCalendarPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 96246840119B57BEA7774BBF /* PhoneCalendarPage.swift */; };
+		0A7BCC9E9C0986C118627191 /* PhoneCalendarMetrics.swift in Sources */ = {isa = PBXBuildFile; fileRef = 86C1829EDEFBEBAFA60379D9 /* PhoneCalendarMetrics.swift */; };
+		32AF65FE6595E7C8B2B8FA85 /* ReleaseCalendarView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 90A36A109222CEB4FD268768 /* ReleaseCalendarView.swift */; };
+		EB3E3E9AC9BF1FDE4B1BBF6E /* CalendarTile.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6F6E0277FE468C4BEBB2186D /* CalendarTile.swift */; };
+		DB7EE8A7EEE692BB423FB609 /* CalendarParts.swift in Sources */ = {isa = PBXBuildFile; fileRef = C8E0600BB4452C2BE5C07BBD /* CalendarParts.swift */; };
 		88CC1003388EFD0807C8A8B8 /* DiscoveryTitlePage.swift in Sources */ = {isa = PBXBuildFile; fileRef = F56E05110DACFFEC652636C6 /* DiscoveryTitlePage.swift */; };
 		69756D2DDBE2218CA91DC7E9 /* OutsideTitleRows.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F0FD784263F3EA01513B21D /* OutsideTitleRows.swift */; };
 		7B392502FB8F8EBE6A2A7024 /* OutsideTitle.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D4EC168501AAD7F392CAB9F /* OutsideTitle.swift */; };
@@ -2465,6 +2475,11 @@
 		CFAE64CD92C74114C9C65085 /* MusicScrubberInput.swift in Sources */ = {isa = PBXBuildFile; fileRef = 27C0989097FA38E35DE5B355 /* MusicScrubberInput.swift */; };
 		CFBAC0A02EBED9874292A561 /* TransportAutoHide.swift in Sources */ = {isa = PBXBuildFile; fileRef = FF54EE82177AA65AB06D845C /* TransportAutoHide.swift */; };
 		CFE974EE19B65B1A1C30B84E /* DiscoverView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 104A5E78327D322F416DC6AB /* DiscoverView.swift */; };
+		8A9C8AB23DD9DEB960634CE6 /* PhoneCalendarPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 96246840119B57BEA7774BBF /* PhoneCalendarPage.swift */; };
+		A459502CD83C9514D7ECD063 /* PhoneCalendarMetrics.swift in Sources */ = {isa = PBXBuildFile; fileRef = 86C1829EDEFBEBAFA60379D9 /* PhoneCalendarMetrics.swift */; };
+		74CE9EF16F85D8CF687CB3DF /* ReleaseCalendarView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 90A36A109222CEB4FD268768 /* ReleaseCalendarView.swift */; };
+		CF75EBE5795EF42E4BC60AC3 /* CalendarTile.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6F6E0277FE468C4BEBB2186D /* CalendarTile.swift */; };
+		1F0AD100355E4F4FE3576B99 /* CalendarParts.swift in Sources */ = {isa = PBXBuildFile; fileRef = C8E0600BB4452C2BE5C07BBD /* CalendarParts.swift */; };
 		CFECBC913388A0BBB6142DE1 /* SearchViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = B82D8F1E51EB10C19C9627EA /* SearchViewModel.swift */; };
 		D00378CA828CB9696E901494 /* GlassCloseButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = A8495C754B2E88CFF244BE0F /* GlassCloseButton.swift */; };
 		D0061275A129B427D7F91CDE /* LocalSubnet.swift in Sources */ = {isa = PBXBuildFile; fileRef = F14DE710C5A2E893C0DA6167 /* LocalSubnet.swift */; };
@@ -3173,6 +3188,11 @@
 		10130D05E81343FC9CEE985C /* AddSecondURLSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AddSecondURLSheet.swift; sourceTree = "<group>"; };
 		1021036298773AF91C95F8C2 /* GlassActionButton.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GlassActionButton.swift; sourceTree = "<group>"; };
 		104A5E78327D322F416DC6AB /* DiscoverView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiscoverView.swift; sourceTree = "<group>"; };
+		96246840119B57BEA7774BBF /* PhoneCalendarPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneCalendarPage.swift; sourceTree = "<group>"; };
+		86C1829EDEFBEBAFA60379D9 /* PhoneCalendarMetrics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneCalendarMetrics.swift; sourceTree = "<group>"; };
+		90A36A109222CEB4FD268768 /* ReleaseCalendarView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReleaseCalendarView.swift; sourceTree = "<group>"; };
+		6F6E0277FE468C4BEBB2186D /* CalendarTile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CalendarTile.swift; sourceTree = "<group>"; };
+		C8E0600BB4452C2BE5C07BBD /* CalendarParts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CalendarParts.swift; sourceTree = "<group>"; };
 		105916A43830F66C8297D56D /* SeerrSearchResults.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SeerrSearchResults.swift; sourceTree = "<group>"; };
 		1080201B0AE5CD8DE258323B /* CloudSyncAccountTransition.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CloudSyncAccountTransition.swift; sourceTree = "<group>"; };
 		10C2DA953D5B368AB55E81CA /* WatchlistPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchlistPage.swift; sourceTree = "<group>"; };
@@ -6169,6 +6189,11 @@
 			children = (
 				B15EB9AE405CEE5E29E0E12B /* Phone */,
 				104A5E78327D322F416DC6AB /* DiscoverView.swift */,
+				96246840119B57BEA7774BBF /* PhoneCalendarPage.swift */,
+				86C1829EDEFBEBAFA60379D9 /* PhoneCalendarMetrics.swift */,
+				90A36A109222CEB4FD268768 /* ReleaseCalendarView.swift */,
+				6F6E0277FE468C4BEBB2186D /* CalendarTile.swift */,
+				C8E0600BB4452C2BE5C07BBD /* CalendarParts.swift */,
 				6D31F3A19B1C2A97373BF0FB /* DiscoveryAddressView.swift */,
 				685615BBA6BCC87317BDEA60 /* DiscoveryCards.swift */,
 				0E7D5D2B971874AA6A6DF8B4 /* DiscoveryGridView.swift */,
@@ -6880,6 +6905,11 @@
 				A292EECE9C98817BE68B9D73 /* DiagnosticLogView.swift in Sources */,
 				947A48CBD80B5661F4AF3226 /* DirectPlayProfile.swift in Sources */,
 				88C448726F370198B45FF947 /* DiscoverView.swift in Sources */,
+				2040520B6BF020361D0AE71B /* PhoneCalendarPage.swift in Sources */,
+				0A7BCC9E9C0986C118627191 /* PhoneCalendarMetrics.swift in Sources */,
+				32AF65FE6595E7C8B2B8FA85 /* ReleaseCalendarView.swift in Sources */,
+				EB3E3E9AC9BF1FDE4B1BBF6E /* CalendarTile.swift in Sources */,
+				DB7EE8A7EEE692BB423FB609 /* CalendarParts.swift in Sources */,
 				AE5E3E1E021A1EA817D82A7C /* DiscoveryAddress.swift in Sources */,
 				A1FBB7AFF5A31364A422097B /* DiscoveryAddressView.swift in Sources */,
 				17EBA5C0DE2245C645DFB84E /* DiscoveryCandidates.swift in Sources */,
@@ -7686,6 +7716,11 @@
 				1132A0EEB25F705FC6DF36B7 /* DiagnosticLogView.swift in Sources */,
 				27C4BFBA7335228B0E0A3D0F /* DirectPlayProfile.swift in Sources */,
 				2DA968629EC3B5F9D049EEBD /* DiscoverView.swift in Sources */,
+				1246EFEBFD9C647072F1698E /* PhoneCalendarPage.swift in Sources */,
+				659C3E447CD03748AD1099F7 /* PhoneCalendarMetrics.swift in Sources */,
+				CC50B7B7D100D02EF551F9B6 /* ReleaseCalendarView.swift in Sources */,
+				10F1A1BA8711AE32B0769C77 /* CalendarTile.swift in Sources */,
+				9110F131827D39E050891FB8 /* CalendarParts.swift in Sources */,
 				D16E36055E54F85BE533CFC2 /* DiscoveryAddress.swift in Sources */,
 				5239411A88EDDA4A91A72661 /* DiscoveryAddressView.swift in Sources */,
 				AED884957162BCA6FFC52D8F /* DiscoveryCandidates.swift in Sources */,
@@ -9075,6 +9110,11 @@
 				22056DCC1DEEAD590A13DF92 /* DiagnosticLogView.swift in Sources */,
 				856E79C17D502C62DEA9BEB8 /* DirectPlayProfile.swift in Sources */,
 				CFE974EE19B65B1A1C30B84E /* DiscoverView.swift in Sources */,
+				8A9C8AB23DD9DEB960634CE6 /* PhoneCalendarPage.swift in Sources */,
+				A459502CD83C9514D7ECD063 /* PhoneCalendarMetrics.swift in Sources */,
+				74CE9EF16F85D8CF687CB3DF /* ReleaseCalendarView.swift in Sources */,
+				CF75EBE5795EF42E4BC60AC3 /* CalendarTile.swift in Sources */,
+				1F0AD100355E4F4FE3576B99 /* CalendarParts.swift in Sources */,
 				C564A6F114B9FEC6AF719703 /* DiscoveryAddress.swift in Sources */,
 				A860CD03B6F9A7A344F76DE5 /* DiscoveryAddressView.swift in Sources */,
 				1FBD78D6AA967ED2D3CBF0B6 /* DiscoveryCandidates.swift in Sources */,

@@ -12231,6 +12231,17 @@
         }
       }
     },
+    "calendar.about" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Every new movie, episode and premiere, day by day"
+          }
+        }
+      }
+    },
     "calendar.digital" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -12272,6 +12283,17 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "calendar.isToday" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Today"
           }
         }
       }
@@ -12327,6 +12349,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Next up: %1$@, %2$@"
+          }
+        }
+      }
+    },
+    "calendar.noReleases" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No Releases"
           }
         }
       }
@@ -181112,6 +181145,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Waiting for Approval"
+          }
+        }
+      }
+    },
+    "requests.tile.detail" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "See What’s on the Way"
           }
         }
       }

@@ -129,14 +129,10 @@ final class ReleaseCalendarStore {
         return next
     }
 
-    /// Up to three titles for the tile, the one it names first.
-    var tileItems: [DiscoveryItem] {
-        var items: [DiscoveryItem] = []
-        if let next, let named = days[next.date]?.first(where: { $0.item.title == next.title }) { items.append(named.item) }
-        for day in days.keys.filter({ $0 >= today }).sorted() {
-            items += (days[day] ?? []).map(\.item)
-        }
-        return Array(items.uniqued(by: \.key).prefix(3))
+    /// The next days with something on them, for the card on Discover. No filter touches them.
+    func coming(_ limit: Int) -> [(day: CalendarDay, releases: [Release])] {
+        days.filter { $0.key >= today && !$0.value.isEmpty }.sorted { $0.key < $1.key }.prefix(limit)
+            .map { ($0.key, $0.value) }
     }
 
     /// "Harry Potter on Sunday"

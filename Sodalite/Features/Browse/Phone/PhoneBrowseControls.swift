@@ -58,6 +58,8 @@ struct PhoneWayTile: View {
     let title: LocalizedStringKey
     let symbol: String
     let isSmall: Bool
+    /// As high as what stands beside it.
+    var fills = false
     let action: () -> Void
 
     var body: some View {
@@ -70,7 +72,7 @@ struct PhoneWayTile: View {
             .foregroundStyle(.white)
             .padding(.horizontal, 15)
             .padding(.vertical, 6)
-            .frame(maxWidth: isSmall ? 240 : 300, minHeight: isSmall ? 46 : 58)
+            .frame(maxWidth: isSmall ? 240 : 300, minHeight: isSmall ? 46 : 58, maxHeight: fills ? .infinity : nil)
             .appGlass(in: RoundedRectangle(cornerRadius: isSmall ? 16 : 19), shade: 0.12, isDrawn: true)
         }
         .buttonStyle(PhonePressStyle())

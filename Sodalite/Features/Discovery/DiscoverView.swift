@@ -7,6 +7,8 @@ struct DiscoverView: View {
     @State private var selected: DiscoveryEntry?
     @State private var list: DiscoveryListRef?
     @State private var isPicking = false
+    @State private var isCalendarOpen = false
+    @State private var requests: MyRequestsRef?
     @Environment(\.horizontalSizeClass) private var hSizeClass
     @Environment(\.shellPaysLeadingInset) private var shellPaysLeading
 
@@ -26,15 +28,22 @@ struct DiscoverView: View {
             }
             .detailCover(item: $selected) { DiscoveryDestination(entry: $0) }
             .detailCover(item: $list) { DiscoveryGridView(list: $0) }
+            .detailCover(item: $requests) { _ in MyRequestsPage() }
         }
-        .modifier(DiscoveryPageUpkeep(kind: .discover, isCovered: selected != nil || list != nil || isPicking))
+        .modifier(DiscoveryPageUpkeep(kind: .discover, isCovered: selected != nil || list != nil || isPicking || isCalendarOpen || requests != nil))
+        .modifier(CalendarTileUpkeep(isCovered: isCalendarOpen || isPicking || requests != nil))
     }
 
     @ViewBuilder
     private func content(_ page: DiscoveryScreenPage) -> some View {
         #if os(tvOS)
         let picks = !store.hasFailed(.discover)
-        CardRowsPage(source: .service(page), look: picks, header: header(picks: picks), status: nil) { choice in
+        let calendar = picks ? CalendarTileLook(
+            dependencies.releaseCalendar, ReleasePictures(dependencies, appState), limit: 4) : nil
+        CardRowsPage(
+            source: .service(page), look: DiscoverHeaderLook(picks: picks, asks: appState.isSeerrConnected, calendar: calendar),
+            header: header(picks: picks, calendar: calendar), status: nil
+        ) { choice in
             switch choice {
             case .entry(let entry): selected = entry
             case .list(let id, let title): list = DiscoveryListRef(id: id, title: title)
@@ -43,6 +52,7 @@ struct DiscoverView: View {
         }
         .equatable()
         .fullScreenCover(isPresented: $isPicking) { HelpMePickView() }
+        .fullScreenCover(isPresented: $isCalendarOpen) { ReleaseCalendarView() }
         #else
         ScrollView(.vertical, showsIndicators: false) {
             LazyVStack(alignment: .leading, spacing: 40) {
@@ -59,16 +69,136 @@ struct DiscoverView: View {
 
     #if os(tvOS)
     @ViewBuilder
-    private func header(picks: Bool) -> some View {
+    private func header(picks: Bool, calendar: CalendarTileLook?) -> some View {
         if picks {
-            HelpMePickTile { isPicking = true }
-                .padding(.leading, LayoutMetrics.current(hSizeClass).rowLeading(shellPaysLeading: shellPaysLeading))
-                .padding(.vertical, 14)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .focusSection()
+            DiscoverWays(calendar: calendar, asks: appState.isSeerrConnected) { way in
+                switch way {
+                case .calendar:
+                    dependencies.releaseCalendar.open()
+                    isCalendarOpen = true
+                case .requests: requests = MyRequestsRef()
+                case .pick: isPicking = true
+                }
+            }
+            .padding(.leading, LayoutMetrics.current(hSizeClass).rowLeading(shellPaysLeading: shellPaysLeading))
+            .padding(.vertical, 14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .focusSection()
         }
     }
     #endif
+}
+
+/// What the top of Discover draws, so it is drawn again only when that changes.
+struct DiscoverHeaderLook: Hashable {
+    let picks: Bool
+    /// Whether there is a Seerr to ask, and so requests to look at.
+    let asks: Bool
+    let calendar: CalendarTileLook?
+
+    func hash(into hasher: inout Hasher) {
+        hasher.combine(picks)
+        hasher.combine(asks)
+        hasher.combine(calendar?.line)
+        hasher.combine(calendar?.days.map(\.day))
+    }
+}
+
+#if os(tvOS)
+/// The ways in at the top of Discover: the calendar, and beside it two tiles that are together as high.
+private struct DiscoverWays: View {
+    enum Way: Hashable { case calendar, requests, pick }
+
+    let calendar: CalendarTileLook?
+    let asks: Bool
+    let go: (Way) -> Void
+    @FocusState private var focus: Way?
+
+    var body: some View {
+        let isPair = calendar != nil && asks
+        let height = isPair ? (CalendarTile.height - 20) / 2 : 108
+        HStack(alignment: .bottom, spacing: 30) {
+            if let calendar {
+                CalendarTile(look: calendar) { go(.calendar) }.focused($focus, equals: .calendar)
+            }
+            VStack(spacing: 20) {
+                if isPair {
+                    PageEntryTile(
+                        title: "catalog.tab.myRequests", detail: Text("requests.tile.detail"), systemImage: "tray.and.arrow.down",
+                        height: height) { go(.requests) }
+                        .focused($focus, equals: .requests)
+                }
+                HelpMePickTile(height: height) { go(.pick) }.focused($focus, equals: .pick)
+            }
+        }
+        // Coming down from the bar, whichever tile stands under it.
+        .defaultFocus($focus, calendar == nil ? .pick : .calendar, priority: .userInitiated)
+    }
+}
+#endif
+
+struct MyRequestsRef: Identifiable, Hashable { let id = 0 }
+
+/// What this person asked for, as the Catalog lists it, on a page of its own.
+struct MyRequestsPage: View {
+    @Environment(\.appState) private var appState
+    @Environment(\.dependencies) private var dependencies
+    @Environment(\.horizontalSizeClass) private var hSizeClass
+    @State private var model: CatalogViewModel?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            #if os(tvOS)
+            Text("catalog.tab.myRequests")
+                .rowTitleStyle()
+                .padding(.horizontal, LayoutMetrics.current(hSizeClass).gridInset)
+                .padding(.top, 40)
+            #endif
+            if let model {
+                CatalogMyRequestsView(viewModel: model)
+            } else {
+                NexusLoader(.page).frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+        #if os(iOS)
+        .navigationTitle(Text("catalog.tab.myRequests"))
+        .navigationBarTitleDisplayMode(.inline)
+        #endif
+        .hidesShellTabBar()
+        .task { await load() }
+        .onReceive(NotificationCenter.default.publisher(for: .seerrRequestsDidChange)) { _ in Task { await load() } }
+    }
+
+    private func load() async {
+        guard let person = appState.activeSeerrUser?.id else { return }
+        let model = model ?? CatalogViewModel(
+            discoverService: dependencies.seerrDiscoverService, requestService: dependencies.seerrRequestService,
+            mediaService: dependencies.seerrMediaService, cacheIdentity: appState.cacheIdentity)
+        model.requestStore = dependencies.requestStore
+        self.model = model
+        await model.loadMyRequests(userID: person)
+    }
+}
+
+/// Learns whether there is a calendar whenever Discover comes up, and every now and then after that.
+struct CalendarTileUpkeep: ViewModifier {
+    let isCovered: Bool
+    @Environment(\.appState) private var appState
+    @Environment(\.dependencies) private var dependencies
+    @Environment(\.scenePhase) private var scenePhase
+    @ShellPageIsShown private var pageIsShown
+
+    private struct Moment: Equatable { let identity: CacheIdentity?, isUp: Bool, revision: Int }
+
+    func body(content: Content) -> some View {
+        content.task(id: Moment(
+            identity: appState.cacheIdentity, isUp: pageIsShown && !isCovered && scenePhase == .active,
+            revision: dependencies.discoveryStore.libraryRevision)
+        ) {
+            guard pageIsShown, !isCovered, scenePhase == .active else { return }
+            await dependencies.releaseCalendar.prepare()
+        }
+    }
 }
 
 /// Where a discovery title leads: the app's details page when the library has it.
