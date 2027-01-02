@@ -126,6 +126,8 @@ struct ServerDiscoveryView: View {
                 case .empty:
                     TVOnboardingFootnote(text: Text("auth.discovery.empty.title"))
                 }
+                if vm.isConnecting { NexusLoader(.inline) }
+                if let error = vm.errorMessage { TVOnboardingFootnote(text: Text(verbatim: error), isError: true) }
             }
 
             TVOnboardingPrimaryButton(title: "auth.discovery.manual") {
