@@ -7,14 +7,18 @@ extension EnvironmentValues {
     @Entry var signsOut: (() -> Void)?
     /// Left and right of a settings page on the iPhone; nil anywhere else.
     @Entry var phoneSettingsMargin: CGFloat?
+    /// On every page of a stack, and so in the sheets they open.
+    @Entry var isInsideStack = false
 }
 
 /// Settings opens as a page of whichever tab the profile's picture was tapped in.
 struct PhoneSettingsOpening: ViewModifier {
+    /// False for the stack of a sheet: opened from Settings, it would open Settings again on top of itself.
+    let isTabRoot: Bool
     @Environment(\.phoneTab) private var tab
 
     func body(content: Content) -> some View {
-        if let tab {
+        if isTabRoot, let tab {
             content.navigationDestination(isPresented: Binding(
                 get: { tab.showsSettings }, set: { tab.showsSettings = $0 }
             )) { SettingsView() }

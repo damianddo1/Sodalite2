@@ -463,6 +463,14 @@ struct PhoneVoiceOverTests {
         #expect(text[initials.upperBound...].prefix(300).contains(".accessibilityHidden(true)"))
     }
 
+    @Test("A sheet opened from Settings does not open Settings again")
+    func settingsOpensOnce() throws {
+        let stack = try source("Extensions/View+PlatformCompat.swift")
+        #expect(stack.contains("PhoneSettingsOpening(isTabRoot: !isInsideStack)"))
+        #expect(stack.contains(".environment(\\.isInsideStack, true)"))
+        #expect(try source("Features/Settings/Phone/PhoneSettingsPage.swift").contains("if isTabRoot, let tab {"))
+    }
+
     @Test("No language shows a text's internal key")
     func everyLanguageHasEveryText() throws {
         let catalog = try #require(try JSONSerialization.jsonObject(

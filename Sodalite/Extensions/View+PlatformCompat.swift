@@ -9,16 +9,22 @@ enum VerbatimTextEntryKind {
 struct ThemeNavigationStack<Content: View>: View {
     @ViewBuilder let content: () -> Content
     @Environment(\.shellBarInset) private var shellBarInset
+    #if os(iOS)
+    @Environment(\.isInsideStack) private var isInsideStack
+    #endif
 
     var body: some View {
         NavigationStack {
             // Inside, on the root only: the tvOS top bar's room (see `reservesShellBar`).
             content().shellBarInset(shellBarInset).themedNavigationDestination()
                 #if os(iOS)
-                .modifier(PhoneSettingsOpening())
+                .modifier(PhoneSettingsOpening(isTabRoot: !isInsideStack))
                 #endif
         }
         .environment(\.shellBarInset, 0)
+        #if os(iOS)
+        .environment(\.isInsideStack, true)
+        #endif
     }
 }
 
