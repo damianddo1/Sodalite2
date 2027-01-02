@@ -73,7 +73,15 @@ extension DependencyContainer {
                 return .unreachable(APIError.serverUnreachable)
             }
             guard isActiveProfile(profile) else { return superseded }
-            if let recovered = await reauthenticateWithStoredPassword(server: server, userID: userID) {
+            let recovered: JellyfinUser?
+            do {
+                recovered = try await reauthenticateWithStoredPassword(server: server, userID: userID)
+            } catch {
+                guard isActiveProfile(profile) else { return superseded }
+                sessionNote("token on \(server.name) was refused, and the stored password could not be tried; keeping the profile.")
+                return .unreachable(error)
+            }
+            if let recovered {
                 sessionNote("token for \(recovered.name) on \(server.name) was refused, the stored password minted a fresh one.")
                 return .valid(recovered)
             }
@@ -91,17 +99,24 @@ extension DependencyContainer {
     }
 
     /// Mints a new token from the password stored for this exact profile. nil when there is none,
-    /// when the server refuses it, or when it authenticates as somebody else.
+    /// when the server refuses it, or when it authenticates as somebody else. Throws when the server never
+    /// answered: that is no refusal, and nothing may be deleted for it.
     private func reauthenticateWithStoredPassword(
         server: JellyfinServer,
         userID: String
-    ) async -> JellyfinUser? {
+    ) async throws -> JellyfinUser? {
         guard let password = try? keychainService.loadString(
                   for: KeychainKeys.jellyfinPassword(serverID: server.id, userID: userID)
               ),
-              let name = listRememberedUsers(serverID: server.id).first(where: { $0.id == userID })?.name,
-              let auth = try? await jellyfinAuthService.login(username: name, password: password),
-              auth.user.id == userID,
+              let name = listRememberedUsers(serverID: server.id).first(where: { $0.id == userID })?.name
+        else { return nil }
+        let auth: JellyfinAuthResponse
+        do {
+            auth = try await jellyfinAuthService.login(username: name, password: password)
+        } catch let error as APIError where error.isUnauthorized {
+            return nil
+        }
+        guard auth.user.id == userID,
               isActiveProfile(ProfileRef(serverID: server.id, userID: userID))
         else { return nil }
         try? saveSession(server: server, user: auth.user, token: auth.accessToken, password: password)

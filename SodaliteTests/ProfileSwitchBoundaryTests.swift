@@ -99,6 +99,50 @@ struct ProfileSwitchBoundaryTests {
         #expect(appState.rejectedProfileName == nil)
     }
 
+    // MARK: The stored password cannot be tried
+
+    /// The token is refused and the connection drops before the stored password is answered. That says nothing
+    /// about the profile, and it used to be deleted, on every device.
+    @Test(arguments: [
+        APIError.networkError(URLError(.networkConnectionLost)), .serverUnreachable, .timeout,
+        .httpError(statusCode: 503, data: nil), .invalidResponse,
+    ])
+    func aReloginThatNeverArrivedKeepsTheProfile(failure: APIError) async throws {
+        let http = HookedHTTPClient()
+        http.failures["/Users/AuthenticateByName"] = failure
+        let container = try session(http: http, passwordForA: "hunter2")
+        let appState = AppState()
+        container.appState = appState
+
+        #expect(isUnreachable(await container.checkActiveSession()))
+
+        #expect(activeUserSlot(container) == "user-a")
+        #expect(container.jellyfinClient.accessToken == "token-a")
+        #expect(container.listRememberedUsers(serverID: server.id).map(\.id).sorted() == ["user-a", "user-b"])
+        #expect(container.listForgottenUsers(serverID: server.id).isEmpty)
+        #expect(appState.rejectedProfileName == nil)
+
+        // The server is back: the password that was kept signs the profile in again.
+        http.failures = [:]
+        http.responses["/Users/AuthenticateByName"] = Data(#"""
+        {"User":{"Id":"user-a","Name":"Parent","ServerId":"srv-bnd"},
+         "AccessToken":"fresh-a","ServerId":"srv-bnd"}
+        """#.utf8)
+        if case .valid = await container.checkActiveSession() {} else { Issue.record("expected valid") }
+        #expect(container.jellyfinClient.accessToken == "fresh-a")
+    }
+
+    /// The server's own no to the password still ends the profile.
+    @Test(arguments: [APIError.unauthorized(message: nil), .httpError(statusCode: 403, data: nil)])
+    func aRefusedPasswordStillEndsTheProfile(failure: APIError) async throws {
+        let http = HookedHTTPClient()
+        http.failures["/Users/AuthenticateByName"] = failure
+        let container = try session(http: http, passwordForA: "old")
+
+        if case .rejected = await container.checkActiveSession() {} else { Issue.record("expected rejected") }
+        #expect(container.listRememberedUsers(serverID: server.id).map(\.id) == ["user-b"])
+    }
+
     // MARK: SESSION-3
 
     private func seerrSession(auth: HookedSeerrAuth) throws -> (DependencyContainer, AppState) {
@@ -173,6 +217,7 @@ struct ProfileSwitchBoundaryTests {
     /// request for its path is in flight.
     final class HookedHTTPClient: HTTPClientProtocol, @unchecked Sendable {
         var responses: [String: Data] = [:]
+        var failures: [String: APIError] = [:]
         var onRequest: [String: @MainActor @Sendable () -> Void] = [:]
 
         private func runHook(_ path: String) async {
@@ -186,6 +231,7 @@ struct ProfileSwitchBoundaryTests {
             responseType: T.Type
         ) async throws -> T {
             await runHook(endpoint.path)
+            if let failure = failures[endpoint.path] { throw failure }
             guard let data = responses[endpoint.path] else { throw APIError.unauthorized(message: nil) }
             return try JSONDecoder().decode(T.self, from: data)
         }
