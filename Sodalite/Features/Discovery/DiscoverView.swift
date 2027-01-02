@@ -106,6 +106,7 @@ struct DiscoverHeaderLook: Hashable {
 
 #if os(tvOS)
 /// The ways in at the top of Discover: the calendar, and beside it two tiles that are together as high.
+/// Without a calendar those two stand next to each other.
 private struct DiscoverWays: View {
     enum Way: Hashable { case calendar, requests, pick }
 
@@ -115,14 +116,15 @@ private struct DiscoverWays: View {
     @FocusState private var focus: Way?
 
     var body: some View {
-        let isPair = calendar != nil && asks
-        let height = isPair ? (CalendarTile.height - 20) / 2 : 108
+        let isStacked = calendar != nil && asks
+        let height = isStacked ? (CalendarTile.height - 20) / 2 : 108
+        let tiles = isStacked ? AnyLayout(VStackLayout(spacing: 20)) : AnyLayout(HStackLayout(spacing: 30))
         HStack(alignment: .bottom, spacing: 30) {
             if let calendar {
                 CalendarTile(look: calendar) { go(.calendar) }.focused($focus, equals: .calendar)
             }
-            VStack(spacing: 20) {
-                if isPair {
+            tiles {
+                if asks {
                     PageEntryTile(
                         title: "catalog.tab.myRequests", detail: Text("requests.tile.detail"), systemImage: "tray.and.arrow.down",
                         height: height) { go(.requests) }
@@ -132,7 +134,7 @@ private struct DiscoverWays: View {
             }
         }
         // Coming down from the bar, whichever tile stands under it.
-        .defaultFocus($focus, calendar == nil ? .pick : .calendar, priority: .userInitiated)
+        .defaultFocus($focus, calendar != nil ? .calendar : asks ? .requests : .pick, priority: .userInitiated)
     }
 }
 #endif
