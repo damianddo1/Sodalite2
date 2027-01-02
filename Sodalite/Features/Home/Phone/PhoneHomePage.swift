@@ -35,7 +35,7 @@ struct PhoneHomePage: View, Equatable {
                 height: geometry.size.height + insets.top + insets.bottom)
             let metrics = PhoneMetrics(size: size).clear(of: insets)
             ScrollViewReader { proxy in
-                ScrollView(.vertical, showsIndicators: false) {
+                ScrollView(.vertical) {
                     VStack(alignment: .leading, spacing: 0) {
                         if titles.isEmpty {
                             Color.clear.frame(height: insets.top + 56)
@@ -54,6 +54,7 @@ struct PhoneHomePage: View, Equatable {
                     .background(alignment: .topLeading) { PhoneGlowLayer(state: state) }
                     .coordinateSpace(.named(Self.space))
                 }
+                .phoneScrollBar(PhonePageSpace(geometry), top: insets.top + 8)
                 .ignoresSafeArea()
                 .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: {
                     state.scroll(to: $1)

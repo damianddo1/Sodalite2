@@ -110,6 +110,16 @@ struct PhonePageSpace: Equatable {
     }
 }
 
+extension View {
+    /// Apple's own scroll bar for a long page, which can be held and dragged. It stands at the right edge of
+    /// the cards, clear of a folding phone's side bar, from `top` down to the bar at the bottom.
+    func phoneScrollBar(_ space: PhonePageSpace, top: CGFloat, isHidden: Bool = false) -> some View {
+        scrollIndicators(isHidden ? .hidden : .automatic, axes: .vertical)
+            .contentMargins(
+                .all, EdgeInsets(top: top, leading: 0, bottom: space.insets.bottom + 8, trailing: space.rail), for: .scrollIndicators)
+    }
+}
+
 extension EnvironmentValues {
     @Entry fileprivate var phoneTitleLight: PhoneTitleLight?
 }

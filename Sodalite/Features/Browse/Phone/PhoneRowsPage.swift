@@ -111,7 +111,7 @@ struct PhoneRowsPage<Top: View>: View, Equatable {
             // A tab's first page is made before it has a size, and a scroll view laid out then stays empty.
             if geometry.size.width > 0 {
                 ScrollViewReader { proxy in
-                    ScrollView(.vertical, showsIndicators: false) {
+                    ScrollView(.vertical) {
                         VStack(alignment: .leading, spacing: 0) {
                             top(space, PhoneBrowseMetrics(space))
                                 .padding(.leading, metrics.margin)
@@ -129,6 +129,7 @@ struct PhoneRowsPage<Top: View>: View, Equatable {
                         .coordinateSpace(.named(PhoneHomePage.space))
                     }
                     .scrollPosition($position)
+                    .phoneScrollBar(space, top: PhoneBrowseMetrics(space).content)
                     // The page draws its own shade, without the system's blur.
                     .scrollEdgeEffectHidden(true, for: .top)
                     .ignoresSafeArea()

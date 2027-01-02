@@ -52,7 +52,7 @@ struct PhoneGridPage<Bar: View>: View {
             let place = PhoneGridMetrics(
                 size: space.size, insets: space.insets, window: PhoneLayout.windowInsets.top, margin: space.metrics.margin,
                 buttons: PhoneLayout.windowButtons)
-            ScrollView(.vertical, showsIndicators: false) {
+            ScrollView(.vertical) {
                 VStack(alignment: .leading, spacing: 0) {
                     heading(space).padding(.top, hasBar ? place.title : place.plainTitle)
                     if let status {
@@ -69,6 +69,8 @@ struct PhoneGridPage<Bar: View>: View {
                 .coordinateSpace(.named(Self.space))
             }
             .scrollPosition($position)
+            // The letters need the same edge.
+            .phoneScrollBar(space, top: hasBar ? place.title : place.plainTitle, isHidden: letters != nil && status == nil)
             .scrollEdgeEffectHidden(true, for: .top)
             .ignoresSafeArea()
             .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: {
