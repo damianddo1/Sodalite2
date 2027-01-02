@@ -108,15 +108,16 @@ struct PhoneDiscoverPage: View {
                     tiles {
                         if days != nil, appState.isSeerrConnected {
                             PhoneWayTile(
-                                title: "catalog.tab.myRequests", symbol: "tray.and.arrow.down", isSmall: metrics.isSmall, fills: isOpen
+                                title: "catalog.tab.myRequests", symbol: "tray.and.arrow.down", isSmall: metrics.isSmall, fills: isOpen,
+                                widest: .infinity
                             ) { requests = MyRequestsRef() }
                         }
                         PhoneWayTile(
                             title: "pick.title", symbol: "wand.and.stars", isSmall: metrics.isSmall,
-                            fills: isOpen && appState.isSeerrConnected
+                            fills: isOpen && appState.isSeerrConnected, widest: days == nil ? nil : .infinity
                         ) { pick = PhonePickRef() }
                     }
-                    .frame(maxWidth: isOpen ? 220 : nil)
+                    .frame(maxWidth: isOpen ? 220 : 480)
                 }
             }
             .fixedSize(horizontal: false, vertical: true)

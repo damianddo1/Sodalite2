@@ -170,6 +170,8 @@ extension ReleaseCalendarStore {
     func spoken(_ day: CalendarDay) -> String {
         let releases = releases(on: day)
         let head = [day.spoken(), day == today ? String(localized: "calendar.isToday") : nil].compactMap { $0 }
+        // Nothing is known yet about a month that has not come.
+        guard !releases.isEmpty || isLoaded || !month.contains(day) else { return head.joined(separator: ". ") }
         guard !releases.isEmpty else { return (head + [String(localized: "calendar.noReleases")]).joined(separator: ". ") }
         let titles = releases.map { [$0.item.title, $0.line].compactMap { $0 }.joined(separator: ", ") }
         return (head + [String(localized: "calendar.releases \(releases.count)")] + titles).joined(separator: ". ")

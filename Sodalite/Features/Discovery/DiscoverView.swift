@@ -141,6 +141,9 @@ struct MyRequestsRef: Identifiable, Hashable { let id = 0 }
 
 /// What this person asked for, as the Catalog lists it, on a page of its own.
 struct MyRequestsPage: View {
+    #if os(iOS)
+    @Environment(\.dismiss) private var dismiss
+    #endif
     @Environment(\.appState) private var appState
     @Environment(\.dependencies) private var dependencies
     @Environment(\.horizontalSizeClass) private var hSizeClass
@@ -163,6 +166,10 @@ struct MyRequestsPage: View {
         #if os(iOS)
         .navigationTitle(Text("catalog.tab.myRequests"))
         .navigationBarTitleDisplayMode(.inline)
+        .hidesToolbarBackground()
+        .background { PhonePicturedGround(art: nil, light: .neutral, height: 0, isDimmed: false).ignoresSafeArea() }
+        // "Open Discover", where nothing is asked for yet: this page came from there.
+        .environment(\.phoneBrowse) { _ in dismiss() }
         #endif
         .hidesShellTabBar()
         .task { await load() }

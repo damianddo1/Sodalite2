@@ -33,9 +33,21 @@ nonisolated struct PhoneCalendarMetrics: Equatable, Sendable {
     let row: CGSize
     /// Where the day begins: from the left beside a month, from the top under one that stands still.
     let day: CGFloat
+    /// The month's name stands still and the days go away under it, before they reach the island.
+    private(set) var keepsHead = false
+    private(set) var arrows = Arrows.name
 
-    /// `pushed` is where a page under the Back button may begin, `rail` a folding phone's side bar.
-    init(size: CGSize, shape: PhoneMetrics.Shape, pushed: CGFloat, rail: CGFloat, bottom: CGFloat) {
+    /// Where the arrows of the month are. The system's bar takes every touch on the line of its Back button, so
+    /// beside that they have to be its own, or stand a line lower.
+    enum Arrows: Equatable, Sendable { case name, filters, bar }
+
+    /// `choice` is the line of the Back button and `pushed` where a page under it may begin. `rail` is a folding
+    /// phone's side bar, `island` what the camera takes on the left of a phone held sideways.
+    /// `hasBackAside` is a phone with the Back button in its side bar, off the month's line.
+    init(
+        size: CGSize, shape: PhoneMetrics.Shape, choice: CGFloat, pushed: CGFloat, island: CGFloat, rail: CGFloat, bottom: CGFloat,
+        isPad: Bool = false, hasBackAside: Bool = false
+    ) {
         func days(_ corner: CGFloat, _ number: CGFloat, _ more: CGFloat, title: CGFloat?, isWide: Bool) -> CalendarDayStyle {
             CalendarDayStyle(corner: corner, number: number, more: more, title: title, isWide: isWide)
         }
@@ -52,6 +64,7 @@ nonisolated struct PhoneCalendarMetrics: Equatable, Sendable {
             day = (size.width / 2).rounded()
         case .openTall:
             layout = .halves
+            arrows = .filters
             (top, leading, trailing) = (26, 30, 30)
             width = size.width - 60
             day = (size.height / 2).rounded() + 18
@@ -61,10 +74,13 @@ nonisolated struct PhoneCalendarMetrics: Equatable, Sendable {
         case .short where size.width > size.height, .padWide where size.width >= 900:
             let isPad = shape == .padWide
             layout = .columns
-            (top, leading, trailing) = (pushed, isPad ? 40 : 20 + 0, max(rail, isPad ? 40 : 20))
+            // A phone's month stands beside the Back button, so that neither it nor the island is ever over a day.
+            let isBeside = !isPad && island > 20
+            if isBeside, !hasBackAside { arrows = .filters }
+            (top, leading, trailing) = (isBeside ? choice : pushed, isPad ? 40 : isBeside ? max(island, 90) : 20, max(rail, isPad ? 40 : 20))
             let room = size.width - leading - trailing
             width = (room * (isPad ? 0.665 : 0.54)).rounded()
-            grid = max(isPad ? 360 : 190, size.height - top - (isPad ? oneLine + 8 : twoLines) - max(bottom, 24))
+            grid = max(isPad ? 360 : 216, size.height - top - (isPad ? oneLine + 8 : twoLines) - max(bottom, 24))
             (gap, name) = isPad ? (8, 38) : (4, 24)
             style = isPad ? days(12, 17, 14, title: 13, isWide: true) : days(8, 12, 10, title: nil, isWide: true)
             (hero, title, row) = isPad ? (330, 30, CGSize(width: 44, height: 62)) : (170, 22, CGSize(width: 36, height: 52))
@@ -79,11 +95,15 @@ nonisolated struct PhoneCalendarMetrics: Equatable, Sendable {
             day = 0
         case .tall:
             layout = .stack
-            (top, leading, trailing) = (pushed, 20, 20)
+            // The month's name is on the line of the Back button.
+            // In a narrow window of the iPad that line has the window's own buttons too.
+            (top, leading, trailing) = (isPad ? pushed : choice + 4, 20, 20)
             width = size.width - 40
             grid = min(430, max(300, size.height * 0.383))
             (gap, name, style) = (5, 32, days(9, 14, 11, title: nil, isWide: false))
             (hero, title, row) = (196, 26, CGSize(width: 36, height: 52))
+            keepsHead = !isPad
+            arrows = isPad ? .name : .bar
             day = 0
         case .padTall, .padWide:
             layout = .stack
@@ -99,14 +119,17 @@ nonisolated struct PhoneCalendarMetrics: Equatable, Sendable {
     /// Whether the filters fit beside the month's name. Held upright, the clock has the end of that line.
     var isOneLine: Bool { width >= 560 && layout != .halves }
     /// The Back button has the beginning of it.
-    var nameInset: CGFloat { layout == .halves ? 50 : 0 }
+    var nameInset: CGFloat { layout == .halves || keepsHead ? 50 : 0 }
 }
 
 extension PhoneCalendarMetrics {
     @MainActor init(_ space: PhonePageSpace) {
+        let browse = PhoneBrowseMetrics(space)
         self.init(
-            size: space.size, shape: space.metrics.shape, pushed: PhoneBrowseMetrics(space).pushed, rail: space.rail,
-            bottom: space.insets.bottom)
+            size: space.size, shape: space.metrics.shape, choice: browse.choice, pushed: browse.pushed,
+            island: space.insets.leading, rail: space.rail, bottom: space.insets.bottom,
+            isPad: UIDevice.current.userInterfaceIdiom == .pad,
+            hasBackAside: PhoneMetrics.keepsClockAside(space.insets))
     }
 }
 #endif

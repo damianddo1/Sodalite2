@@ -37,6 +37,16 @@ struct PhoneCalendarPage: View {
             }
             .frame(width: space.size.width, height: space.size.height, alignment: .topLeading)
             .ignoresSafeArea()
+            .toolbar {
+                if metrics.arrows == .bar {
+                    ToolbarItemGroup(placement: .topBarTrailing) {
+                        Button { turnMonth(-1) } label: { Image(systemName: "chevron.left") }
+                            .accessibilityLabel(Text("calendar.previousMonth"))
+                        Button { turnMonth(1) } label: { Image(systemName: "chevron.right") }
+                            .accessibilityLabel(Text("calendar.nextMonth"))
+                    }
+                }
+            }
         }
         .background { PhonePicturedGround(art: nil, light: light, height: 0, isDimmed: false) }
         .task(id: poster) { await takeLight(of: poster) }
@@ -58,12 +68,27 @@ struct PhoneCalendarPage: View {
                 month(metrics)
                 turning(day(metrics))
             }
-            .padding(.top, metrics.top)
+            .padding(.top, metrics.keepsHead ? 6 : metrics.top)
             .padding(.leading, metrics.leading)
             .padding(.trailing, metrics.trailing)
             .padding(.bottom, space.metrics.bottom + space.insets.bottom)
         }
         .scrollEdgeEffectHidden(true, for: .top)
+        .mask {
+            VStack(spacing: 0) {
+                if metrics.keepsHead { LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: 8) }
+                Color.black
+            }
+        }
+        .padding(.top, metrics.keepsHead ? metrics.top + PhoneMetrics.touch : 0)
+        .overlay(alignment: .topLeading) {
+            if metrics.keepsHead {
+                head(metrics)
+                    .padding(.top, metrics.top)
+                    .padding(.leading, metrics.leading)
+                    .padding(.trailing, metrics.trailing)
+            }
+        }
     }
 
     private func strip(_ space: PhonePageSpace, _ metrics: PhoneCalendarMetrics) -> some View {
@@ -151,7 +176,16 @@ struct PhoneCalendarPage: View {
 
     private func columns(_ space: PhonePageSpace, _ metrics: PhoneCalendarMetrics) -> some View {
         HStack(alignment: .top, spacing: metrics.day - metrics.leading - metrics.width) {
-            month(metrics).frame(width: metrics.width, alignment: .topLeading).padding(.top, metrics.top)
+            ScrollView(.vertical, showsIndicators: false) {
+                month(metrics)
+                    .padding(.top, metrics.top)
+                    .padding(.bottom, space.metrics.bottom + space.insets.bottom)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            .scrollEdgeEffectHidden(true, for: .top)
+            // The light of the open day goes past the edge of the month.
+            .scrollClipDisabled()
+            .frame(width: metrics.width)
             ScrollView(.vertical, showsIndicators: false) {
                 turning(day(metrics))
                     .padding(.top, metrics.top)
@@ -195,19 +229,26 @@ struct PhoneCalendarPage: View {
         VStack(alignment: .leading, spacing: 6) {
             if metrics.isOneLine {
                 HStack(spacing: 4) {
-                    name(metrics)
+                    // As wide as the longest month, so that the arrows stay under the finger.
+                    ZStack(alignment: .leading) {
+                        ForEach(0..<12, id: \.self) { name(store.month.adding($0), metrics) }.hidden()
+                        name(store.month, metrics)
+                    }
                     monthArrows.padding(.leading, 6)
                     Spacer(minLength: 8)
                     filters
                 }
             } else {
-                HStack(spacing: 4) {
-                    name(metrics).padding(.leading, metrics.nameInset)
-                    if metrics.layout == .halves { monthArrows.padding(.leading, 6) }
-                    Spacer(minLength: 0)
-                    if metrics.layout != .halves { monthArrows }
+                if !metrics.keepsHead { head(metrics) }
+                if metrics.arrows == .filters {
+                    HStack(spacing: 4) {
+                        filters
+                        Spacer(minLength: 0)
+                        monthArrows
+                    }
+                } else {
+                    filters
                 }
-                filters
             }
             VStack(spacing: 6) {
                 weekdays(metrics)
@@ -217,10 +258,22 @@ struct PhoneCalendarPage: View {
         }
     }
 
-    private func name(_ metrics: PhoneCalendarMetrics) -> some View {
+    private func head(_ metrics: PhoneCalendarMetrics) -> some View {
+        HStack(spacing: 4) {
+            name(store.month, metrics)
+                .padding(.leading, metrics.nameInset)
+                // The two arrows in the system's bar.
+                .padding(.trailing, metrics.arrows == .bar ? 96 : 0)
+            Spacer(minLength: 0)
+            if metrics.arrows == .name { monthArrows }
+        }
+        .frame(minHeight: PhoneMetrics.touch)
+    }
+
+    private func name(_ month: CalendarMonth, _ metrics: PhoneCalendarMetrics) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text(verbatim: store.month.name()).phoneText(.hero(metrics.name))
-            Text(verbatim: String(store.month.year)).phoneText(.wideTitle).foregroundStyle(.white.opacity(0.6))
+            Text(verbatim: month.name()).phoneText(.hero(metrics.name))
+            Text(verbatim: String(month.year)).phoneText(.wideTitle).foregroundStyle(.white.opacity(0.6))
         }
         .lineLimit(1)
         .minimumScaleFactor(0.6)
@@ -230,10 +283,12 @@ struct PhoneCalendarPage: View {
 
     private var monthArrows: some View {
         HStack(spacing: 0) {
-            arrow("chevron.left", "calendar.previousMonth") { withAnimation(move) { store.turnMonth(-1) } }
-            arrow("chevron.right", "calendar.nextMonth") { withAnimation(move) { store.turnMonth(1) } }
+            arrow("chevron.left", "calendar.previousMonth") { turnMonth(-1) }
+            arrow("chevron.right", "calendar.nextMonth") { turnMonth(1) }
         }
     }
+
+    private func turnMonth(_ step: Int) { withAnimation(move) { store.turnMonth(step) } }
 
     private var dayArrows: some View {
         HStack(spacing: 0) {
@@ -489,6 +544,8 @@ private struct PhoneCalendarCell: View {
                 isToday: day == store.today, isPast: day < store.today, style: style, weekday: weekday)
                 .equatable()
                 .overlay { if isOn { shape.strokeBorder(.white.opacity(0.95), lineWidth: 2) } }
+                // The light is around the day, not in it, also where the day has no picture to cover it.
+                .background { if isOn { shape.fill(Color(red: 0.11, green: 0.11, blue: 0.13)) } }
                 .background { if isOn { shape.fill(glow).blur(radius: 13).opacity(0.9) } }
                 .contentShape(shape)
         }
@@ -716,7 +773,17 @@ private struct PhoneCalendarLeaf: View {
                             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { restHeight = $0 }
                         }
                         .scrollBounceBehavior(.basedOnSize)
-                        .frame(height: min(restHeight, 212))
+                        // Four titles under the first; a longer day scrolls.
+                        .frame(height: min(restHeight, 272))
+                        // It would draw on under the edge of the page.
+                        .mask {
+                            VStack(spacing: 0) {
+                                Color.black
+                                if restHeight > 272 {
+                                    LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: 18)
+                                }
+                            }
+                        }
                         .padding(.top, 16)
                     }
                 } else {

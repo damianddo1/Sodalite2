@@ -136,6 +136,7 @@ private struct CalendarMonthGrid: View {
     @Environment(\.appState) private var appState
     @Environment(\.dependencies) private var dependencies
     @FocusState private var focus: CalendarDay?
+    @FocusState private var isOnRetry: Bool
 
     private static let gap: CGFloat = 10
     private static let height: CGFloat = 842
@@ -169,8 +170,8 @@ private struct CalendarMonthGrid: View {
                 }
             }
             .frame(width: Self.width, height: Self.height, alignment: .topLeading)
+            .overlay { if !store.isLoaded { CalendarWaiting(store: store, isOnRetry: $isOnRetry) } }
             .focusSection()
-            .overlay { if !store.isLoaded { CalendarWaiting(store: store) } }
         }
         .defaultFocus($focus, store.selected)
         .onAppear { if focus == nil { focus = store.selected } }
@@ -179,6 +180,12 @@ private struct CalendarMonthGrid: View {
             area = .month
             store.select(day)
         }
+        // A month that did not come has one thing to press, and nothing behind it in the way.
+        .onChange(of: store.isInTrouble) { _, isInTrouble in
+            guard area == .month else { return }
+            if isInTrouble { isOnRetry = true } else { focus = store.selected }
+        }
+        .onChange(of: isOnRetry) { _, isOn in if isOn { area = .month } }
         // What arrived moved the day before the viewer did.
         .onChange(of: store.selected) { _, day in if area == .month, focus != day { focus = day } }
     }
@@ -201,7 +208,7 @@ private struct CalendarMonthGrid: View {
         .focused($focus, equals: day)
         // From beside or above the month, the way in is the day that is open. The days before the 1st are never
         // stepped on, or Up would lead into last month where it should reach the filters.
-        .disabled(area != .month && day != store.selected || day < month.first)
+        .disabled(store.isInTrouble || area != .month && day != store.selected || day < month.first)
         .onMoveCommand { direction in
             switch direction {
             case .left where day.weekday == 0 || day.day == 1: focus(on: day.adding(-1))
@@ -267,12 +274,14 @@ private struct CalendarDayCell: View, Equatable {
 /// While a month is on its way, and when it did not come.
 private struct CalendarWaiting: View {
     let store: ReleaseCalendarStore
+    let isOnRetry: FocusState<Bool>.Binding
 
     var body: some View {
         if store.isInTrouble {
             VStack(spacing: 26) {
                 Text("calendar.unavailable").font(AppType.body)
                 Button("home.retry") { Task { await store.retry() } }
+                    .focused(isOnRetry)
                     .buttonStyle(CalendarChoiceStyle(isOn: true))
             }
             .padding(44)

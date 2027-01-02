@@ -10,7 +10,7 @@ struct PageEntryTile: View {
     let action: () -> Void
 
     var body: some View {
-        FocusableCard(action: action, exposesButtonSemantics: true) { isFocused in
+        FocusableCard(action: action, exposesButtonSemantics: true, pressesAsButton: true) { isFocused in
             HStack(spacing: 20) {
                 Image(systemName: systemImage)
                     .font(.system(size: 34, weight: .medium))
