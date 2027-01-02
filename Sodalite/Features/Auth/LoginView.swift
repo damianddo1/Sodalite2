@@ -247,6 +247,7 @@ struct LoginView: View {
 
             TVOnboardingPillButton(title: "auth.quickConnect.cancel") {
                 vm.stopQuickConnect()
+                vm.errorMessage = nil
                 showQuickConnect = false
             }
         }
@@ -293,6 +294,7 @@ struct LoginView: View {
                 if showQuickConnect {
                     OnboardingSecondaryButton(title: "auth.quickConnect.cancel") {
                         vm.stopQuickConnect()
+                        vm.errorMessage = nil
                         showQuickConnect = false
                     }
                 } else {
@@ -450,6 +452,7 @@ struct LoginView: View {
 
             Button {
                 vm.stopQuickConnect()
+                vm.errorMessage = nil
                 showQuickConnect = false
             } label: {
                 Text("auth.quickConnect.cancel")
@@ -572,8 +575,17 @@ private struct QuickConnectCodeView: View {
                 } else if vm.isLoading {
                     NexusLoader(.inline)
                 }
-            } else {
+            } else if vm.errorMessage == nil {
                 NexusLoader(.inline)
+            } else {
+                // Without a code there is nothing to wait for; the reason stands below.
+                #if os(tvOS)
+                TVOnboardingPillButton(title: "home.retry") { Task { await vm.startQuickConnect() } }
+                #elseif os(iOS)
+                OnboardingSecondaryButton(title: "home.retry") { Task { await vm.startQuickConnect() } }
+                #else
+                Button("home.retry") { Task { await vm.startQuickConnect() } }
+                #endif
             }
         }
     }

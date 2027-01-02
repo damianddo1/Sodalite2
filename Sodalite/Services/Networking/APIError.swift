@@ -82,7 +82,8 @@ enum APIError: LocalizedError, Sendable {
         }
         let trimmed = String(data: data, encoding: .utf8)?
             .trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let trimmed, !trimmed.isEmpty else { return nil }
+        // A page of a proxy, or an empty object, is nothing to read.
+        guard let trimmed, !trimmed.isEmpty, !trimmed.hasPrefix("<"), trimmed != "{}" else { return nil }
         return String(trimmed.prefix(200))
     }
 }

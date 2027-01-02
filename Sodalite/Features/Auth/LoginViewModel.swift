@@ -25,6 +25,8 @@ final class LoginViewModel {
     /// Kept to backfill `primaryImageTag` from `/Users/Public`: some Jellyfin omit the tag on the auth response, else the avatar disappears after login.
     private let preSelectedUser: JellyfinUser?
     private var quickConnectSecret: String?
+    /// Counts the times a code was asked for, so an answer that comes late is not taken for the current one.
+    private var quickConnectAttempt = 0
     private var quickConnectTask: Task<Void, Never>?
 
     init(
@@ -57,8 +59,17 @@ final class LoginViewModel {
             isLoading = false
             loginSucceeded = true
         } catch {
-            errorMessage = ErrorText.user(for: error)
+            errorMessage = Self.trouble(error)
             isLoading = false
+        }
+    }
+
+    /// Jellyfin says "Error processing request." to a wrong password and to an account that is switched off.
+    private static func trouble(_ error: any Error) -> String {
+        switch error as? APIError {
+        case .unauthorized: String(localized: "login.trouble.password")
+        case .httpError(403, _): String(localized: "login.trouble.account")
+        default: ErrorText.user(for: error)
         }
     }
 
@@ -81,19 +92,26 @@ final class LoginViewModel {
 
     func startQuickConnect() async {
         errorMessage = nil
+        quickConnectAttempt += 1
+        let attempt = quickConnectAttempt
 
         do {
             let response = try await authService.initiateQuickConnect()
+            // Left, or asked again, while the code was on its way.
+            guard attempt == quickConnectAttempt else { return }
             quickConnectCode = response.code
             quickConnectSecret = response.secret
             isPollingQuickConnect = true
             startPolling()
         } catch {
-            errorMessage = ErrorText.user(for: error)
+            guard attempt == quickConnectAttempt else { return }
+            errorMessage = (error as? APIError)?.isUnauthorized == true
+                ? String(localized: "login.trouble.quickConnectOff") : ErrorText.user(for: error)
         }
     }
 
     func stopQuickConnect() {
+        quickConnectAttempt += 1
         quickConnectTask?.cancel()
         quickConnectTask = nil
         isPollingQuickConnect = false
@@ -155,6 +173,8 @@ final class LoginViewModel {
             isLoading = false
             loginSucceeded = true
         } catch {
+            // The code is used up. Without it the page offers a new one.
+            stopQuickConnect()
             errorMessage = ErrorText.user(for: error)
             isLoading = false
         }

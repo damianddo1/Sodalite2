@@ -133483,6 +133483,39 @@
         }
       }
     },
+    "login.trouble.account" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This account can't sign in right now. Ask the person who runs the server."
+          }
+        }
+      }
+    },
+    "login.trouble.password" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "That name or password isn't right. Please try again."
+          }
+        }
+      }
+    },
+    "login.trouble.quickConnectOff" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quick Connect is switched off on this server. Sign in with your password instead."
+          }
+        }
+      }
+    },
     "menu.accessibility %@" : {
       "extractionState" : "manual",
       "localizations" : {
